@@ -1,0 +1,10 @@
+{
+  "name": "compute",
+  "private": true,
+  "workspaces": ["web", "contracts", "backend", "node-agent", "sdk"],
+  "scripts": {
+    "contracts:test": "npm -w contracts run test",
+    "backend:dev": "npm -w backend run dev",
+    "web:dev": "npm -w web run dev"
+  }
+}

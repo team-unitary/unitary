@@ -1,0 +1,56 @@
+import { loadConfig, type Config } from "./config.ts";
+import { openDb } from "./db.ts";
+import { connectChain } from "./chain.ts";
+import { SecretBox } from "./crypto.ts";
+import { buildProviders, every, makeLogger, type Ctx } from "./context.ts";
+import { buildServer } from "./api/server.ts";
+import { indexOnce } from "./services/indexer.ts";
+import { meterOnce, orchestrateOnce } from "./services/jobs.ts";
+import { syncListings } from "./services/listings.ts";
+import { retryFailedBonuses } from "./services/bonus.ts";
+import { revalidateKeys } from "./services/byok.ts";
+import { nodeMaintenance } from "./services/nodes.ts";
+import { mirrorMainnetPrices } from "./services/payments.ts";
+import { checkProviderFunding } from "./services/treasury.ts";
+
+export type App = { ctx: Ctx; url: string; stop: () => Promise<void> };
+
+/** Boots API + all background workers. `workers: false` runs the API alone (e.g. for horizontal scaling). */
+export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): Promise<App> {
+  const cfg = opts.cfg ?? loadConfig();
+  const log = makeLogger();
+  const db = await openDb(cfg);
+  const chain = connectChain(cfg);
+  const ctx: Ctx = { cfg, db, chain, box: new SecretBox(cfg.KEY_ENCRYPTION_KEY), providers: buildProviders(cfg, db), log };
+
+  const stops: Array<() => void> = [];
+  if (opts.workers !== false) {
+    // Index first so the API never serves state older than the chain by more than one tick.
+    await indexOnce(ctx).catch((e) => log("indexer", "initial index failed", { error: (e as Error).message }));
+    stops.push(every(ctx, "indexer", cfg.INDEXER_INTERVAL_MS, async () => void (await indexOnce(ctx))));
+    stops.push(every(ctx, "listings", cfg.LISTING_SYNC_INTERVAL_MS, async () => void (await syncListings(ctx))));
+    stops.push(every(ctx, "orchestrator", cfg.ORCHESTRATOR_INTERVAL_MS, () => orchestrateOnce(ctx)));
+    stops.push(every(ctx, "meter", cfg.METER_INTERVAL_MS, () => meterOnce(ctx)));
+    stops.push(every(ctx, "bonus-retry", 5 * 60_000, () => retryFailedBonuses(ctx)));
+    stops.push(every(ctx, "key-revalidate", 3600_000, () => revalidateKeys(ctx)));
+    stops.push(every(ctx, "nodes", 60_000, () => nodeMaintenance(ctx)));
+    stops.push(every(ctx, "provider-funding", 10 * 60_000, () => checkProviderFunding(ctx)));
+    if (chain.deployment.payments?.mock && cfg.PRICE_MIRROR_RPC_URL) {
+      stops.push(every(ctx, "price-mirror", cfg.PRICE_MIRROR_INTERVAL_MS, () => mirrorMainnetPrices(ctx)));
+    }
+  }
+
+  const server = await buildServer(ctx);
+  const url = await server.listen({ port: cfg.PORT, host: cfg.HOST });
+  log("app", "listening", { url, chainId: chain.deployment.chainId, providers: [...ctx.providers.keys()] });
+
+  return {
+    ctx,
+    url,
+    stop: async () => {
+      stops.forEach((s) => s());
+      await server.close();
+      await db.close();
+    },
+  };
+}

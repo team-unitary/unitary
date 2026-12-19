@@ -1,0 +1,27 @@
+{
+  "name": "@unitary/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/index.ts",
+    "start": "node --env-file-if-exists=.env src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "e2e": "node --env-file-if-exists=.env.e2e scripts/e2e.ts",
+    "testnet:fund": "node --env-file=../contracts/.env.testnet scripts/testnet-fund.ts",
+    "testnet": "node --env-file=.env.testnet --watch src/index.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@fastify/cors": "^11.4.3",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "viem": "^2.58.14",
+    "zod": "^4.6.7"
+  }
+}

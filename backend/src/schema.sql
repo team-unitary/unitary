@@ -1,0 +1,204 @@
+-- Unitary backend schema. Idempotent: safe to run on every start.
+
+CREATE TABLE IF NOT EXISTS kv (
+  k TEXT PRIMARY KEY,
+  v TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS processed_logs (
+  tx_hash TEXT NOT NULL,
+  log_index INTEGER NOT NULL,
+  PRIMARY KEY (tx_hash, log_index)
+);
+
+CREATE TABLE IF NOT EXISTS auth_nonces (
+  nonce TEXT PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  message TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS purchases (
+  tx_hash TEXT NOT NULL,
+  log_index INTEGER NOT NULL,
+  payer TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  usdg_in NUMERIC NOT NULL,
+  cc_out NUMERIC NOT NULL,
+  payment_asset TEXT NOT NULL,
+  block_number BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tx_hash, log_index)
+);
+CREATE INDEX IF NOT EXISTS purchases_recipient ON purchases (recipient);
+
+CREATE TABLE IF NOT EXISTS listings (
+  listing_id TEXT PRIMARY KEY,          -- bytes32 hex, as onchain
+  source TEXT NOT NULL,                 -- provider | community
+  provider TEXT NOT NULL,               -- runpod | shadeform | mock | community
+  provider_ref TEXT NOT NULL,           -- provider's GPU / instance type id
+  gpu_name TEXT NOT NULL,
+  vram_gb INTEGER NOT NULL,
+  region TEXT NOT NULL DEFAULT 'global',
+  cost_usd_per_hour NUMERIC,            -- provider cost (null for community)
+  cc_per_minute NUMERIC NOT NULL,       -- 18-dec integer, what we want onchain
+  onchain_cc_per_minute NUMERIC,        -- what is onchain now
+  node_id BIGINT NOT NULL DEFAULT 0,
+  available BOOLEAN NOT NULL DEFAULT true,
+  active BOOLEAN NOT NULL DEFAULT true,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS job_specs (
+  spec_ref TEXT PRIMARY KEY,            -- bytes32 hex passed to openJob
+  wallet TEXT NOT NULL,
+  kind TEXT NOT NULL,                   -- gpu | agent
+  listing_id TEXT NOT NULL,
+  image TEXT,
+  template TEXT,
+  env_ciphertext TEXT,                  -- encrypted JSON of user env/secrets
+  byok_key_id TEXT,
+  ssh_public_key TEXT,
+  ports TEXT,                           -- JSON array
+  auto_renew BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS jobs (
+  job_id BIGINT PRIMARY KEY,            -- onchain job id
+  wallet TEXT NOT NULL,
+  listing_id TEXT NOT NULL,
+  spec_ref TEXT NOT NULL,
+  node_id BIGINT NOT NULL DEFAULT 0,
+  rate_cc_per_minute NUMERIC NOT NULL,
+  max_minutes INTEGER NOT NULL,
+  used_minutes INTEGER NOT NULL DEFAULT 0,
+  settled_minutes INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL,                 -- opened | provisioning | running | stopping | closed | cancelled | failed
+  provider TEXT,
+  instance_id TEXT,
+  access_json TEXT,
+  last_error TEXT,
+  stop_requested BOOLEAN NOT NULL DEFAULT false,
+  stop_reason TEXT,
+  low_balance_notified BOOLEAN NOT NULL DEFAULT false,
+  provision_attempts INTEGER NOT NULL DEFAULT 0,
+  running_since TIMESTAMPTZ,
+  last_metered_at TIMESTAMPTZ,
+  cc_burned NUMERIC,
+  bonus_used NUMERIC,
+  cc_refunded NUMERIC,
+  closed_tx TEXT,
+  opened_tx TEXT NOT NULL,
+  opened_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  closed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS jobs_wallet ON jobs (wallet);
+CREATE INDEX IF NOT EXISTS jobs_status ON jobs (status);
+
+CREATE TABLE IF NOT EXISTS job_usage (
+  job_id BIGINT NOT NULL,
+  minute_index INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (job_id, minute_index)
+);
+
+CREATE TABLE IF NOT EXISTS settlements (
+  id SERIAL PRIMARY KEY,
+  job_id BIGINT NOT NULL,
+  minutes_total INTEGER NOT NULL,
+  cost NUMERIC,
+  bonus_used NUMERIC,
+  cc_burned NUMERIC,
+  tx_hash TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  key_hash TEXT NOT NULL,
+  ciphertext TEXT,                      -- null after deletion
+  last4 TEXT NOT NULL,
+  status TEXT NOT NULL,                 -- valid | invalid | deleted
+  validated_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS api_keys_wallet ON api_keys (wallet);
+
+-- One bonus per wallet and one per key fingerprint, forever (survives key deletion).
+CREATE TABLE IF NOT EXISTS bonus_claims (
+  wallet TEXT PRIMARY KEY,
+  key_hash TEXT NOT NULL UNIQUE,
+  amount_cc NUMERIC NOT NULL,
+  status TEXT NOT NULL,                 -- pending_purchase | granting | granted | failed
+  tx_hash TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS bonus_grants (
+  tx_hash TEXT NOT NULL,
+  log_index INTEGER NOT NULL,
+  wallet TEXT NOT NULL,
+  amount NUMERIC NOT NULL,
+  reason TEXT NOT NULL,
+  PRIMARY KEY (tx_hash, log_index)
+);
+
+CREATE TABLE IF NOT EXISTS nodes (
+  node_id BIGINT PRIMARY KEY,           -- onchain id
+  owner TEXT NOT NULL,
+  spec_hash TEXT,
+  onchain_status INTEGER NOT NULL DEFAULT 1,
+  token_hash TEXT,
+  gpu_model TEXT,
+  vram_gb INTEGER,
+  benchmark_score NUMERIC,
+  reputation INTEGER NOT NULL DEFAULT 5000,
+  spot_failures INTEGER NOT NULL DEFAULT 0,
+  agent_version TEXT,
+  public_host TEXT,
+  last_heartbeat TIMESTAMPTZ,
+  last_spot_check TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS node_assignments (
+  id TEXT PRIMARY KEY,
+  node_id BIGINT NOT NULL,
+  kind TEXT NOT NULL,                   -- job | benchmark | stop
+  job_id BIGINT,
+  payload TEXT NOT NULL,                -- JSON (image, env, ports...)
+  state TEXT NOT NULL,                  -- queued | accepted | running | done | failed
+  access_json TEXT,
+  result_json TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS node_assignments_node ON node_assignments (node_id, state);
+
+CREATE TABLE IF NOT EXISTS supplier_earnings (
+  tx_hash TEXT NOT NULL,
+  log_index INTEGER NOT NULL,
+  supplier TEXT NOT NULL,
+  node_id BIGINT,
+  job_id BIGINT,
+  kind TEXT NOT NULL,                   -- accrued | claimed_cc | claimed_usdg
+  amount NUMERIC NOT NULL,
+  paid NUMERIC,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tx_hash, log_index)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id SERIAL PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  message TEXT NOT NULL,
+  job_id BIGINT,
+  read BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notifications_wallet ON notifications (wallet);

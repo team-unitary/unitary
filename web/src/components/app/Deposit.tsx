@@ -1,0 +1,326 @@
+"use client";
+
+import { AnimatePresence, motion } from "motion/react";
+import clsx from "clsx";
+import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import type { Address } from "viem";
+import { BRAND } from "@/lib/site";
+import { ABI, api, ensureAllowance, friendlyError, txUrl, type Session } from "@/lib/unitary";
+import { Badge, Btn, Field, Notice, Panel, inputCls } from "./kit";
+
+type Asset = { symbol: string; name: string; address: Address; decimals: number; kind: "usdg" | "eth" | "stock"; balance: string };
+type Quote = {
+  asset: { symbol: string; name: string };
+  amountIn: string;
+  usdValue: string;
+  pricePerToken: string;
+  marketPrice: string;
+  priceImpactPct: string;
+  credits: string;
+  minCredits: string;
+  slippagePct: string;
+  expiresAt: number;
+  spend: Array<{ label: string; hours: number }>;
+  tx: { to: Address; abi: "PaymentRouter" | "CreditVault"; functionName: string; args: string[]; value: string; approve?: { token: Address; spender: Address; amount: string } };
+};
+
+const TX_ABI = {
+  PaymentRouter: [
+    {
+      type: "function",
+      name: "buyWithToken",
+      stateMutability: "nonpayable",
+      inputs: [
+        { type: "address" }, { type: "uint256" }, { type: "uint256" }, { type: "address" }, { type: "bytes" }, { type: "address" }, { type: "uint256" },
+      ],
+      outputs: [{ type: "uint256" }],
+    },
+    {
+      type: "function",
+      name: "buyWithETH",
+      stateMutability: "payable",
+      inputs: [{ type: "uint256" }, { type: "address" }, { type: "bytes" }, { type: "address" }, { type: "uint256" }],
+      outputs: [{ type: "uint256" }],
+    },
+  ],
+  CreditVault: ABI.vault,
+} as const;
+
+const usd = (v: string | number, max = 2) => `$${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: max })}`;
+const num = (v: string | number, max = 2) => Number(v).toLocaleString(undefined, { maximumFractionDigits: max });
+const hoursLabel = (h: number) => (h >= 48 ? `${num(h / 24, 1)} days` : `${num(h, 1)} h`);
+
+export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promise<void>; faucet: boolean }) {
+  const [assets, setAssets] = useState<Asset[]>();
+  const [sel, setSel] = useState<Asset>();
+  const [amount, setAmount] = useState("");
+  const [quote, setQuote] = useState<Quote>();
+  const [reviewing, setReviewing] = useState(false);
+  const [busy, setBusy] = useState<string>();
+  const [err, setErr] = useState<string>();
+  const [done, setDone] = useState<{ credits: string; hash: string }>();
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+
+  const loadAssets = useCallback(async () => {
+    const a = await api<Asset[]>(`/v1/payments/assets?wallet=${s.address}`);
+    setAssets(a);
+    setSel((cur) => (cur ? a.find((x) => x.symbol === cur.symbol) : a.find((x) => x.kind === "stock" && Number(x.balance) > 0) ?? a[0]));
+  }, [s.address]);
+  useEffect(() => {
+    const t = setTimeout(() => void loadAssets().catch(() => setAssets([])), 0);
+    return () => clearTimeout(t);
+  }, [loadAssets]);
+
+  useEffect(() => {
+    if (!quote) return;
+    const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [quote]);
+  const secondsLeft = quote ? Math.max(0, quote.expiresAt - now) : 0;
+
+  const review = async () => {
+    if (!sel) return;
+    setErr(undefined);
+    setDone(undefined);
+    if (!amount || Number(amount) <= 0) return setErr("Enter an amount.");
+    if (Number(amount) > Number(sel.balance)) return setErr(`You only have ${num(sel.balance, 6)} ${sel.symbol}.`);
+    setBusy("review");
+    try {
+      const q = await api<Quote>("/v1/payments/quote", { body: { token: sel.symbol, amount, recipient: s.address } });
+      setQuote(q);
+      setNow(Math.floor(Date.now() / 1000));
+      setReviewing(true);
+    } catch (e) {
+      setErr(friendlyError(e));
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const confirm = async () => {
+    if (!quote) return;
+    setErr(undefined);
+    setBusy("confirm");
+    try {
+      const t = quote.tx;
+      if (t.approve) await ensureAllowance(s, t.approve.token, t.approve.spender, BigInt(t.approve.amount));
+      const args = t.args.map((a) => (/^\d+$/.test(a) ? BigInt(a) : a));
+      const hash = await s.wallet.writeContract({
+        address: t.to,
+        abi: TX_ABI[t.abi] as never,
+        functionName: t.functionName as never,
+        args: args as never,
+        value: BigInt(t.value),
+        account: s.address,
+        chain: s.chain,
+      });
+      const r = await s.pub.waitForTransactionReceipt({ hash });
+      if (r.status !== "success") throw new Error("The price moved past your guaranteed minimum, so nothing was charged. Review again.");
+      setDone({ credits: quote.credits, hash });
+      setReviewing(false);
+      setQuote(undefined);
+      setAmount("");
+      await Promise.all([onDone(), loadAssets()]);
+    } catch (e) {
+      setErr(friendlyError(e));
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const claimFaucet = async () => {
+    setBusy("faucet");
+    setErr(undefined);
+    try {
+      await api("/v1/faucet", { body: {} });
+      await loadAssets();
+    } catch (e) {
+      setErr(friendlyError(e));
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  return (
+    <Panel
+      title="Deposit"
+      sub={`Pay with USDG, ETH or stock tokens. You see the exact credits before you sign, and they land in the same transaction. 1 ${BRAND.credit} = $0.01.`}
+      right={
+        faucet ? (
+          <Btn variant="glass" onClick={claimFaucet} busy={busy === "faucet"} className="h-9 px-4 text-[13px]">
+            Get test tokens
+          </Btn>
+        ) : undefined
+      }
+    >
+      {!assets ? (
+        <p className="text-[14px] text-muted">Loading your tokens…</p>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {assets.map((a) => (
+              <button
+                key={a.symbol}
+                onClick={() => {
+                  setSel(a);
+                  setQuote(undefined);
+                }}
+                className={clsx(
+                  "rounded-2xl border px-2 py-2.5 text-left transition",
+                  sel?.symbol === a.symbol ? "border-cyan/60 bg-cyan/[0.07]" : "border-line bg-white/[0.02] hover:bg-white/[0.05]",
+                )}
+              >
+                <div className="text-[14px] font-medium">{a.symbol}</div>
+                <div className="truncate text-[11px] text-dim">{Number(a.balance) > 0 ? num(a.balance, 4) : a.name}</div>
+              </button>
+            ))}
+          </div>
+
+          {sel && (
+            <Field label={`Amount of ${sel.symbol}`} hint={`Balance: ${num(sel.balance, 6)} ${sel.symbol}`}>
+              <div className="relative">
+                <input
+                  className={clsx(inputCls, "pr-16")}
+                  inputMode="decimal"
+                  placeholder="0.0"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.replace(",", ".").trim())}
+                  onKeyDown={(e) => e.key === "Enter" && void review()}
+                />
+                <button
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full px-2 py-1 text-[12px] text-cyan"
+                  onClick={() => {
+                    // Keep a little ETH for gas.
+                    const max = sel.kind === "eth" ? Math.max(0, Number(sel.balance) - 0.002) : Number(sel.balance);
+                    setAmount(String(Math.floor(max * 1e6) / 1e6));
+                  }}
+                >
+                  MAX
+                </button>
+              </div>
+            </Field>
+          )}
+
+          <Btn onClick={review} busy={busy === "review"} disabled={!sel} className="w-full">
+            Review
+          </Btn>
+          {err && !reviewing && <Notice kind="error">{err}</Notice>}
+          {done && (
+            <Notice kind="ok">
+              {num(done.credits)} {BRAND.credit} added to your wallet.{" "}
+              {txUrl(s.cfg, done.hash) && (
+                <a className="underline underline-offset-4" href={txUrl(s.cfg, done.hash)} target="_blank" rel="noreferrer">
+                  View transaction
+                </a>
+              )}
+            </Notice>
+          )}
+        </div>
+      )}
+
+      {typeof document !== "undefined" &&
+        createPortal(
+      <AnimatePresence>
+          {reviewing && quote && (
+            <motion.div
+              className="fixed inset-0 z-50 grid place-items-end bg-black/60 p-3 backdrop-blur-sm sm:place-items-center"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => busy !== "confirm" && setReviewing(false)}
+            >
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Review deposit"
+                className="glass-strong w-full max-w-md rounded-[28px] p-6"
+                initial={{ y: 40, opacity: 0, scale: 0.98 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: 30, opacity: 0 }}
+                transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[17px] font-medium">Review deposit</h3>
+                  <Badge tone={secondsLeft > 15 ? "info" : "warn"}>{secondsLeft > 0 ? `Price held ${secondsLeft}s` : "Quote expired"}</Badge>
+                </div>
+  
+                <div className="mt-5 text-center">
+                  <div className="text-[13px] text-muted">
+                    You pay {num(quote.amountIn, 6)} {quote.asset.symbol}
+                  </div>
+                  <div className="mt-1 text-[40px] leading-none font-medium tracking-[-0.03em] text-cyan tabular-nums">{num(quote.credits)}</div>
+                  <div className="mt-1 text-[13px] text-muted">
+                    {BRAND.credit} · worth {usd(quote.usdValue)}
+                  </div>
+                </div>
+  
+                <dl className="mt-5 space-y-2 rounded-2xl bg-white/[0.03] p-4 text-[13.5px]">
+                  {quote.asset.symbol !== "USDG" && (
+                    <>
+                      <Line k={`1 ${quote.asset.symbol}`} v={usd(quote.pricePerToken, 4)} />
+                      <Line k="Price impact" v={`${quote.priceImpactPct}%`} />
+                    </>
+                  )}
+                  <Line k="Guaranteed minimum" v={`${num(quote.minCredits)} ${BRAND.credit}`} />
+                  <Line k="Fees" v="Uniswap pool fee only" />
+                </dl>
+  
+                {quote.spend.length > 0 && (
+                  <div className="mt-4">
+                    <div className="mb-2 text-[12px] tracking-wide text-muted uppercase">What this buys</div>
+                    <ul className="grid grid-cols-2 gap-2">
+                      {quote.spend.map((x) => (
+                        <li key={x.label} className="rounded-2xl border border-line px-3 py-2.5">
+                          <div className="truncate text-[12px] text-muted">{x.label}</div>
+                          <div className="text-[15px] font-medium tabular-nums">{hoursLabel(x.hours)}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+  
+                <p className="mt-4 text-[12px] leading-relaxed text-dim">
+                  Your {quote.asset.symbol} is swapped to USDG on Uniswap and credits are minted in one transaction. If the price drops more than {quote.slippagePct}% before it
+                  confirms, it cancels and you keep your tokens.
+                </p>
+  
+                {err && (
+                  <div className="mt-3">
+                    <Notice kind="error">{err}</Notice>
+                  </div>
+                )}
+  
+                <div className="mt-5 grid grid-cols-2 gap-2">
+                  <Btn variant="glass" onClick={() => setReviewing(false)} disabled={busy === "confirm"}>
+                    Cancel
+                  </Btn>
+                  {secondsLeft > 0 ? (
+                    <Btn onClick={confirm} busy={busy === "confirm"}>
+                      {quote.tx.approve ? "Approve & deposit" : "Deposit"}
+                    </Btn>
+                  ) : (
+                    <Btn onClick={review} busy={busy === "review"}>
+                      Refresh price
+                    </Btn>
+                  )}
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+          document.body,
+        )}
+    </Panel>
+  );
+}
+
+function Line({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-muted">{k}</dt>
+      <dd className="tabular-nums">{v}</dd>
+    </div>
+  );
+}

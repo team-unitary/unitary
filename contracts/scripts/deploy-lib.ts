@@ -1,0 +1,142 @@
+import { STOCKS, DEV_ETH_PRICE_USD, type PaymentAsset, type PaymentsConfig } from "./payment-assets.js";
+import { keccak256, parseUnits, toHex, type Address } from "viem";
+
+/** Role ids, identical to the Solidity constants. */
+export const ROLES = {
+  MINTER: keccak256(toHex("MINTER_ROLE")),
+  GRANTER: keccak256(toHex("GRANTER_ROLE")),
+  ESCROW: keccak256(toHex("ESCROW_ROLE")),
+  SETTLER: keccak256(toHex("SETTLER_ROLE")),
+  ORACLE: keccak256(toHex("ORACLE_ROLE")),
+  RATE_SETTER: keccak256(toHex("RATE_SETTER_ROLE")),
+} as const;
+
+export type DeployParams = {
+  admin: Address;
+  treasury: Address;
+  /** Existing USDG token. Leave empty on dev chains to deploy a mock. */
+  usdg?: Address;
+  settler: Address;
+  bonusGranter: Address;
+  oracle: Address;
+  rateSetter: Address;
+  /** Max bonus CC grantable per day, whole credits. */
+  bonusDailyCapCC: bigint;
+  /** Local/testnet: deploy mock stock tokens, WETH and a Uniswap-compatible mock DEX. */
+  devMocks?: boolean;
+  /** Mainnet: real Uniswap + stock token addresses to allowlist. */
+  payments?: PaymentsConfig;
+};
+
+export type Deployment = {
+  chainId: number;
+  deployedAt: string;
+  startBlock: string;
+  contracts: Record<string, Address>;
+  payments?: PaymentsConfig;
+  roles: Record<string, Address>;
+};
+
+/**
+ * Deploys and wires the full Unitary contract suite.
+ * `viem` is the Hardhat network connection's viem helper.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function deployAll(viem: any, p: DeployParams): Promise<Deployment> {
+  const pc = await viem.getPublicClient();
+  const startBlock = await pc.getBlockNumber();
+  const wait = async (hash: `0x${string}`) => pc.waitForTransactionReceipt({ hash });
+
+  let usdgAddr = p.usdg;
+  const contracts: Record<string, Address> = {};
+
+  if (!usdgAddr) {
+    const usdg = await viem.deployContract("MockToken", ["USDG (mock)", "USDG", 6]);
+    usdgAddr = usdg.address as Address;
+    contracts.MockUSDG = usdgAddr;
+  }
+
+  const credit = await viem.deployContract("ComputeCredit", [p.admin]);
+  const pricing = await viem.deployContract("PricingConfig", [p.admin]);
+  const bonus = await viem.deployContract("BonusLedger", [p.admin, parseUnits(p.bonusDailyCapCC.toString(), 18)]);
+  const registry = await viem.deployContract("SupplierRegistry", [p.admin]);
+  const vault = await viem.deployContract("CreditVault", [p.admin, usdgAddr, credit.address, pricing.address, p.treasury]);
+  const router = await viem.deployContract("PaymentRouter", [p.admin, usdgAddr, vault.address]);
+  const payouts = await viem.deployContract("PayoutVault", [p.admin, usdgAddr, credit.address, pricing.address]);
+  const escrow = await viem.deployContract("JobEscrow", [
+    p.admin,
+    credit.address,
+    bonus.address,
+    pricing.address,
+    registry.address,
+    payouts.address,
+  ]);
+
+  Object.assign(contracts, {
+    USDG: usdgAddr,
+    ComputeCredit: credit.address,
+    PricingConfig: pricing.address,
+    BonusLedger: bonus.address,
+    SupplierRegistry: registry.address,
+    CreditVault: vault.address,
+    PaymentRouter: router.address,
+    PayoutVault: payouts.address,
+    JobEscrow: escrow.address,
+  });
+
+  // Wiring. Admin must be the deployer account for these calls.
+  await wait(await credit.write.grantRole([ROLES.MINTER, vault.address]));
+  await wait(await credit.write.grantRole([ROLES.MINTER, payouts.address]));
+  await wait(await bonus.write.grantRole([ROLES.ESCROW, escrow.address]));
+  await wait(await bonus.write.grantRole([ROLES.GRANTER, p.bonusGranter]));
+  await wait(await payouts.write.grantRole([ROLES.ESCROW, escrow.address]));
+  await wait(await escrow.write.grantRole([ROLES.SETTLER, p.settler]));
+  await wait(await registry.write.grantRole([ROLES.ORACLE, p.oracle]));
+  if (p.rateSetter.toLowerCase() !== p.admin.toLowerCase()) {
+    await wait(await pricing.write.grantRole([ROLES.RATE_SETTER, p.rateSetter]));
+  }
+
+  let payments: PaymentsConfig | undefined = p.payments;
+  if (p.devMocks) {
+    const usdg = await viem.getContractAt("MockToken", usdgAddr);
+    const weth = await viem.deployContract("MockWETH", []);
+    const deployerAddr = (await viem.getWalletClients())[0].account.address as Address;
+    const dex = await viem.deployContract("MockUniswapV3", [usdgAddr, weth.address, deployerAddr]);
+    await wait(await usdg.write.mint([dex.address, parseUnits("100000000", 6)]));
+    const usd = (n: number) => parseUnits(n.toFixed(6), 6);
+    await wait(await dex.write.setPrice([weth.address, usd(DEV_ETH_PRICE_USD)]));
+    const tokens: PaymentAsset[] = [];
+    for (const st of STOCKS) {
+      const t = await viem.deployContract("MockToken", [`${st.name} (test)`, st.symbol, 18]);
+      await wait(await dex.write.setPrice([t.address, usd(st.devPriceUsd)]));
+      tokens.push({ symbol: st.symbol, name: st.name, address: t.address as Address, decimals: 18 });
+      contracts[`Mock${st.symbol}`] = t.address as Address;
+    }
+    // The backend's rate setter mirrors live mainnet prices into the mock from here on.
+    await wait(await dex.write.setPriceSetter([p.rateSetter]));
+    contracts.MockWETH = weth.address as Address;
+    contracts.MockUniswapV3 = dex.address as Address;
+    payments = { swapRouter: dex.address as Address, quoter: dex.address as Address, weth: weth.address as Address, feeTiers: [500, 3000, 10000], tokens, mock: true };
+  }
+  if (payments) {
+    await wait(await router.write.setToken(["0x0000000000000000000000000000000000000000", true])); // native ETH
+    for (const t of payments.tokens) await wait(await router.write.setToken([t.address, true]));
+    await wait(await router.write.setSwapTarget([payments.swapRouter, true]));
+  }
+
+  return {
+    chainId: await pc.getChainId(),
+    deployedAt: new Date().toISOString(),
+    startBlock: startBlock.toString(),
+    contracts,
+    payments,
+    roles: {
+      admin: p.admin,
+      treasury: p.treasury,
+      settler: p.settler,
+      bonusGranter: p.bonusGranter,
+      oracle: p.oracle,
+      rateSetter: p.rateSetter,
+    },
+  };
+}

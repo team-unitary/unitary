@@ -1,0 +1,97 @@
+{
+  "network": "robinhoodTestnet",
+  "chainId": 46630,
+  "deployedAt": "2026-12-19T09:28:18.178Z",
+  "startBlock": "166704299",
+  "contracts": {
+    "MockUSDG": "0x27983bbeec1492aaf0d6967c914cbc427c4aebac",
+    "USDG": "0x27983bbeec1492aaf0d6967c914cbc427c4aebac",
+    "ComputeCredit": "0x24faa1b7253e292b7fb0e118f869c70e5c2f148e",
+    "PricingConfig": "0xd33b24a133303f3cca58315d678a8a2bd45940a4",
+    "BonusLedger": "0xa5bf80d89d47e2fe6e9e412f4e49d073415887b3",
+    "SupplierRegistry": "0x67e9acdec3c55a35448e6cc93718fd85bd241a3e",
+    "CreditVault": "0x3b5abd007b6030680907258ac86db80f8527d098",
+    "PaymentRouter": "0x09320ad437416f94b24c176b280e7601b1c3c67d",
+    "PayoutVault": "0x5fdba1d4d76f4f6ac6aee00fff3afd06c79fc7d3",
+    "JobEscrow": "0xefdf7483bf3baf4cd2148b809e7d1621fd655758",
+    "MockTSLA": "0x895d92d7fdb8d28a295c12e85621849c5e75db56",
+    "MockAMZN": "0x9db56f7dd91c717c85ebcae61a59d5b2cff406fb",
+    "MockMSFT": "0x81bc941c39983b44fd055d79eeade8253d89ab2e",
+    "MockNVDA": "0x293236acb333376ea6cfcf086537fa7170521fb8",
+    "MockANT": "0x643668c4b97408352867ca5e39bf1285abf08d20",
+    "MockGOOGL": "0x19695b48a3ba564c92d68d02f48b75f7acd30056",
+    "MockMETA": "0xe6476a17841d016c074c11e329f05d6f3b1f51e0",
+    "MockINTC": "0xc455d19dec91665e236869ba4bef08e45d52bae0",
+    "MockWETH": "0xda1f659af303cc4342cfe6cba00118cbf207d698",
+    "MockUniswapV3": "0xe1e656801d7262f1c175992aed68091bc2631917"
+  },
+  "payments": {
+    "swapRouter": "0xe1e656801d7262f1c175992aed68091bc2631917",
+    "quoter": "0xe1e656801d7262f1c175992aed68091bc2631917",
+    "weth": "0xda1f659af303cc4342cfe6cba00118cbf207d698",
+    "feeTiers": [
+      500,
+      3000,
+      10000
+    ],
+    "tokens": [
+      {
+        "symbol": "TSLA",
+        "name": "Tesla",
+        "address": "0x895d92d7fdb8d28a295c12e85621849c5e75db56",
+        "decimals": 18
+      },
+      {
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "address": "0x9db56f7dd91c717c85ebcae61a59d5b2cff406fb",
+        "decimals": 18
+      },
+      {
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "address": "0x81bc941c39983b44fd055d79eeade8253d89ab2e",
+        "decimals": 18
+      },
+      {
+        "symbol": "NVDA",
+        "name": "NVIDIA",
+        "address": "0x293236acb333376ea6cfcf086537fa7170521fb8",
+        "decimals": 18
+      },
+      {
+        "symbol": "ANT",
+        "name": "Anthropic",
+        "address": "0x643668c4b97408352867ca5e39bf1285abf08d20",
+        "decimals": 18
+      },
+      {
+        "symbol": "GOOGL",
+        "name": "Alphabet",
+        "address": "0x19695b48a3ba564c92d68d02f48b75f7acd30056",
+        "decimals": 18
+      },
+      {
+        "symbol": "META",
+        "name": "Meta",
+        "address": "0xe6476a17841d016c074c11e329f05d6f3b1f51e0",
+        "decimals": 18
+      },
+      {
+        "symbol": "INTC",
+        "name": "Intel",
+        "address": "0xc455d19dec91665e236869ba4bef08e45d52bae0",
+        "decimals": 18
+      }
+    ],
+    "mock": true
+  },
+  "roles": {
+    "admin": "0x6ca0cb305600a251a222b6ab82f93135254bd13c",
+    "treasury": "0x6Ca0Cb305600A251A222b6AB82f93135254BD13C",
+    "settler": "0x556F3669634DE2A0b5e45Cf16Ff2bF366b220BC7",
+    "bonusGranter": "0x3cEf47e38b85784E2E49fbFA49037c917197882d",
+    "oracle": "0xB6e27C138acdc981ff1ef2A38e65edFE77102293",
+    "rateSetter": "0x9f22a02Fd46Fc2F39846c9C72DaB62DdF6efb049"
+  }
+}

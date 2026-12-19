@@ -1,0 +1,96 @@
+import { z } from "zod";
+
+const hexKey = z.string().regex(/^0x[0-9a-fA-F]{64}$/, "expected a 0x-prefixed 32-byte hex private key");
+const bool = z
+  .string()
+  .optional()
+  .transform((v) => v === "1" || v === "true");
+
+const Env = z.object({
+  NODE_ENV: z.string().default("development"),
+  PORT: z.coerce.number().default(8787),
+  HOST: z.string().default("0.0.0.0"),
+  PUBLIC_ORIGIN: z.string().default("http://localhost:3000"),
+
+  // Database: a postgres:// URL in production. Empty = embedded PGlite in DATA_DIR (dev/tests).
+  DATABASE_URL: z.string().optional(),
+  DATA_DIR: z.string().default(".data/db"),
+
+  // Chain
+  RPC_URL: z.string().default("http://127.0.0.1:8545"),
+  /** Shown to wallets/browsers. Keep RPC_URL (private, paid node) separate from this public one. */
+  PUBLIC_RPC_URL: z.string().optional(),
+  CHAIN_NAME: z.string().default("Robinhood Chain (local)"),
+  EXPLORER_URL: z.string().default(""),
+  UNISWAP_URL: z.string().default("https://app.uniswap.org/swap"),
+  /** Deposit price protection: the user gets at least (quote - this) or the tx reverts. */
+  DEPOSIT_SLIPPAGE_BPS: z.coerce.number().int().min(1).max(500).default(50),
+  /** How long a reviewed deposit quote stays valid onchain. */
+  QUOTE_TTL_SEC: z.coerce.number().int().min(20).max(600).default(120),
+  /** Testnet only: mainnet RPC used to mirror live stock/ETH prices into the mock DEX. */
+  PRICE_MIRROR_RPC_URL: z.string().optional(),
+  PRICE_MIRROR_INTERVAL_MS: z.coerce.number().int().default(300_000),
+  /** Testnet only: lets testers mint mock USDG + stock tokens once a day. */
+  FAUCET_ENABLED: bool,
+  /** Provider account alerts: warn below this many hours of runway or this balance. */
+  PROVIDER_LOW_HOURS: z.coerce.number().default(72),
+  PROVIDER_CRITICAL_HOURS: z.coerce.number().default(12),
+  PROVIDER_MIN_BALANCE_USD: z.coerce.number().default(100),
+  /** Slack/Discord-compatible webhook for ops alerts. */
+  ALERT_WEBHOOK_URL: z.string().url().optional(),
+  DEPLOYMENT_FILE: z.string().default("../contracts/deployments/localhost.json"),
+  CONFIRMATIONS: z.coerce.number().default(0),
+  INDEXER_BATCH_BLOCKS: z.coerce.number().default(2000),
+
+  // Hot wallets, each with exactly one onchain role
+  SETTLER_PRIVATE_KEY: hexKey,
+  BONUS_GRANTER_PRIVATE_KEY: hexKey,
+  ORACLE_PRIVATE_KEY: hexKey,
+  RATE_SETTER_PRIVATE_KEY: hexKey,
+
+  // Secrets
+  SESSION_SECRET: z.string().min(32),
+  /** 32-byte key (hex) that encrypts stored LLM API keys. In production, load it from your KMS/secret manager. */
+  KEY_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/),
+  /** Pepper for API-key fingerprints (dedup of bonuses). */
+  KEY_HASH_PEPPER: z.string().min(16),
+  ADMIN_TOKEN: z.string().min(24),
+
+  // Providers
+  PROVIDERS: z.string().default("mock"), // comma list: mock,runpod,shadeform,community
+  RUNPOD_API_KEY: z.string().optional(),
+  SHADEFORM_API_KEY: z.string().optional(),
+  DEFAULT_GPU_IMAGE: z.string().default("runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04"),
+  DEFAULT_AGENT_IMAGE: z.string().default("python:3.12-slim"),
+
+  // Economics
+  MARGIN_BPS: z.coerce.number().default(2000), // 20% on provider cost
+  RATE_CHANGE_THRESHOLD_BPS: z.coerce.number().default(300), // only push onchain if price moved > 3%
+  API_KEY_BONUS_CC: z.coerce.number().default(500),
+  BONUS_REQUIRES_PURCHASE_USD: z.coerce.number().default(0),
+
+  // Timing. MINUTE_MS lets tests run a "billing minute" in one second.
+  MINUTE_MS: z.coerce.number().default(60_000),
+  METER_INTERVAL_MS: z.coerce.number().default(15_000),
+  SETTLE_EVERY_MINUTES: z.coerce.number().default(15),
+  ORCHESTRATOR_INTERVAL_MS: z.coerce.number().default(3_000),
+  INDEXER_INTERVAL_MS: z.coerce.number().default(2_000),
+  LISTING_SYNC_INTERVAL_MS: z.coerce.number().default(3_600_000),
+  NODE_OFFLINE_AFTER_MS: z.coerce.number().default(180_000),
+  LOW_BALANCE_AGENT_MINUTES: z.coerce.number().default(120),
+  LOW_BALANCE_GPU_MINUTES: z.coerce.number().default(10),
+  RENEW_BLOCK_MINUTES: z.coerce.number().default(1440),
+
+  DEBUG_SQL: bool,
+});
+
+export type Config = z.infer<typeof Env>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = Env.safeParse(env);
+  if (!parsed.success) {
+    const msg = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n");
+    throw new Error(`Invalid configuration:\n${msg}\nSee backend/.env.example`);
+  }
+  return parsed.data;
+}

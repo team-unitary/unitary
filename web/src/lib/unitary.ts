@@ -1,0 +1,209 @@
+"use client";
+// Browser client for the Unitary app: talks to the backend API and the user's injected wallet.
+import {
+  createPublicClient,
+  createWalletClient,
+  custom,
+  defineChain,
+  formatUnits,
+  http,
+  parseAbi,
+  parseEventLogs,
+  type Address,
+  type Chain,
+  type EIP1193Provider,
+  type Hex,
+  type PublicClient,
+  type WalletClient,
+} from "viem";
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787").replace(/\/$/, "");
+
+export const ABI = {
+  erc20: parseAbi([
+    "function balanceOf(address) view returns (uint256)",
+    "function allowance(address owner, address spender) view returns (uint256)",
+    "function approve(address spender, uint256 amount) returns (bool)",
+    "function transfer(address to, uint256 amount) returns (bool)",
+  ]),
+  vault: parseAbi(["function buyWithUSDG(uint256 usdgAmount) returns (uint256)", "function minPurchase() view returns (uint256)"]),
+  escrow: parseAbi([
+    "function openJob(bytes32 listingId, uint64 maxMinutes, bytes32 specRef) returns (uint256)",
+    "function requestClose(uint256 jobId)",
+    "function forceClose(uint256 jobId)",
+    "event JobOpened(uint256 indexed jobId, address indexed user, bytes32 indexed listingId, bytes32 specRef, uint256 nodeId, uint256 ratePerMinute, uint64 maxMinutes, uint256 bonusLocked, uint256 ccLocked)",
+  ]),
+  registry: parseAbi([
+    "function registerNode(bytes32 specHash) returns (uint256)",
+    "event NodeRegistered(uint256 indexed nodeId, address indexed owner, bytes32 specHash)",
+  ]),
+  payouts: parseAbi([
+    "function claimCC() returns (uint256)",
+    "function claimUSDG(uint256 maxItems) returns (uint256)",
+    "function unclaimed(address) view returns (uint256)",
+    "function maturedOf(address) view returns (uint256)",
+  ]),
+};
+
+export type AppConfig = {
+  chainId: number;
+  chain: { id: number; name: string; rpcUrl: string; explorer: string; swapUrl: string };
+  contracts: Record<string, Address>;
+  usdgPerCredit: string;
+  llmProviders: Array<{ id: string; label: string }>;
+  faucet?: boolean;
+};
+export type Listing = {
+  listingId: Hex;
+  source: "provider" | "community";
+  provider: string;
+  gpu: string;
+  vramGb: number | null;
+  region: string;
+  available: boolean;
+  ccPerHour: string;
+};
+export type Job = {
+  jobId: string;
+  status: string;
+  kind: string;
+  gpu: string | null;
+  maxMinutes: number;
+  usedMinutes: number;
+  settledMinutes: number;
+  ccPerHour: string;
+  autoRenew: boolean;
+  lastError: string | null;
+  ccBurned: string | null;
+  bonusUsed: string | null;
+  ccRefunded: string | null;
+  openedTx: string | null;
+  closedTx: string | null;
+};
+export type Me = { wallet: string; credits: string; bonusAvailable: string; bonusLocked: string; unreadNotifications: number };
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const TOKEN_KEY = "unitary.session";
+
+export async function api<T>(path: string, opts: { body?: unknown; method?: string } = {}): Promise<T> {
+  const token = typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null;
+  const res = await fetch(API_URL + path, {
+    method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
+    headers: {
+      ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (res.status === 401) localStorage.removeItem(TOKEN_KEY);
+  if (!res.ok) throw new ApiError(res.status, data.error ?? res.statusText);
+  return data as T;
+}
+
+export function chainFrom(cfg: AppConfig): Chain {
+  return defineChain({
+    id: cfg.chain.id,
+    name: cfg.chain.name,
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+    rpcUrls: { default: { http: [cfg.chain.rpcUrl] } },
+    blockExplorers: cfg.chain.explorer ? { default: { name: "Explorer", url: cfg.chain.explorer } } : undefined,
+  });
+}
+
+function injected(): EIP1193Provider {
+  const eth = (globalThis as { ethereum?: EIP1193Provider }).ethereum;
+  if (!eth) throw new Error("No wallet found. Install MetaMask, Rabby or Robinhood Wallet, then reload.");
+  return eth;
+}
+
+export type Session = { address: Address; wallet: WalletClient; pub: PublicClient; cfg: AppConfig; chain: Chain };
+
+/** Connect the browser wallet, switch it to the right chain, and sign in (one signature, no gas). */
+export async function connect(cfg: AppConfig): Promise<Session> {
+  const provider = injected();
+  const chain = chainFrom(cfg);
+  const [address] = (await provider.request({ method: "eth_requestAccounts" })) as Address[];
+  const wallet = createWalletClient({ account: address, chain, transport: custom(provider) });
+  const current = await wallet.getChainId();
+  if (current !== chain.id) {
+    try {
+      await wallet.switchChain({ id: chain.id });
+    } catch {
+      await wallet.addChain({ chain });
+      await wallet.switchChain({ id: chain.id });
+    }
+  }
+  const pub = createPublicClient({ chain, transport: http(cfg.chain.rpcUrl) }) as PublicClient;
+
+  const existing = localStorage.getItem(TOKEN_KEY);
+  let ok = false;
+  if (existing) {
+    const me = await api<Me>("/v1/me").catch(() => undefined);
+    ok = !!me && me.wallet.toLowerCase() === address.toLowerCase();
+  }
+  if (!ok) {
+    const n = await api<{ nonce: string; message: string }>("/v1/auth/nonce", { body: { address } });
+    const signature = await wallet.signMessage({ account: address, message: n.message });
+    const v = await api<{ token: string }>("/v1/auth/verify", { body: { nonce: n.nonce, signature } });
+    localStorage.setItem(TOKEN_KEY, v.token);
+  }
+  return { address, wallet, pub, cfg, chain };
+}
+
+export function signOut() {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+export async function send(s: Session, address: Address, abi: readonly unknown[], functionName: string, args: unknown[]) {
+  const hash = await s.wallet.writeContract({ address, abi: abi as never, functionName, args: args as never, account: s.address, chain: s.chain });
+  const receipt = await s.pub.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw new Error(`Transaction failed: ${hash}`);
+  return receipt;
+}
+
+/** Approve only if the current allowance is too low. */
+export async function ensureAllowance(s: Session, token: Address, spender: Address, amount: bigint) {
+  const current = await s.pub.readContract({ address: token, abi: ABI.erc20, functionName: "allowance", args: [s.address, spender] });
+  if (current < amount) await send(s, token, ABI.erc20, "approve", [spender, amount]);
+}
+
+export async function balances(s: Session) {
+  const c = s.cfg.contracts;
+  const [usdg, cc, eth] = await Promise.all([
+    s.pub.readContract({ address: c.USDG, abi: ABI.erc20, functionName: "balanceOf", args: [s.address] }),
+    s.pub.readContract({ address: c.ComputeCredit, abi: ABI.erc20, functionName: "balanceOf", args: [s.address] }),
+    s.pub.getBalance({ address: s.address }),
+  ]);
+  return { usdg, cc, eth };
+}
+
+export function jobIdFrom(logs: Parameters<typeof parseEventLogs>[0]["logs"]): string | undefined {
+  const [ev] = parseEventLogs({ abi: ABI.escrow, logs, eventName: "JobOpened" });
+  return ev?.args.jobId.toString();
+}
+export function nodeIdFrom(logs: Parameters<typeof parseEventLogs>[0]["logs"]): string | undefined {
+  const [ev] = parseEventLogs({ abi: ABI.registry, logs, eventName: "NodeRegistered" });
+  return ev?.args.nodeId.toString();
+}
+
+export const fmt = (v: bigint, decimals: number, max = 2) =>
+  Number(formatUnits(v, decimals)).toLocaleString(undefined, { maximumFractionDigits: max });
+
+export function txUrl(cfg: AppConfig, hash?: string | null) {
+  return hash && cfg.chain.explorer ? `${cfg.chain.explorer.replace(/\/$/, "")}/tx/${hash}` : undefined;
+}
+
+export function friendlyError(e: unknown): string {
+  const m = (e as { shortMessage?: string; message?: string }).shortMessage ?? (e as Error).message ?? String(e);
+  if (/User rejected|denied/i.test(m)) return "You cancelled it in your wallet.";
+  if (/insufficient funds/i.test(m)) return "Not enough ETH for gas on this chain.";
+  return m.length > 220 ? `${m.slice(0, 220)}…` : m;
+}

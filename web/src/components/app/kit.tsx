@@ -1,0 +1,132 @@
+"use client";
+// Small UI kit for the app screens, matching the landing page's glass style.
+import clsx from "clsx";
+import { motion } from "motion/react";
+import type { ReactNode } from "react";
+import { haptic } from "@/components/ui/Button";
+
+export function Panel({ title, sub, children, className, right }: { title?: string; sub?: string; children: ReactNode; className?: string; right?: ReactNode }) {
+  return (
+    <section className={clsx("glass rounded-3xl p-5 sm:p-6", className)}>
+      {(title || right) && (
+        <header className="mb-4 flex items-start justify-between gap-4">
+          <div>
+            {title && <h2 className="text-[17px] font-medium tracking-[-0.01em] text-fg">{title}</h2>}
+            {sub && <p className="mt-1 text-[13px] text-muted">{sub}</p>}
+          </div>
+          {right}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Btn({
+  children,
+  onClick,
+  disabled,
+  busy,
+  variant = "primary",
+  className,
+  type = "button",
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+  variant?: "primary" | "glass" | "danger";
+  className?: string;
+  type?: "button" | "submit";
+}) {
+  return (
+    <motion.button
+      type={type}
+      whileTap={disabled || busy ? undefined : { scale: 0.96 }}
+      transition={{ type: "spring", stiffness: 500, damping: 30 }}
+      onClick={() => {
+        haptic();
+        onClick?.();
+      }}
+      disabled={disabled || busy}
+      className={clsx(
+        "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-[14px] font-medium whitespace-nowrap transition-opacity disabled:cursor-not-allowed disabled:opacity-45",
+        variant === "primary" && "bg-[linear-gradient(180deg,#ffffff,#dfe6f1)] text-ink shadow-[0_8px_24px_-10px_rgba(103,232,249,0.6)]",
+        variant === "glass" && "glass text-fg",
+        variant === "danger" && "border border-red-400/30 bg-red-500/10 text-red-200",
+        className,
+      )}
+    >
+      {busy && <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />}
+      {children}
+    </motion.button>
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[12px] font-medium tracking-wide text-muted uppercase">{label}</span>
+      {children}
+      {hint && <span className="mt-1.5 block text-[12px] text-dim">{hint}</span>}
+    </label>
+  );
+}
+
+export const inputCls =
+  "h-11 w-full rounded-2xl border border-line bg-white/[0.03] px-4 text-[15px] text-fg placeholder:text-dim outline-none transition focus:border-cyan/50 focus:bg-white/[0.05]";
+
+export function Stat({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: "cyan" | "violet" | "mint" }) {
+  return (
+    <div className="glass rounded-3xl p-5">
+      <div className="text-[12px] tracking-wide text-muted uppercase">{label}</div>
+      <div className="mt-2 flex items-baseline gap-1.5">
+        <span
+          className={clsx(
+            "text-[28px] font-medium tracking-[-0.03em] tabular-nums",
+            accent === "cyan" && "text-cyan",
+            accent === "violet" && "text-violet",
+            accent === "mint" && "text-mint",
+            !accent && "text-fg",
+          )}
+        >
+          {value}
+        </span>
+        {unit && <span className="text-[13px] text-muted">{unit}</span>}
+      </div>
+    </div>
+  );
+}
+
+export function Badge({ children, tone = "dim" }: { children: ReactNode; tone?: "dim" | "ok" | "warn" | "bad" | "info" }) {
+  return (
+    <span
+      className={clsx(
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium",
+        tone === "dim" && "bg-white/5 text-muted",
+        tone === "ok" && "bg-mint/10 text-mint",
+        tone === "warn" && "bg-amber-400/10 text-amber-200",
+        tone === "bad" && "bg-red-500/10 text-red-300",
+        tone === "info" && "bg-cyan/10 text-cyan",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function Notice({ kind, children }: { kind: "error" | "ok" | "info"; children: ReactNode }) {
+  return (
+    <div
+      role={kind === "error" ? "alert" : "status"}
+      className={clsx(
+        "rounded-2xl border px-4 py-3 text-[13px]",
+        kind === "error" && "border-red-400/25 bg-red-500/10 text-red-200",
+        kind === "ok" && "border-mint/25 bg-mint/10 text-mint",
+        kind === "info" && "border-cyan/20 bg-cyan/5 text-cyan",
+      )}
+    >
+      {children}
+    </div>
+  );
+}

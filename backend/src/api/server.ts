@@ -1,0 +1,491 @@
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
+import cors from "@fastify/cors";
+import { keccak256, toHex, isAddress, formatUnits } from "viem";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { Ctx } from "../context.ts";
+import { ABI } from "../chain.ts";
+import { randomToken, safeEqual, signSession, verifySession } from "../crypto.ts";
+import { connectKey, deleteKey, LLM_PROVIDERS, type LlmProvider } from "../services/byok.ts";
+import { requestStop } from "../services/jobs.ts";
+import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment, reportBenchmark } from "../services/nodes.ts";
+import { syncListings } from "../services/listings.ts";
+import { providerFunding } from "../services/treasury.ts";
+import { assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    wallet?: string;
+    nodeId?: string;
+  }
+}
+
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function parse<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
+  const r = schema.safeParse(data);
+  if (!r.success) throw new HttpError(400, r.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
+  return r.data;
+}
+
+/** Tiny fixed-window rate limiter, per IP + route group. Put a real one (or the CDN's) in front in production. */
+function limiter(max: number, windowMs: number) {
+  const hits = new Map<string, { n: number; reset: number }>();
+  return (key: string) => {
+    const now = Date.now();
+    const h = hits.get(key);
+    if (!h || h.reset < now) {
+      hits.set(key, { n: 1, reset: now + windowMs });
+      if (hits.size > 50_000) hits.clear();
+      return;
+    }
+    if (++h.n > max) throw new HttpError(429, "too many requests, slow down");
+  };
+}
+
+const ccFmt = (v: string | bigint | null | undefined) => (v == null ? null : formatUnits(BigInt(String(v).split(".")[0]), 18));
+const SESSION_MS = 7 * 24 * 3600_000;
+
+export async function buildServer(ctx: Ctx) {
+  const { db, chain, cfg } = ctx;
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: true });
+  await app.register(cors, { origin: cfg.PUBLIC_ORIGIN.split(","), credentials: false });
+
+  const authLimit = limiter(30, 60_000);
+  const keyLimit = limiter(10, 60_000);
+
+  app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
+    const status = err instanceof HttpError ? err.status : (err.statusCode ?? 500);
+    if (status >= 500) ctx.log("api", "error", { error: err.message });
+    reply.status(status).send({ error: status >= 500 ? "internal error" : err.message });
+  });
+
+  const requireUser = async (req: FastifyRequest) => {
+    const h = req.headers.authorization;
+    const p = h?.startsWith("Bearer ") ? verifySession(cfg.SESSION_SECRET, h.slice(7)) : null;
+    if (!p) throw new HttpError(401, "sign in with your wallet first");
+    req.wallet = p.w;
+  };
+  const requireNode = async (req: FastifyRequest) => {
+    const h = req.headers.authorization;
+    const n = h?.startsWith("Bearer utn_") ? await nodeFromToken(ctx, h.slice(7)) : undefined;
+    if (!n) throw new HttpError(401, "invalid node token");
+    req.nodeId = String(n.node_id);
+  };
+  const requireAdmin = async (req: FastifyRequest) => {
+    const t = String(req.headers["x-admin-token"] ?? "");
+    if (!t || !safeEqual(t, cfg.ADMIN_TOKEN)) throw new HttpError(401, "admin only");
+  };
+
+  // ------------------------------------------------------------------ public
+
+  app.get("/health", async () => {
+    const block = await chain.pub.getBlockNumber();
+    return { ok: true, block: block.toString(), chainId: chain.deployment.chainId };
+  });
+
+  app.get("/v1/config", async () => ({
+    chainId: chain.deployment.chainId,
+    network: chain.deployment.network,
+    chain: {
+      id: chain.deployment.chainId,
+      name: cfg.CHAIN_NAME,
+      rpcUrl: cfg.PUBLIC_RPC_URL ?? cfg.RPC_URL,
+      explorer: cfg.EXPLORER_URL,
+      swapUrl: cfg.UNISWAP_URL,
+    },
+    faucet: cfg.FAUCET_ENABLED && !!chain.deployment.payments?.mock,
+    contracts: chain.deployment.contracts,
+    usdgPerCredit: (await chain.read<bigint>("PricingConfig", "usdgPerCredit")).toString(),
+    creditDecimals: 18,
+    usdgDecimals: 6,
+    llmProviders: Object.entries(LLM_PROVIDERS).map(([id, p]) => ({ id, label: p.label })),
+  }));
+
+  app.get("/v1/listings", async () => {
+    const rows = await db.query<Record<string, string | number | boolean | null>>(
+      `SELECT listing_id, source, provider, gpu_name, vram_gb, region, onchain_cc_per_minute, node_id, available
+         FROM listings WHERE active = true AND onchain_cc_per_minute IS NOT NULL ORDER BY onchain_cc_per_minute DESC`,
+    );
+    return rows.map((r) => {
+      const perMin = BigInt(String(r.onchain_cc_per_minute).split(".")[0]);
+      return {
+        listingId: r.listing_id,
+        source: r.source,
+        provider: r.source === "community" ? "community" : r.provider,
+        gpu: r.gpu_name,
+        vramGb: r.vram_gb,
+        region: r.region,
+        nodeId: String(r.node_id),
+        available: r.available,
+        ccPerMinute: formatUnits(perMin, 18),
+        // integer division leaves dust (e.g. 39.99999999999999996); show a clean number
+        ccPerHour: String(Number(Number(formatUnits(perMin * 60n, 18)).toFixed(6))),
+      };
+    });
+  });
+
+  app.post("/v1/quote", async (req) => {
+    const b = parse(z.object({ listingId: z.string().regex(/^0x[0-9a-fA-F]{64}$/), minutes: z.number().int().min(1).max(43_200), wallet: z.string().optional() }), req.body);
+    const l = await chain.read<{ ccPerMinute: bigint; active: boolean }>("PricingConfig", "getListing", [b.listingId]);
+    if (!l.active) throw new HttpError(404, "listing not active");
+    const cost = l.ccPerMinute * BigInt(b.minutes);
+    let fromBonus = 0n;
+    if (b.wallet && isAddress(b.wallet)) {
+      const avail = await chain.read<bigint>("BonusLedger", "available", [b.wallet]);
+      fromBonus = avail < cost ? avail : cost;
+    }
+    return { cost: formatUnits(cost, 18), costWei: cost.toString(), fromBonus: formatUnits(fromBonus, 18), fromCredits: formatUnits(cost - fromBonus, 18) };
+  });
+
+  app.get("/v1/stats", async () => {
+    const s = await db.one<Record<string, string>>(
+      `SELECT COUNT(*)::text AS jobs, COALESCE(SUM(settled_minutes),0)::text AS minutes,
+              COUNT(*) FILTER (WHERE status = 'running')::text AS running
+         FROM jobs`,
+    );
+    const n = await db.one<{ nodes: string }>("SELECT COUNT(*)::text AS nodes FROM nodes WHERE onchain_status = 2");
+    return { jobs: Number(s?.jobs ?? 0), verifiedMinutes: Number(s?.minutes ?? 0), runningJobs: Number(s?.running ?? 0), activeCommunityNodes: Number(n?.nodes ?? 0) };
+  });
+
+  app.get("/v1/receipts", async (req) => {
+    const q = parse(z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) }), req.query);
+    const rows = await db.query<Record<string, string>>(
+      `SELECT j.job_id, j.settled_minutes, j.cc_burned, j.bonus_used, j.closed_tx, j.closed_at, l.gpu_name, l.source
+         FROM jobs j LEFT JOIN listings l ON l.listing_id = j.listing_id
+        WHERE j.status = 'closed' ORDER BY j.closed_at DESC NULLS LAST LIMIT $1`,
+      [q.limit],
+    );
+    return rows.map((r) => ({
+      jobId: String(r.job_id),
+      gpu: r.gpu_name,
+      source: r.source,
+      minutes: r.settled_minutes,
+      ccBurned: ccFmt(r.cc_burned),
+      bonusUsed: ccFmt(r.bonus_used),
+      tx: r.closed_tx,
+      closedAt: r.closed_at,
+    }));
+  });
+
+  // ------------------------------------------------------------------ auth (sign-in with wallet)
+
+  app.post("/v1/auth/nonce", async (req) => {
+    authLimit(`nonce:${req.ip}`);
+    const b = parse(z.object({ address: z.string().refine(isAddress, "invalid address") }), req.body);
+    const nonce = randomToken(16);
+    const message = [
+      `${new URL(cfg.PUBLIC_ORIGIN.split(",")[0]).host} wants you to sign in to Unitary with your wallet.`,
+      "",
+      `Wallet: ${b.address}`,
+      `Chain ID: ${chain.deployment.chainId}`,
+      `Nonce: ${nonce}`,
+      `Issued At: ${new Date().toISOString()}`,
+    ].join("\n");
+    await db.query("INSERT INTO auth_nonces (nonce, wallet, message, expires_at) VALUES ($1,$2,$3, now() + interval '10 minutes')", [
+      nonce,
+      b.address.toLowerCase(),
+      message,
+    ]);
+    return { nonce, message };
+  });
+
+  app.post("/v1/auth/verify", async (req) => {
+    authLimit(`verify:${req.ip}`);
+    const b = parse(z.object({ nonce: z.string(), signature: z.string().regex(/^0x[0-9a-fA-F]+$/) }), req.body);
+    const n = await db.one<{ wallet: string; message: string }>(
+      "DELETE FROM auth_nonces WHERE nonce = $1 AND expires_at > now() RETURNING wallet, message",
+      [b.nonce],
+    );
+    if (!n) throw new HttpError(401, "nonce expired, request a new one");
+    // publicClient.verifyMessage also supports smart-contract wallets (ERC-1271 / ERC-6492).
+    const ok = await chain.pub.verifyMessage({ address: n.wallet as `0x${string}`, message: n.message, signature: b.signature as `0x${string}` });
+    if (!ok) throw new HttpError(401, "signature does not match wallet");
+    return { token: signSession(cfg.SESSION_SECRET, { w: n.wallet, exp: Date.now() + SESSION_MS }), wallet: n.wallet, expiresInMs: SESSION_MS };
+  });
+
+  // ------------------------------------------------------------------ user
+
+  app.get("/v1/me", { preHandler: requireUser }, async (req) => {
+    const w = req.wallet as `0x${string}`;
+    const [cc, bonusAvail, bonusLocked, allowance] = await Promise.all([
+      chain.read<bigint>("ComputeCredit", "balanceOf", [w]),
+      chain.read<bigint>("BonusLedger", "available", [w]),
+      chain.read<bigint>("BonusLedger", "locked", [w]),
+      chain.read<bigint>("ComputeCredit", "allowance", [w, chain.addr("JobEscrow")]),
+    ]);
+    const unread = await db.one<{ n: string }>("SELECT COUNT(*)::text AS n FROM notifications WHERE wallet = $1 AND read = false", [req.wallet]);
+    return {
+      wallet: req.wallet,
+      credits: formatUnits(cc, 18),
+      bonusAvailable: formatUnits(bonusAvail, 18),
+      bonusLocked: formatUnits(bonusLocked, 18),
+      escrowAllowance: formatUnits(allowance, 18),
+      unreadNotifications: Number(unread?.n ?? 0),
+    };
+  });
+
+  app.get("/v1/notifications", { preHandler: requireUser }, async (req) => {
+    const rows = await db.query("SELECT id, kind, message, job_id, read, created_at FROM notifications WHERE wallet = $1 ORDER BY id DESC LIMIT 50", [req.wallet]);
+    await db.query("UPDATE notifications SET read = true WHERE wallet = $1 AND read = false", [req.wallet]);
+    return rows;
+  });
+
+  /** Register a job spec before opening the job onchain. Pass the returned specRef to JobEscrow.openJob. */
+  app.post("/v1/specs", { preHandler: requireUser }, async (req) => {
+    const b = parse(
+      z.object({
+        kind: z.enum(["gpu", "agent"]),
+        listingId: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+        image: z.string().min(3).max(300).regex(/^[\w./:@-]+$/, "invalid image name").optional(),
+        template: z.string().max(64).optional(),
+        env: z.record(z.string().regex(/^[A-Z_][A-Z0-9_]{0,63}$/), z.string().max(4096)).optional(),
+        byokKeyId: z.string().uuid().optional(),
+        sshPublicKey: z.string().max(2000).regex(/^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) /, "invalid ssh public key").optional(),
+        ports: z.array(z.string().regex(/^\d{2,5}\/(tcp|http)$/)).max(8).optional(),
+        autoRenew: z.boolean().optional(),
+      }),
+      req.body,
+    );
+    if (b.byokKeyId) {
+      const k = await db.one("SELECT id FROM api_keys WHERE id = $1 AND wallet = $2 AND status = 'valid'", [b.byokKeyId, req.wallet]);
+      if (!k) throw new HttpError(400, "API key not found or not valid");
+    }
+    const specRef = keccak256(toHex(`${req.wallet}:${randomUUID()}`));
+    await db.query(
+      `INSERT INTO job_specs (spec_ref, wallet, kind, listing_id, image, template, env_ciphertext, byok_key_id, ssh_public_key, ports, auto_renew)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        specRef,
+        req.wallet,
+        b.kind,
+        b.listingId.toLowerCase(),
+        b.image ?? null,
+        b.template ?? null,
+        b.env ? ctx.box.encrypt(JSON.stringify(b.env)) : null,
+        b.byokKeyId ?? null,
+        b.sshPublicKey ?? null,
+        b.ports ? JSON.stringify(b.ports) : null,
+        b.autoRenew ?? false,
+      ],
+    );
+    return { specRef, escrow: chain.addr("JobEscrow") };
+  });
+
+  const jobView = (r: Record<string, unknown>) => ({
+    jobId: String(r.job_id),
+    status: r.status,
+    listingId: r.listing_id,
+    gpu: r.gpu_name ?? null,
+    kind: r.kind ?? "gpu",
+    maxMinutes: r.max_minutes,
+    usedMinutes: r.used_minutes,
+    settledMinutes: r.settled_minutes,
+    ccPerHour: ccFmt((BigInt(String(r.rate_cc_per_minute).split(".")[0]) * 60n).toString()),
+    autoRenew: Boolean(r.auto_renew),
+    stopRequested: r.stop_requested,
+    lastError: r.last_error ?? null,
+    ccBurned: ccFmt(r.cc_burned as string),
+    bonusUsed: ccFmt(r.bonus_used as string),
+    ccRefunded: ccFmt(r.cc_refunded as string),
+    openedTx: r.opened_tx,
+    closedTx: r.closed_tx ?? null,
+    openedAt: r.opened_at,
+    closedAt: r.closed_at ?? null,
+  });
+  const JOB_SELECT = `SELECT j.*, l.gpu_name, s.kind, s.auto_renew FROM jobs j
+    LEFT JOIN listings l ON l.listing_id = j.listing_id
+    LEFT JOIN job_specs s ON s.spec_ref = j.spec_ref AND s.wallet = j.wallet`;
+
+  app.get("/v1/jobs", { preHandler: requireUser }, async (req) =>
+    (await db.query(`${JOB_SELECT} WHERE j.wallet = $1 ORDER BY j.job_id DESC LIMIT 100`, [req.wallet])).map(jobView),
+  );
+
+  app.get("/v1/jobs/:id", { preHandler: requireUser }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().regex(/^\d+$/) }), req.params);
+    const r = await db.one(`${JOB_SELECT} WHERE j.job_id = $1 AND j.wallet = $2`, [id, req.wallet]);
+    if (!r) throw new HttpError(404, "job not found");
+    return jobView(r);
+  });
+
+  app.get("/v1/jobs/:id/access", { preHandler: requireUser }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().regex(/^\d+$/) }), req.params);
+    const r = await db.one<{ status: string; access_json: string | null }>("SELECT status, access_json FROM jobs WHERE job_id = $1 AND wallet = $2", [
+      id,
+      req.wallet,
+    ]);
+    if (!r) throw new HttpError(404, "job not found");
+    if (r.status !== "running") throw new HttpError(409, `job is ${r.status}`);
+    return r.access_json ? JSON.parse(r.access_json) : {};
+  });
+
+  app.post("/v1/jobs/:id/stop", { preHandler: requireUser }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().regex(/^\d+$/) }), req.params);
+    if (!(await requestStop(ctx, req.wallet!, id))) throw new HttpError(409, "job is not running");
+    return { ok: true, note: "Stopping. Unused credits are refunded when the receipt is written." };
+  });
+
+  app.post("/v1/jobs/:id/auto-renew", { preHandler: requireUser }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().regex(/^\d+$/) }), req.params);
+    const { enabled } = parse(z.object({ enabled: z.boolean() }), req.body);
+    const rows = await db.query(
+      `UPDATE job_specs SET auto_renew = $3 WHERE wallet = $2 AND spec_ref = (SELECT spec_ref FROM jobs WHERE job_id = $1 AND wallet = $2) RETURNING spec_ref`,
+      [id, req.wallet, enabled],
+    );
+    if (!rows.length) throw new HttpError(404, "job not found (jobs opened without a spec cannot auto-renew)");
+    return { ok: true, autoRenew: enabled };
+  });
+
+  // ------------------------------------------------------------------ deposits (USDG, ETH, stock tokens)
+
+  app.get("/v1/payments/assets", async (req) => {
+    const q = parse(z.object({ wallet: z.string().refine(isAddress).optional() }), req.query);
+    if (q.wallet) return assetBalances(ctx, q.wallet as `0x${string}`);
+    return paymentAssets(ctx).map(({ symbol, name, address, decimals, kind }) => ({ symbol, name, address, decimals, kind }));
+  });
+
+  /** Review step: live executable price, credits, guaranteed minimum, what it buys, and the tx to sign. */
+  app.post("/v1/payments/quote", async (req) => {
+    const b = parse(
+      z.object({ token: z.string().min(2).max(64), amount: z.string().max(40), recipient: z.string().refine(isAddress, "invalid recipient") }),
+      req.body,
+    );
+    try {
+      return await quoteDeposit(ctx, b.token, b.amount, b.recipient as `0x${string}`);
+    } catch (e) {
+      if (e instanceof QuoteError) throw new HttpError(400, e.message);
+      throw e;
+    }
+  });
+
+  app.post("/v1/faucet", { preHandler: requireUser }, async (req) => {
+    keyLimit(`faucet:${req.ip}`);
+    try {
+      return await faucet(ctx, req.wallet as `0x${string}`);
+    } catch (e) {
+      if (e instanceof QuoteError) throw new HttpError(400, e.message);
+      throw e;
+    }
+  });
+
+  // ------------------------------------------------------------------ LLM API keys (BYOK)
+
+  app.get("/v1/keys", { preHandler: requireUser }, async (req) =>
+    db.query("SELECT id, provider, last4, status, validated_at, created_at FROM api_keys WHERE wallet = $1 AND status <> 'deleted' ORDER BY created_at DESC", [
+      req.wallet,
+    ]),
+  );
+
+  app.post("/v1/keys", { preHandler: requireUser }, async (req, reply: FastifyReply) => {
+    keyLimit(`keys:${req.wallet}`);
+    const b = parse(z.object({ provider: z.enum(Object.keys(LLM_PROVIDERS) as [LlmProvider, ...LlmProvider[]]), key: z.string().min(16).max(512) }), req.body);
+    const r = await connectKey(ctx, req.wallet!, b.provider, b.key);
+    if (r.status === "invalid") return reply.status(422).send({ error: "That key was rejected by the provider.", last4: r.last4 });
+    if (r.status === "unreachable") return reply.status(503).send({ error: "Could not reach the provider to check the key. Try again shortly." });
+    return r;
+  });
+
+  app.delete("/v1/keys/:id", { preHandler: requireUser }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    if (!(await deleteKey(ctx, req.wallet!, id))) throw new HttpError(404, "key not found");
+    return { ok: true };
+  });
+
+  // ------------------------------------------------------------------ suppliers
+
+  app.post("/v1/nodes/enroll", { preHandler: requireUser }, async (req) => {
+    const b = parse(z.object({ nodeId: z.string().regex(/^\d+$/) }), req.body);
+    const r = await enrollNode(ctx, req.wallet!, b.nodeId);
+    if ("error" in r) throw new HttpError(403, r.error);
+    return { nodeToken: r.token, note: "Shown once. Put it in the node agent's config." };
+  });
+
+  app.get("/v1/nodes", { preHandler: requireUser }, async (req) => {
+    const nodes = await db.query(
+      "SELECT node_id, gpu_model, vram_gb, onchain_status, reputation, benchmark_score, last_heartbeat FROM nodes WHERE owner = $1 ORDER BY node_id",
+      [req.wallet],
+    );
+    const w = req.wallet as `0x${string}`;
+    const [unclaimed, matured] = await Promise.all([
+      chain.read<bigint>("PayoutVault", "unclaimed", [w]),
+      chain.read<bigint>("PayoutVault", "maturedOf", [w]),
+    ]);
+    return { nodes, earnings: { unclaimedCC: formatUnits(unclaimed, 18), claimableAsUsdgCC: formatUnits(matured, 18) } };
+  });
+
+  // ------------------------------------------------------------------ node agent
+
+  app.post("/v1/node/heartbeat", { preHandler: requireNode }, async (req) => {
+    const b = parse(
+      z.object({ gpuModel: z.string().max(80), vramGb: z.number().int().min(0).max(4096), agentVersion: z.string().max(32), publicHost: z.string().max(255).optional() }),
+      req.body,
+    );
+    await heartbeat(ctx, req.nodeId!, b);
+    return { ok: true };
+  });
+
+  app.post("/v1/node/benchmark", { preHandler: requireNode }, async (req) => {
+    const b = parse(
+      z.object({ gpuModel: z.string().max(80), vramGb: z.number().int().min(1).max(4096), tflops: z.number().positive().max(10_000), assignmentId: z.string().uuid().optional() }),
+      req.body,
+    );
+    return reportBenchmark(ctx, req.nodeId!, b.assignmentId ?? null, b);
+  });
+
+  app.get("/v1/node/assignments", { preHandler: requireNode }, async (req) =>
+    (await pullAssignments(ctx, req.nodeId!)).map((a) => ({ ...a, job_id: a.job_id ? String(a.job_id) : null, payload: JSON.parse(a.payload) })),
+  );
+
+  app.post("/v1/node/assignments/:id", { preHandler: requireNode }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const b = parse(
+      z.object({
+        state: z.enum(["running", "done", "failed"]),
+        access: z.object({ ssh: z.string().max(300).optional(), urls: z.record(z.string(), z.string().max(500)).optional() }).optional(),
+        error: z.string().max(1000).optional(),
+      }),
+      req.body,
+    );
+    if (!(await reportAssignment(ctx, req.nodeId!, id, b))) throw new HttpError(404, "assignment not found");
+    return { ok: true };
+  });
+
+  // ------------------------------------------------------------------ admin
+
+  app.post("/v1/admin/listings/sync", { preHandler: requireAdmin }, async () => syncListings(ctx));
+
+  app.get("/v1/admin/overview", { preHandler: requireAdmin }, async () => {
+    const jobs = await db.query("SELECT status, COUNT(*)::int AS n FROM jobs GROUP BY status");
+    const stuck = await db.query(
+      `SELECT job_id, status, last_error, opened_at FROM jobs
+        WHERE (status IN ('opened','provisioning') AND opened_at < now() - interval '20 minutes')
+           OR (status = 'stopping' AND closed_at IS NULL) LIMIT 50`,
+    );
+    const burned = await db.one<{ total: string | null }>("SELECT SUM(cc_burned)::text AS total FROM settlements");
+    const bonusClaims = await db.query("SELECT status, COUNT(*)::int AS n FROM bonus_claims GROUP BY status");
+    const hot = await Promise.all(
+      (["settler", "bonusGranter", "oracle", "rateSetter"] as const).map(async (s) => {
+        const a = chain.signerAddress(s);
+        return { role: s, address: a, eth: formatUnits(await chain.pub.getBalance({ address: a }), 18) };
+      }),
+    );
+    const treasury = chain.deployment.roles?.treasury;
+    const treasuryUsdg = treasury
+      ? formatUnits((await chain.pub.readContract({ address: chain.addr("USDG"), abi: ABI.ERC20, functionName: "balanceOf", args: [treasury] })) as bigint, 6)
+      : null;
+    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg };
+  });
+
+  app.addHook("onSend", async (_req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    reply.header("X-Content-Type-Options", "nosniff");
+  });
+
+  return app;
+}

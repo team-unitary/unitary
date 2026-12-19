@@ -1,0 +1,16 @@
+node_modules/
+.next/
+dist/
+out/
+.env
+.env.*
+!.env.example
+contracts/artifacts/
+contracts/cache/
+contracts/ignition/deployments/chain-31337/
+backend/.data/
+*.log
+.DS_Store
+
+!backend/.env.e2e
+!.env.*.example
