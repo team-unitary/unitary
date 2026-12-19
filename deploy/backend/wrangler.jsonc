@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unitary-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-19",
+  "observability": { "enabled": true },
+  // Keep the backend awake and restart it if it ever stopped.
+  "triggers": { "crons": ["* * * * *"] },
+  "containers": [
+    {
+      "class_name": "Backend",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "BACKEND", "class_name": "Backend" }] },
+  "exports": { "Backend": { "type": "durable-object", "storage": "sqlite" } },
+  "vars": { "NODE_ENV": "production" }
+}

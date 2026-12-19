@@ -14,3 +14,8 @@ backend/.data/
 
 !backend/.env.e2e
 !.env.*.example
+
+# Cloudflare deploy build output
+deploy/backend/app/
+.wrangler/
+.open-next/

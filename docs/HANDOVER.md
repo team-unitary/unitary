@@ -65,19 +65,19 @@ cd web && npm run dev
 | Part | Where it runs | Notes |
 |---|---|---|
 | Contracts | Robinhood Chain (testnet now, mainnet at launch) | Deployed once from a laptop with Hardhat. Not hosted anywhere. |
-| Web (`web/`) | **Cloudflare** (Workers, Next.js via the OpenNext adapter) | Only needs `NEXT_PUBLIC_API_URL` = the backend's public URL. Domain e.g. `app.<domain>`. |
-| Backend (`backend/`) | **Cloudflare Containers** (or any always-on server) | A long-running Node process: API + background loops (indexer, metering every minute, settlement, provider sync). It cannot run on plain Workers. One container with workers on; extra API replicas with `WORKERS=0`. Domain e.g. `api.<domain>`; set `PUBLIC_ORIGIN` to the web domain. |
+| Web (`web/`) | **Cloudflare** (Workers, Next.js via the OpenNext adapter) | `cd web && npm run deploy`; needs `NEXT_PUBLIC_API_URL` (backend URL) in `web/.env.production`. Domain e.g. `app.<domain>`. |
+| Backend (`backend/`) | **Cloudflare Containers**, set up in `deploy/backend/` | A long-running Node process: API + background loops (indexer, metering every minute, settlement, provider sync), so it cannot run on plain Workers. A Worker forwards every request to one container and a 1-minute cron keeps it awake. `cd deploy/backend && npm run deploy`. Domain e.g. `api.<domain>`; `PUBLIC_ORIGIN` = the web domain. |
 | Database | Hosted **Postgres** (e.g. Neon or Supabase) | Set `DATABASE_URL`. Schema is created automatically on start. (Locally it uses embedded PGlite instead.) |
 | Secrets | Backend host's secret store | The hot-wallet keys, `SESSION_SECRET`, `KEY_ENCRYPTION_KEY`, `KEY_HASH_PEPPER`, `ADMIN_TOKEN`, provider API keys. Never in git. |
 | Node agent | Suppliers' own GPU machines (Docker) | Suppliers run the command shown in the app's Earn tab. |
 | Alerts | A Slack/Discord webhook | `ALERT_WEBHOOK_URL`: low provider balance, etc. |
 
-The backend's `DEPLOYMENT_FILE` points at the contract addresses JSON, which is in the repo, so the container image must include `contracts/deployments/`.
+Full steps: [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md). The container image includes `contracts/abi` and `contracts/deployments` (packed by `deploy/backend/bundle.ts`). Tested without Cloudflare: the bundled backend on Postgres passes the 7 testnet smoke checks, and the web app's Cloudflare build serves `/` and `/app` in the local Workers runtime. The first real `wrangler deploy` (needs Docker + a Cloudflare account) has not been run yet.
 
 ## What is left, in order
 
 1. **Real GPU providers.** Create company RunPod and Shadeform accounts (team accounts, small prepaid balance, auto top-up). Put the keys in `backend/.env.testnet` (`PROVIDERS=mock,community,runpod,shadeform`). Then rent the cheapest GPU for 2–3 minutes and check SSH works and billing stops on stop. Things not yet confirmed without a live key: RunPod capacity error formats and the v2 catalog with a standard key; `balanceUsd()` via GraphQL `myself { clientBalance }`; Shadeform firewall rules, tags and 409 handling; Shadeform SSH user is `shadeform`.
-2. **Hosting on Cloudflare** (table above), then test every feature on the hosted testnet app.
+2. **Hosting on Cloudflare**: follow [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md), then tick every item in its Step 4 checklist on the hosted testnet app.
 3. **Website restyle** from the team's reference site (style only).
 4. **Node agent** on one real GPU box, end to end.
 5. **Security before real money:** external audit of the contracts, deposit caps at launch, admin roles handed to a multisig (`contracts/scripts/handover.ts`).

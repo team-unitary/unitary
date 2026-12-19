@@ -23,9 +23,15 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
   const chain = connectChain(cfg);
   const ctx: Ctx = { cfg, db, chain, box: new SecretBox(cfg.KEY_ENCRYPTION_KEY), providers: buildProviders(cfg, db), log };
 
+  // Listen first: on a fresh database the first index can take minutes, and hosts (Cloudflare Containers)
+  // treat a server that doesn't answer /health in time as failed. Workers still start only after it.
+  const server = await buildServer(ctx);
+  const url = await server.listen({ port: cfg.PORT, host: cfg.HOST });
+  log("app", "listening", { url, chainId: chain.deployment.chainId, providers: [...ctx.providers.keys()] });
+
   const stops: Array<() => void> = [];
   if (opts.workers !== false) {
-    // Index first so the API never serves state older than the chain by more than one tick.
+    // Catch up with the chain before metering/orchestrating so no worker acts on stale state.
     await indexOnce(ctx).catch((e) => log("indexer", "initial index failed", { error: (e as Error).message }));
     stops.push(every(ctx, "indexer", cfg.INDEXER_INTERVAL_MS, async () => void (await indexOnce(ctx))));
     stops.push(every(ctx, "listings", cfg.LISTING_SYNC_INTERVAL_MS, async () => void (await syncListings(ctx))));
@@ -40,9 +46,6 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     }
   }
 
-  const server = await buildServer(ctx);
-  const url = await server.listen({ port: cfg.PORT, host: cfg.HOST });
-  log("app", "listening", { url, chainId: chain.deployment.chainId, providers: [...ctx.providers.keys()] });
 
   return {
     ctx,

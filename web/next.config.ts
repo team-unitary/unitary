@@ -1,10 +1,13 @@
 import type { NextConfig } from "next";
+import { fileURLToPath } from "node:url";
+
+// npm workspaces hoist packages (including next) to the repo root.
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  outputFileTracingRoot: repoRoot,
   turbopack: {
+    root: repoRoot,
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
