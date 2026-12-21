@@ -1148,7 +1148,9 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
     ? s.cfg.communityGpus
     : ["H100 80GB", "A100 80GB", "L40S 48GB", "RTX 5090 32GB", "RTX 4090 24GB", "RTX 4080 16GB", "RTX 3090 24GB"].map((name) => ({ name }));
   const bonusPct = num(eco.ccPayoutBonusBps / 100);
-  const holdLabel = eco.usdgHoldSeconds >= 86_400 ? `${num(eco.usdgHoldSeconds / 86_400, 1)}-day` : `${num(eco.usdgHoldSeconds / 3600, 1)}-hour`;
+  // The USDG hold is an onchain setting (PricingConfig.usdgHoldPeriod). Zero means USDG is paid out at once.
+  const noHold = eco.usdgHoldSeconds === 0;
+  const holdLabel = noHold ? "" : eco.usdgHoldSeconds >= 86_400 ? `${num(eco.usdgHoldSeconds / 86_400, 1)}-day` : `${num(eco.usdgHoldSeconds / 3600, 1)}-hour`;
   const unclaimed = Number(data?.earnings.unclaimedCC ?? 0);
   const matured = Number(data?.earnings.claimableAsUsdgCC ?? 0);
   const asCC = unclaimed * (1 + eco.ccPayoutBonusBps / 10_000);
@@ -1188,22 +1190,22 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           <div className="flex flex-col rounded-[14px] border border-transparent bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[14px] font-medium">Get paid in USDG</span>
-              <Badge tone="ok">Live · {holdLabel} hold</Badge>
+              <Badge tone="ok">{noHold ? "Instant" : `Live · ${holdLabel} hold`}</Badge>
             </div>
             <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
               {data ? usd(matured) : "…"} <span className="text-[13px] text-muted">ready now</span>
             </div>
             <p className="mt-1 flex-1 text-[12px] leading-relaxed text-dim">
-              {data && unclaimed > matured ? `${usd(unclaimed - matured)} more is still in the ${holdLabel} hold. ` : ""}
+              {data && !noHold && unclaimed > matured ? `${usd(unclaimed - matured)} more is still in the ${holdLabel} hold. ` : ""}
               Stable dollars to your wallet, no bonus.
-              {data && matured === 0 ? ` Each earning unlocks for USDG ${holdLabel.replace("-", " ")}s after you earn it, and the button turns on then.` : ""}
+              {data && !noHold && matured === 0 ? ` Each earning unlocks for USDG ${holdLabel.replace("-", " ")}s after you earn it, and the button turns on then.` : ""}
             </p>
             <Btn variant="glass" className="mt-3 w-full" onClick={() => claim("usdg")} busy={a.busy === "usdg"} disabled={!data || matured === 0}>
               Claim USDG
             </Btn>
           </div>
         </div>
-        <p className="mt-3 text-[12px] text-dim">Claiming as {BRAND.credit} pays out everything unclaimed, including the part still in the USDG hold.</p>
+        {!noHold && <p className="mt-3 text-[12px] text-dim">Claiming as {BRAND.credit} pays out everything unclaimed, including the part still in the USDG hold.</p>}
       </Panel>
 
       <Panel title="List your GPU" sub="Your GPU shows up in the Rent list next to the datacenter GPUs, and other users pay for it in credits. Needs Linux with an NVIDIA GPU and Docker.">

@@ -242,7 +242,7 @@ export const fmt = (v: bigint, decimals: number, max = 2) =>
   Number(formatUnits(v, decimals)).toLocaleString(undefined, { maximumFractionDigits: max });
 
 /** Supplier economics from the backend (read from PricingConfig), with the launch values as fallback. */
-export const economics = (cfg: AppConfig) => cfg.economics ?? { supplierShareBps: 8_000, ccPayoutBonusBps: 1_000, usdgHoldSeconds: 7 * 86_400 };
+export const economics = (cfg: AppConfig) => cfg.economics ?? { supplierShareBps: 8_000, ccPayoutBonusBps: 1_000, usdgHoldSeconds: 0 };
 
 export function txUrl(cfg: AppConfig, hash?: string | null) {
   return hash && cfg.chain.explorer ? `${cfg.chain.explorer.replace(/\/$/, "")}/tx/${hash}` : undefined;
