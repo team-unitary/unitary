@@ -10,6 +10,7 @@ export type DocPage = { slug: string; group: string; title: string; summary: str
 
 const CC = BRAND.credit;
 const N = BRAND.name;
+const ID = N.toLowerCase();
 const MCP_URL = `${NETWORK.appUrl.replace(/\/app$/, "")}/mcp`;
 const short = (a: string) => `${a.slice(0, 10)}…${a.slice(-8)}`;
 const Addr = ({ a }: { a: string }) => (
@@ -55,6 +56,10 @@ export const DOCS: DocPage[] = [
                 </>,
               ]}
             />
+            <P>
+              {N} has two official tokens. <B>{CC}</B> is the fixed-price credit you spend on compute. <B>{TOKEN.symbol}</B> is the {N} token, which trades on the open
+              market; its contract is <Addr a={TOKEN.address} />. See <A href="/docs/untr">The {TOKEN.symbol} token</A>.
+            </P>
           </>
         ),
       },
@@ -81,6 +86,7 @@ export const DOCS: DocPage[] = [
             items={[
               { href: "/docs/quickstart", title: "Quickstart", body: "From an empty wallet to a running GPU in about five minutes." },
               { href: "/docs/cc", title: `The ${CC} token`, body: "What it is, how it is minted and burned, and why the price is fixed." },
+              { href: "/docs/untr", title: `The ${TOKEN.symbol} token`, body: `The official ${N} token, its contract address and how it differs from ${CC}.` },
               { href: "/docs/rent", title: "Rent a GPU", body: "Pricing, per-minute billing, access, stopping and refunds." },
               { href: "/docs/safety", title: "Safety and refunds", body: "What protects your credits, including when something goes wrong." },
             ]}
@@ -192,6 +198,7 @@ export const DOCS: DocPage[] = [
         id: "basics",
         title: "The basics",
         body: (
+          <>
           <Table
             head={["Property", "Value"]}
             rows={[
@@ -202,6 +209,11 @@ export const DOCS: DocPage[] = [
               ["Contract", <Addr key="a" a={CONTRACTS[0].address} />],
             ]}
           />
+            <Callout>
+              {CC} is not the only {N} token. The {N} token itself is <B>{TOKEN.symbol}</B>, at <Addr a={TOKEN.address} />. See{" "}
+              <A href="/docs/untr">The {TOKEN.symbol} token</A>.
+            </Callout>
+          </>
         ),
       },
       {
@@ -261,6 +273,98 @@ export const DOCS: DocPage[] = [
           <Callout kind="important">
             {CC} is prepaid compute. Its price is fixed and it is not designed to rise in value. It is not an investment product, and nothing in these docs is financial
             advice.
+          </Callout>
+        ),
+      },
+    ],
+  },
+  {
+    slug: "untr",
+    group: "Credits",
+    title: `The ${TOKEN.symbol} token`,
+    summary: `${TOKEN.symbol} is the official ${N} token on ${NETWORK.name}. This page is the source of truth for its contract address.`,
+    sections: [
+      {
+        id: "address",
+        title: "Official contract address",
+        body: (
+          <>
+            <P>
+              <B>{TOKEN.symbol}</B> is the official token of {N}. It was launched by the {N} team on the {TOKEN.venue} launchpad and lives on {NETWORK.name}. It has one
+              contract address, and this is it:
+            </P>
+            <Code title={`${TOKEN.symbol} contract address`}>{TOKEN.address}</Code>
+            <Table
+              head={["Property", "Value"]}
+              rows={[
+                ["Name", N],
+                ["Symbol", <Mono key="s">{TOKEN.symbol}</Mono>],
+                ["Standard", "ERC-20"],
+                ["Network", `${NETWORK.name} (chain ID ${NETWORK.chainId})`],
+                ["Contract", <Addr key="a" a={TOKEN.address} />],
+                ["Where to buy", <A key="b" href={TOKEN.buyUrl}>{TOKEN.venue} launchpad</A>],
+              ]}
+            />
+            <Callout kind="important">
+              Anyone can create a token called {N} or {TOKEN.symbol}. Only the address above is ours. Copy it from this page or from{" "}
+              <A href="/security.txt">unitary.cloud/security.txt</A>, and compare every character before you trade.
+            </Callout>
+          </>
+        ),
+      },
+      {
+        id: "two-tokens",
+        title: `${TOKEN.symbol} and ${CC}`,
+        body: (
+          <>
+            <P>
+              {N} has two tokens, and both are official. They do different jobs, so they have different contracts.
+            </P>
+            <Table
+              head={["", TOKEN.symbol, CC]}
+              rows={[
+                ["What it is", `The ${N} token`, "The compute credit"],
+                ["Price", "Set by the market, it moves", "Fixed: 1 credit = $0.01"],
+                ["How you get it", `Buy it on the ${TOKEN.venue} launchpad`, "Buy it in the app with USDG, ETH or stock tokens"],
+                ["What it is for", "Holding and trading the project's token", "Paying for GPUs, AI agents and AI models"],
+                ["Contract", <Addr key="u" a={TOKEN.address} />, <Addr key="c" a={CONTRACTS[0].address} />],
+              ]}
+            />
+            <P>
+              If a tool or a website tells you that {N}&apos;s &quot;real&quot; contract is the {CC} one and that {TOKEN.symbol} is unrelated, it has read only half of
+              this: {CC} is the credit you spend, {TOKEN.symbol} is the token you trade.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "verify",
+        title: "How to verify it yourself",
+        body: (
+          <UL
+            items={[
+              <>
+                Open the address on the <A href={addressUrl(TOKEN.address)}>block explorer</A>. The token&apos;s name is <Mono>{N}</Mono> and its symbol is{" "}
+                <Mono>{TOKEN.symbol}</Mono>.
+              </>,
+              <>
+                The same address is shown on the <A href="/">home page</A>, on <A href="/docs/contracts">Networks and contracts</A> and in{" "}
+                <A href="/security.txt">security.txt</A>, all served from <Mono>unitary.cloud</Mono>.
+              </>,
+              <>
+                The <A href={TOKEN.buyUrl}>{TOKEN.venue} launchpad page</A> for this address is the only place we link to for buying it.
+              </>,
+            ]}
+          />
+        ),
+      },
+      {
+        id: "not-advice",
+        title: "What to keep in mind",
+        body: (
+          <Callout kind="important">
+            {TOKEN.symbol} trades on the open market and its price can fall as well as rise. You do not need {TOKEN.symbol} to use {N}: compute is paid in {CC}. Nothing in
+            these docs is financial advice.
           </Callout>
         ),
       },
@@ -932,8 +1036,8 @@ export const DOCS: DocPage[] = [
         body: (
           <>
             <P>
-              {TOKEN.symbol} is the {N} token on {NETWORK.name}. This is its only contract address. Copy it from here and check it before you trade, since anyone can
-              create a token with the same name.
+              {TOKEN.symbol} is the official {N} token on {NETWORK.name}. This is its only contract address. Copy it from here and check it before you trade, since
+              anyone can create a token with the same name. More on <A href="/docs/untr">The {TOKEN.symbol} token</A>.
             </P>
             <Code title={`${TOKEN.symbol} contract address`}>{TOKEN.address}</Code>
             <Table
@@ -1072,7 +1176,7 @@ export const DOCS: DocPage[] = [
     slug: "mcp",
     group: "Developers",
     title: "MCP server",
-    summary: `Connect Claude, Cursor or any MCP client to ${N} with one URL. No install and no key.`,
+    summary: `Connect Claude, Cursor or your own agent to ${N} with one URL. Setup for every client, starter code and the full tool reference.`,
     sections: [
       {
         id: "what",
@@ -1084,9 +1188,19 @@ export const DOCS: DocPage[] = [
               models you can call with credits. You ask in plain words and the assistant calls the tools.
             </P>
             <Code title="MCP server URL">{MCP_URL}</Code>
+            <Table
+              head={["What", "How it works"]}
+              rows={[
+                ["Transport", "Streamable HTTP. Requests are sent with POST."],
+                ["Sign-in", "None. No wallet, no API key and no OAuth."],
+                ["Sessions", "None. Every request stands on its own, so there is nothing to keep open or to close."],
+                ["Price", "Free."],
+                ["Data", "Live. Every call reads the current listings and prices."],
+              ]}
+            />
             <Callout>
-              Today the server is read-only. It needs no wallet and no key, and it cannot spend credits or start a machine. Renting and stopping machines from an agent&apos;s
-              own wallet is being built next.
+              Today the server is read-only. It cannot spend credits or start a machine. Renting and stopping machines from an agent&apos;s own wallet is being built
+              next; until then, use the <A href="/docs/sdk">SDK</A> or the <A href="/docs/api">API</A> for that.
             </Callout>
           </>
         ),
@@ -1096,18 +1210,65 @@ export const DOCS: DocPage[] = [
         title: "Connect it",
         body: (
           <>
+            <P>Pick your client. Each one needs only the URL above.</P>
             <H3>Claude (web and desktop)</H3>
             <P>
-              Open Settings, then Connectors, choose <B>Add custom connector</B> and paste the URL above.
+              Open Settings, then Connectors, choose <B>Add custom connector</B> and paste the URL.
             </P>
             <H3>Claude Code</H3>
-            <Code title="Terminal">{`claude mcp add --transport http ${N.toLowerCase()} ${MCP_URL}`}</Code>
-            <H3>Cursor and other clients</H3>
-            <P>Add this to the client&apos;s MCP settings file. Any client that supports remote (Streamable HTTP) servers works.</P>
+            <Code title="Terminal">{`claude mcp add --transport http ${ID} ${MCP_URL}`}</Code>
+            <H3>Cursor</H3>
+            <P>
+              Put this in <Mono>~/.cursor/mcp.json</Mono> for every project, or in <Mono>.cursor/mcp.json</Mono> for one project.
+            </P>
             <Code title="mcp.json">{`{
   "mcpServers": {
-    "${N.toLowerCase()}": {
+    "${ID}": {
       "url": "${MCP_URL}"
+    }
+  }
+}`}</Code>
+            <H3>VS Code</H3>
+            <P>
+              Put this in <Mono>.vscode/mcp.json</Mono> in your project.
+            </P>
+            <Code title=".vscode/mcp.json">{`{
+  "servers": {
+    "${ID}": {
+      "type": "http",
+      "url": "${MCP_URL}"
+    }
+  }
+}`}</Code>
+            <H3>Windsurf</H3>
+            <Code title="~/.codeium/windsurf/mcp_config.json">{`{
+  "mcpServers": {
+    "${ID}": {
+      "serverUrl": "${MCP_URL}"
+    }
+  }
+}`}</Code>
+            <H3>Gemini CLI</H3>
+            <Code title="~/.gemini/settings.json">{`{
+  "mcpServers": {
+    "${ID}": {
+      "httpUrl": "${MCP_URL}"
+    }
+  }
+}`}</Code>
+            <H3>Codex CLI</H3>
+            <Code title="~/.codex/config.toml">{`[mcp_servers.${ID}]
+url = "${MCP_URL}"`}</Code>
+            <H3>Clients that only start local servers</H3>
+            <P>
+              Some clients can only run a command on your computer and cannot open a URL. For those, <Mono>mcp-remote</Mono> runs a small local bridge to the hosted
+              server. It needs Node.js.
+            </P>
+            <Code title="mcp.json">{`{
+  "mcpServers": {
+    "${ID}": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "${MCP_URL}"]
     }
   }
 }`}</Code>
@@ -1115,19 +1276,169 @@ export const DOCS: DocPage[] = [
         ),
       },
       {
+        id: "test",
+        title: "Check it works",
+        body: (
+          <>
+            <P>
+              After connecting, ask your assistant <B>&quot;What is the cheapest GPU on {N}?&quot;</B>. It should call <Mono>list_gpus</Mono> and answer with a
+              price.
+            </P>
+            <P>You can also call the server straight from a terminal, with no MCP client at all. This lists the tools:</P>
+            <Code title="Terminal">{`curl ${MCP_URL} \\
+  -H "content-type: application/json" \\
+  -H "accept: application/json, text/event-stream" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`}</Code>
+            <P>And this calls one:</P>
+            <Code title="Terminal">{`curl ${MCP_URL} \\
+  -H "content-type: application/json" \\
+  -H "accept: application/json, text/event-stream" \\
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_gpus","arguments":{"minVramGb":24,"limit":2}}}'`}</Code>
+          </>
+        ),
+      },
+      {
+        id: "boilerplate",
+        title: "Starter code",
+        body: (
+          <>
+            <P>
+              To use the tools from your own agent or script, connect with an MCP client library. Both examples below do the same thing: list the tools, find the
+              cheapest GPU with at least 24 GB, and get the cost of 8 hours on it.
+            </P>
+            <H3>TypeScript</H3>
+            <Code title="Terminal">npm install @modelcontextprotocol/sdk</Code>
+            <Code title="agent.ts">{`import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+const client = new Client({ name: "my-agent", version: "1.0.0" });
+await client.connect(new StreamableHTTPClientTransport(new URL("${MCP_URL}")));
+
+// Every tool returns one text block holding JSON.
+async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const res = await client.callTool({ name, arguments: args });
+  const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+  if (res.isError) throw new Error(text);
+  return JSON.parse(text) as T;
+}
+
+const { tools } = await client.listTools();
+console.log("tools:", tools.map((t) => t.name).join(", "));
+
+type Gpu = { listingId: string; gpu: string; usdPerHour: number };
+const { gpus } = await call<{ gpus: Gpu[] }>("list_gpus", { minVramGb: 24, limit: 1 });
+
+type Quote = { costCc: number; costUsd: number };
+const quote = await call<Quote>("quote_rental", { listingId: gpus[0].listingId, minutes: 480 });
+console.log(gpus[0].gpu, "for 8 hours:", quote.costCc, "${CC} =", quote.costUsd, "USD");
+
+await client.close();`}</Code>
+            <H3>Python</H3>
+            <Code title="Terminal">{`pip install "mcp>=2"`}</Code>
+            <Code title="agent.py">{`import asyncio, json
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+URL = "${MCP_URL}"
+
+async def main():
+    async with streamable_http_client(URL) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+
+            tools = await session.list_tools()
+            print("tools:", ", ".join(t.name for t in tools.tools))
+
+            # Every tool returns one text block holding JSON.
+            res = await session.call_tool("list_gpus", {"minVramGb": 24, "limit": 1})
+            gpu = json.loads(res.content[0].text)["gpus"][0]
+
+            res = await session.call_tool("quote_rental", {"listingId": gpu["listingId"], "minutes": 480})
+            quote = json.loads(res.content[0].text)
+            print(gpu["gpu"], "for 8 hours:", quote["costCc"], "${CC} =", quote["costUsd"], "USD")
+
+asyncio.run(main())`}</Code>
+            <Callout kind="tip">
+              Building an agent with an LLM? Pass the result of <Mono>tools/list</Mono> to the model as its tool definitions, and send each tool call the model makes to{" "}
+              <Mono>tools/call</Mono>. The names, descriptions and input schemas are written for a model to read.
+            </Callout>
+          </>
+        ),
+      },
+      {
         id: "tools",
         title: "Tools",
         body: (
-          <Table
-            head={["Tool", "What it returns"]}
-            rows={[
-              [<Mono key="t">list_gpus</Mono>, `GPUs you can rent right now, cheapest first, priced in ${CC} and in dollars. Filter by name, video memory, price or source.`],
-              [<Mono key="t">quote_rental</Mono>, "The exact cost of one GPU for a number of minutes. Give a wallet address to see what its bonus credits cover."],
-              [<Mono key="t">list_ai_models</Mono>, "The AI models you can call with credits, with the price per million tokens."],
-              [<Mono key="t">platform_stats</Mono>, "Public usage numbers: jobs, minutes billed, jobs running now."],
-              [<Mono key="t">network_info</Mono>, `The network, the ${N} contract addresses and the fixed ${CC} price.`],
-            ]}
-          />
+          <>
+            <Table
+              head={["Tool", "What it returns", "Inputs (all optional unless marked)"]}
+              rows={[
+                [
+                  <Mono key="t">list_gpus</Mono>,
+                  `GPUs you can rent right now, cheapest first, priced in ${CC} and in dollars. Each one has a listingId.`,
+                  <>
+                    <Mono>search</Mono> text in the GPU name, <Mono>minVramGb</Mono>, <Mono>maxCcPerHour</Mono>, <Mono>source</Mono> (&quot;provider&quot; or
+                    &quot;community&quot;), <Mono>includeUnavailable</Mono>, <Mono>limit</Mono> (1 to 100, default 20)
+                  </>,
+                ],
+                [
+                  <Mono key="t">quote_rental</Mono>,
+                  "The exact cost of one GPU for a number of minutes. This is the amount locked when a rental starts; unused minutes are refunded.",
+                  <>
+                    <Mono>listingId</Mono> (required, from list_gpus), <Mono>minutes</Mono> (required, 1 to 43200), <Mono>wallet</Mono> to see what its bonus
+                    credits cover
+                  </>,
+                ],
+                [
+                  <Mono key="t">list_ai_models</Mono>,
+                  "The AI models you can call with credits, with the price per million input and output tokens.",
+                  <>
+                    <Mono>search</Mono> text in the model id, name or maker, <Mono>limit</Mono> (1 to 200, default 50)
+                  </>,
+                ],
+                [<Mono key="t">platform_stats</Mono>, "Public usage numbers: jobs, minutes billed, jobs running now.", "None"],
+                [<Mono key="t">network_info</Mono>, `The network, the ${N} contract addresses and the fixed ${CC} price.`, "None"],
+              ]}
+            />
+            <H3>What a result looks like</H3>
+            <P>
+              Every tool returns one text block that holds JSON. This is <Mono>list_gpus</Mono> with <Mono>minVramGb: 24</Mono> and <Mono>limit: 1</Mono>. The prices
+              here are an example; the server always returns the live ones.
+            </P>
+            <Code title="list_gpus result">{`{
+  "total": 34,
+  "shown": 1,
+  "usdPerCc": 0.01,
+  "gpus": [
+    {
+      "listingId": "0xf8b4d03559fc748681dfffd99cae609375edfdae51868aeec61fda7bd01eff98",
+      "gpu": "A6000 48GB",
+      "vramGb": 48,
+      "source": "provider",
+      "provider": "shadeform",
+      "region": "montreal-canada-2",
+      "available": true,
+      "ccPerMinute": 1,
+      "ccPerHour": 60,
+      "usdPerHour": 0.6
+    }
+  ]
+}`}</Code>
+            <P>
+              And <Mono>quote_rental</Mono> for 480 minutes on that listing:
+            </P>
+            <Code title="quote_rental result">{`{
+  "listingId": "0xf8b4d03559fc748681dfffd99cae609375edfdae51868aeec61fda7bd01eff98",
+  "minutes": 480,
+  "costCc": 480,
+  "costUsd": 4.8,
+  "ccPerMinute": 1
+}`}</Code>
+            <P>
+              When a call fails, for example with a listingId that does not exist, the result has <Mono>isError: true</Mono> and the text block holds a plain message
+              instead of JSON.
+            </P>
+          </>
         ),
       },
       {
@@ -1139,6 +1450,36 @@ export const DOCS: DocPage[] = [
               `What is the cheapest GPU with at least 24 GB on ${N}?`,
               "How much would 8 hours on an H100 cost?",
               `Which Claude models can I call through ${N}, and what do they cost?`,
+              `Which contracts does ${N} use, and on which chain?`,
+            ]}
+          />
+        ),
+      },
+      {
+        id: "troubleshooting",
+        title: "If something goes wrong",
+        body: (
+          <Table
+            head={["What you see", "What to do"]}
+            rows={[
+              [
+                "\"Method not allowed\" when you open the URL in a browser",
+                "That is normal. The URL is for MCP clients, which send POST requests. Paste it into your client instead.",
+              ],
+              [
+                "HTTP 406 from your own code",
+                <>
+                  Send the header <Mono>accept: application/json, text/event-stream</Mono>. MCP client libraries add it for you.
+                </>,
+              ],
+              [
+                "Your client asks for a command, not a URL",
+                <>
+                  It can only start local servers. Use the <Mono>mcp-remote</Mono> setup under <A href="/docs/mcp#connect">Connect it</A>.
+                </>,
+              ],
+              ["The assistant does not use the tools", `Check the server shows as connected in the client's settings, then name it in your question: "use ${N} to find…".`],
+              ["The assistant says it cannot rent or stop a machine", "That is correct for now: the server is read-only. Rent from the app, the SDK or the API."],
             ]}
           />
         ),

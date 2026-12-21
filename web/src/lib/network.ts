@@ -12,6 +12,7 @@ export const NETWORK = {
 
 export const CONTRACTS: Array<{ name: string; address: string; role: string }> = [
   { name: "ComputeCredit (CC)", address: "0xea54f58c35ee4524a6e72154ec12557967bc8996", role: "The CC token. ERC-20, 18 decimals." },
+  { name: "Unitary token (UNTR)", address: "0x638d22df6f049a1c56abe9ab0e72a561a14a8680", role: "The official Unitary token. ERC-20, traded on the open market. Separate from CC." },
   { name: "CreditVault", address: "0x1c19261bcd8f1978e743f173e3839f5d905c5246", role: "Takes USDG and mints CC at the fixed price." },
   { name: "PaymentRouter", address: "0x46092c5a377cb7db0e5e029f462b282c98c9f6d0", role: "Swaps ETH or a stock token to USDG and mints CC in one transaction." },
   { name: "PricingConfig", address: "0x155489d514a2a303aaf8319c4ddb78092918518f", role: "Holds every listing's CC-per-minute price and the supplier payout terms." },

@@ -79,6 +79,9 @@ export function Nav() {
             <Link href="/docs" className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg lg:block">
               Docs
             </Link>
+            <Link href="/docs/mcp" className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg lg:block">
+              MCP
+            </Link>
             <a
               href={TOKEN.buyUrl}
               target="_blank"
@@ -140,24 +143,30 @@ export function Nav() {
                   </a>
                 </motion.li>
               ))}
-              <motion.li
-                initial={{ opacity: 0, y: 14, filter: "blur(8px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                transition={{ delay: 0.05 * NAV.length + 0.05, duration: 0.6, ease }}
-                className="border-b border-lp-line"
-              >
-                <Link
-                  href="/docs"
-                  onClick={() => {
-                    haptic();
-                    setOpen(false);
-                  }}
-                  className="group flex items-center justify-between py-5 font-display text-[28px] font-medium tracking-[-0.04em] active:text-lp-sky"
+              {[
+                { label: "Docs", href: "/docs" },
+                { label: "MCP", href: "/docs/mcp" },
+              ].map((l, i) => (
+                <motion.li
+                  key={l.href}
+                  initial={{ opacity: 0, y: 14, filter: "blur(8px)" }}
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  transition={{ delay: 0.05 * (NAV.length + i) + 0.05, duration: 0.6, ease }}
+                  className="border-b border-lp-line"
                 >
-                  Docs
-                  <Arrow className="size-4 text-lp-dim" />
-                </Link>
-              </motion.li>
+                  <Link
+                    href={l.href}
+                    onClick={() => {
+                      haptic();
+                      setOpen(false);
+                    }}
+                    className="group flex items-center justify-between py-5 font-display text-[28px] font-medium tracking-[-0.04em] active:text-lp-sky"
+                  >
+                    {l.label}
+                    <Arrow className="size-4 text-lp-dim" />
+                  </Link>
+                </motion.li>
+              ))}
             </ul>
             <motion.div
               initial={{ opacity: 0, y: 14 }}

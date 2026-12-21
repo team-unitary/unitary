@@ -57,6 +57,10 @@ export const FAQS = [
     a: "CC is a prepaid compute unit on Robinhood Chain with a fixed price: 1 CC = $0.01. You spend it on GPU rentals, 24/7 AI agents and other workloads, billed by the minute. It is prepaid compute, not an investment product.",
   },
   {
+    q: "What is UNTR, and how is it different from CC?",
+    a: "UNTR is the official Unitary token on Robinhood Chain. Its only contract address is 0x638d22df6f049a1c56abe9ab0e72a561a14a8680, and it trades on the open market, so its price moves. CC is the compute credit: its price is fixed at $0.01 and it is what you spend on GPUs and agents. Two tokens, two contracts, both ours.",
+  },
+  {
     q: "How do I pay with stock tokens?",
     a: "Pick a supported stock token at checkout. It is swapped to USDG and credits are minted in a single atomic transaction. If the swap fails or slippage is too high, nothing happens and nothing is charged.",
   },
