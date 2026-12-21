@@ -293,6 +293,23 @@ try {
     await send(supplier, C.PayoutVault, ABI.PayoutVault, "claimCC", []);
     assert.equal(await ccOf(supplier.account.address), unclaimed + unclaimed / 10n);
     console.log(`      supplier earned ${formatUnits(unclaimed, 18)} CC, claimed ${formatUnits(await ccOf(supplier.account.address), 18)} CC`);
+
+    // The app shows the payout terms from the chain, not hardcoded numbers
+    const conf = await api<{ economics: { supplierShareBps: number; ccPayoutBonusBps: number; usdgHoldSeconds: number } }>("/v1/config");
+    assert.deepEqual(conf.body.economics, { supplierShareBps: 8000, ccPayoutBonusBps: 1000, usdgHoldSeconds: 7 * 86_400 });
+
+    // Owner pauses the node: it leaves the Rent list, and a heartbeat must not bring it back until it is resumed
+    const beat = () => api("/v1/node/heartbeat", { token: nodeToken, body: { gpuModel: "NVIDIA GeForce RTX 4090", vramGb: 24, agentVersion: "0.1.0" } });
+    const listed = async () => (await api<Array<{ source: string; available: boolean }>>("/v1/listings")).body.find((l) => l.source === "community")?.available;
+    await send(supplier, C.SupplierRegistry, ABI.SupplierRegistry, "setPausedByOwner", [1n, true]);
+    await until("paused node hidden", async () => (await listed()) === false);
+    await beat();
+    assert.equal(await listed(), false, "a paused node must stay hidden while it heartbeats");
+    await send(supplier, C.SupplierRegistry, ABI.SupplierRegistry, "setPausedByOwner", [1n, false]);
+    await until("resumed node listed again", async () => {
+      await beat();
+      return (await listed()) === true;
+    });
   });
 
   await step("transfer credits to another wallet; they can spend them", async () => {

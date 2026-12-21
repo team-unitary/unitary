@@ -36,6 +36,7 @@ export const ABI = {
   ]),
   registry: parseAbi([
     "function registerNode(bytes32 specHash) returns (uint256)",
+    "function setPausedByOwner(uint256 nodeId, bool paused)",
     "event NodeRegistered(uint256 indexed nodeId, address indexed owner, bytes32 specHash)",
   ]),
   payouts: parseAbi([
@@ -51,6 +52,8 @@ export type AppConfig = {
   chain: { id: number; name: string; rpcUrl: string; explorer: string; swapUrl: string };
   contracts: Record<string, Address>;
   usdgPerCredit: string;
+  /** Onchain supplier economics. Missing on older backends: use `economics(cfg)` for safe defaults. */
+  economics?: { supplierShareBps: number; ccPayoutBonusBps: number; usdgHoldSeconds: number };
   llmProviders: Array<{ id: string; label: string }>;
   faucet?: boolean;
 };
@@ -62,6 +65,7 @@ export type Listing = {
   vramGb: number | null;
   region: string;
   available: boolean;
+  ccPerMinute: string;
   ccPerHour: string;
 };
 export type Job = {
@@ -197,6 +201,9 @@ export function nodeIdFrom(logs: Parameters<typeof parseEventLogs>[0]["logs"]): 
 
 export const fmt = (v: bigint, decimals: number, max = 2) =>
   Number(formatUnits(v, decimals)).toLocaleString(undefined, { maximumFractionDigits: max });
+
+/** Supplier economics from the backend (read from PricingConfig), with the launch values as fallback. */
+export const economics = (cfg: AppConfig) => cfg.economics ?? { supplierShareBps: 8_000, ccPayoutBonusBps: 1_000, usdgHoldSeconds: 7 * 86_400 };
 
 export function txUrl(cfg: AppConfig, hash?: string | null) {
   return hash && cfg.chain.explorer ? `${cfg.chain.explorer.replace(/\/$/, "")}/tx/${hash}` : undefined;

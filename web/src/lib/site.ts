@@ -69,3 +69,13 @@ export const FAQS = [
     a: "Credits are locked in escrow when a job starts and settled onchain as you use them. When you stop, everything you didn't use goes straight back to your wallet.",
   },
 ];
+
+// Everything one CC balance pays for. Shown in the app (Credits and Earn tabs).
+export const CC_USES: Array<{ use: string; how: string; live: boolean }> = [
+  { use: "GPU compute", how: "Rent any GPU by the minute: datacenter or community. Unused minutes are refunded.", live: true },
+  { use: "Model hosting", how: "Run an open LLM (DeepSeek, Llama, Qwen, Mistral) on a GPU you rent.", live: true },
+  { use: "Agent hosting", how: "Keep an AI agent online 24/7 with auto-renew and low-balance alerts.", live: true },
+  { use: "Cloud servers", how: "Any long-running workload: inference endpoint, training, notebook, bot.", live: true },
+  { use: "Transfer", how: "Send CC to any wallet. That wallet can spend it right away.", live: true },
+  { use: "LLM credit", how: "Pay for model tokens in CC without your own provider key. Today, closed models run on your own key.", live: false },
+];

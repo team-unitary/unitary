@@ -54,8 +54,12 @@ export async function heartbeat(
     `UPDATE nodes SET last_heartbeat = now(), gpu_model = $2, vram_gb = $3, agent_version = $4, public_host = $5 WHERE node_id = $1`,
     [nodeId, body.gpuModel, body.vramGb, body.agentVersion, body.publicHost ?? null],
   );
-  // Mark the node's listing available again if it was hidden for being offline.
-  await ctx.db.query("UPDATE listings SET available = true WHERE node_id = $1 AND active = true", [nodeId]);
+  // Mark the node's listing available again if it was hidden for being offline. A node that is not Active
+  // onchain (paused by its owner or after failed spot checks) stays hidden: renting it would revert.
+  await ctx.db.query(
+    "UPDATE listings SET available = true WHERE node_id = $1 AND active = true AND EXISTS (SELECT 1 FROM nodes n WHERE n.node_id = $1 AND n.onchain_status = 2)",
+    [nodeId],
+  );
 }
 
 /**

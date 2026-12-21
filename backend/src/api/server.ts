@@ -90,7 +90,15 @@ export async function buildServer(ctx: Ctx) {
     return { ok: true, block: block.toString(), chainId: chain.deployment.chainId };
   });
 
-  app.get("/v1/config", async () => ({
+  app.get("/v1/config", async () => {
+    // Supplier economics live onchain (PricingConfig.setEconomics); the app shows them instead of hardcoding.
+    const [usdgPerCredit, supplierShareBps, ccPayoutBonusBps, usdgHoldPeriod] = await Promise.all([
+      chain.read<bigint>("PricingConfig", "usdgPerCredit"),
+      chain.read<number>("PricingConfig", "supplierShareBps"),
+      chain.read<number>("PricingConfig", "ccPayoutBonusBps"),
+      chain.read<bigint>("PricingConfig", "usdgHoldPeriod"),
+    ]);
+    return {
     chainId: chain.deployment.chainId,
     network: chain.deployment.network,
     chain: {
@@ -103,11 +111,13 @@ export async function buildServer(ctx: Ctx) {
     faucet: cfg.FAUCET_ENABLED && !!chain.deployment.payments?.mock,
     communityEnabled: cfg.COMMUNITY_ENABLED,
     contracts: chain.deployment.contracts,
-    usdgPerCredit: (await chain.read<bigint>("PricingConfig", "usdgPerCredit")).toString(),
+    usdgPerCredit: usdgPerCredit.toString(),
+    economics: { supplierShareBps: Number(supplierShareBps), ccPayoutBonusBps: Number(ccPayoutBonusBps), usdgHoldSeconds: Number(usdgHoldPeriod) },
     creditDecimals: 18,
     usdgDecimals: 6,
     llmProviders: Object.entries(LLM_PROVIDERS).map(([id, p]) => ({ id, label: p.label })),
-  }));
+    };
+  });
 
   app.get("/v1/listings", async () => {
     const rows = await db.query<Record<string, string | number | boolean | null>>(
@@ -409,7 +419,7 @@ export async function buildServer(ctx: Ctx) {
 
   app.get("/v1/nodes", { preHandler: requireUser }, async (req) => {
     const nodes = await db.query(
-      "SELECT node_id, gpu_model, vram_gb, onchain_status, reputation, benchmark_score, last_heartbeat FROM nodes WHERE owner = $1 ORDER BY node_id",
+      "SELECT node_id, gpu_model, vram_gb, onchain_status, reputation, benchmark_score, spot_failures, last_heartbeat FROM nodes WHERE owner = $1 ORDER BY node_id",
       [req.wallet],
     );
     const w = req.wallet as `0x${string}`;

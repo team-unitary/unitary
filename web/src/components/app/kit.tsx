@@ -76,10 +76,27 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 export const inputCls =
   "h-11 w-full rounded-2xl border border-line bg-white/[0.03] px-4 text-[15px] text-fg placeholder:text-dim outline-none transition focus:border-cyan/50 focus:bg-white/[0.05]";
 
-export function Stat({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: "cyan" | "violet" | "mint" }) {
+export function Stat({
+  label,
+  value,
+  unit,
+  accent,
+  sub,
+  action,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  accent?: "cyan" | "violet" | "mint";
+  sub?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="glass rounded-3xl p-5">
-      <div className="text-[12px] tracking-wide text-muted uppercase">{label}</div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[12px] tracking-wide text-muted uppercase">{label}</div>
+        {action}
+      </div>
       <div className="mt-2 flex items-baseline gap-1.5">
         <span
           className={clsx(
@@ -94,6 +111,7 @@ export function Stat({ label, value, unit, accent }: { label: string; value: str
         </span>
         {unit && <span className="text-[13px] text-muted">{unit}</span>}
       </div>
+      {sub && <div className="mt-1.5 text-[12px] leading-snug text-dim">{sub}</div>}
     </div>
   );
 }

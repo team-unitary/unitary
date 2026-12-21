@@ -2,7 +2,7 @@
 
 One universal compute credit (**CC**, 1 CC = $0.01) on Robinhood Chain. Buy CC with USDG or Robinhood stock tokens, then spend it on GPU rentals, 24/7 AI agent hosting and LLM use. Credits are plain ERC-20s: send them to any wallet and that wallet can rent with them. GPU owners list their machines and earn CC (+10%) or USDG.
 
-Full product spec: [COMPUTE_CREDIT_PLATFORM_SPEC.md](COMPUTE_CREDIT_PLATFORM_SPEC.md). New to the project? Start with [docs/HANDOVER.md](docs/HANDOVER.md).
+Full product spec: [COMPUTE_CREDIT_PLATFORM_SPEC.md](COMPUTE_CREDIT_PLATFORM_SPEC.md). New to the project? Start with [docs/HANDOVER.md](docs/HANDOVER.md). The CC token in one page: [docs/CC_TOKEN.md](docs/CC_TOKEN.md).
 
 ## Repo
 

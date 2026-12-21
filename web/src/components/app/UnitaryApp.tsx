@@ -4,14 +4,15 @@ import { AnimatePresence, motion } from "motion/react";
 import clsx from "clsx";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { isAddress, keccak256, parseUnits, toHex, type Address, type Hex } from "viem";
-import { BRAND } from "@/lib/site";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatUnits, isAddress, keccak256, parseUnits, toHex, type Address, type Hex } from "viem";
+import { BRAND, CC_USES } from "@/lib/site";
 import { LogoMark } from "@/components/ui/LogoMark";
 import {
   ABI,
   api,
   balances,
+  economics,
   ensureAllowance,
   fmt,
   friendlyError,
@@ -40,6 +41,17 @@ const TABS: Array<{ id: Tab; label: string }> = [
 
 type Bal = { usdg: bigint; cc: bigint; eth: bigint };
 
+// CC is fixed at $0.01, so every CC amount can be shown with its dollar value.
+const num = (v: number | string, max = 2) => Number(v).toLocaleString(undefined, { maximumFractionDigits: max });
+const usd = (cc: number | string) => `$${(Number(cc) * BRAND.usdPerCredit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const hoursLabel = (h: number) => (h >= 48 ? `${num(h / 24, 1)} days` : h >= 1 ? `${num(h, 1)} h` : `${Math.floor(h * 60)} min`);
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+/** The cheapest GPU that can be rented right now (any machine if no GPU is free): the reference for "how long does my balance last". */
+const cheapest = (ls?: Listing[]) => {
+  const open = (ls ?? []).filter((l) => l.available && Number(l.ccPerHour) > 0).sort((a, b) => Number(a.ccPerHour) - Number(b.ccPerHour));
+  return open.find((l) => l.vramGb) ?? open[0];
+};
+
 // The wallet picker (Privy) is loaded in the browser only, once the chain config is known.
 const PrivyWallet = dynamic(() => import("./PrivyWallet"), { ssr: false, loading: () => <AppBody /> });
 
@@ -65,6 +77,26 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
   const [tab, setTab] = useState<Tab>("credits");
   const [me, setMe] = useState<Me>();
   const [bal, setBal] = useState<Bal>();
+  const [listings, setListings] = useState<Listing[]>();
+  const [sendFocus, setSendFocus] = useState(false);
+
+  // Listing prices are public. They drive the Rent tab and the "your balance buys" estimates.
+  useEffect(() => {
+    if (!s) return;
+    const load = () => api<Listing[]>("/v1/listings").then(setListings).catch(() => setListings((cur) => cur ?? []));
+    const t0 = setTimeout(load, 0);
+    const t = setInterval(load, 60_000);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(t);
+    };
+  }, [s]);
+
+  const cc = bal ? Number(formatUnits(bal.cc, 18)) : undefined;
+  const bonus = me ? Number(me.bonusAvailable) : undefined;
+  // What this wallet can spend on compute: its CC plus its own bonus credits.
+  const spendable = cc !== undefined ? cc + (bonus ?? 0) : undefined;
+  const ref = cheapest(listings);
 
   const refresh = useCallback(async () => {
     if (!s) return;
@@ -93,9 +125,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
         </Link>
         {s ? (
           <div className="flex items-center gap-2">
-            <span className="glass hidden rounded-full px-3 py-2 font-mono text-[12px] text-muted sm:inline">
-              {s.address.slice(0, 6)}…{s.address.slice(-4)}
-            </span>
+            <span className="glass hidden rounded-full px-3 py-2 font-mono text-[12px] text-muted sm:inline">{short(s.address)}</span>
             <Btn
               variant="glass"
               onClick={() => {
@@ -122,8 +152,38 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
       ) : (
         <>
           <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4 [&>*]:min-w-0">
-            <Stat label="Credits" value={bal ? fmt(bal.cc, 18) : "…"} unit={BRAND.credit} accent="cyan" />
-            <Stat label="Bonus credits" value={me ? Number(me.bonusAvailable).toLocaleString() : "…"} unit={BRAND.credit} accent="violet" />
+            <Stat
+              label="Credits"
+              value={bal ? fmt(bal.cc, 18) : "…"}
+              unit={BRAND.credit}
+              accent="cyan"
+              sub={
+                cc !== undefined && (
+                  <>
+                    ≈ {usd(cc)}
+                    {ref && spendable ? ` · about ${hoursLabel(spendable / Number(ref.ccPerHour))} of ${ref.gpu}` : ""}
+                  </>
+                )
+              }
+              action={
+                <button
+                  className="rounded-full bg-cyan/10 px-2.5 py-0.5 text-[12px] font-medium text-cyan hover:bg-cyan/20"
+                  onClick={() => {
+                    setSendFocus(true);
+                    setTab("credits");
+                  }}
+                >
+                  Send
+                </button>
+              }
+            />
+            <Stat
+              label="Bonus credits"
+              value={bonus !== undefined ? num(bonus) : "…"}
+              unit={BRAND.credit}
+              accent="violet"
+              sub={bonus !== undefined && <>≈ {usd(bonus)} · compute only, used first, can&apos;t be sent</>}
+            />
             <Stat label="USDG" value={bal ? fmt(bal.usdg, 6) : "…"} />
             <Stat label="Gas (ETH)" value={bal ? fmt(bal.eth, 18, 4) : "…"} />
           </div>
@@ -143,8 +203,8 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
 
           <AnimatePresence mode="wait">
             <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }} className="mt-6">
-              {tab === "credits" && <CreditsTab s={s} bal={bal} onChange={refresh} />}
-              {tab === "rent" && <RentTab s={s} onRented={() => { void refresh(); setTab("jobs"); }} />}
+              {tab === "credits" && <CreditsTab s={s} bal={bal} onChange={refresh} focusSend={sendFocus} onSendFocused={() => setSendFocus(false)} />}
+              {tab === "rent" && <RentTab s={s} listings={listings} spendable={spendable} onRented={() => { void refresh(); setTab("jobs"); }} />}
               {tab === "jobs" && <JobsTab s={s} onChange={refresh} />}
               {tab === "keys" && <KeysTab s={s} onChange={refresh} />}
               {tab === "earn" && <EarnTab s={s} onChange={refresh} />}
@@ -169,6 +229,9 @@ function Hero({ onConnect, busy, ready }: { onConnect: () => void; busy: boolean
         </Btn>
       </div>
       <p className="mt-4 text-[12px] text-dim">Signing in is one free signature. No gas, no email.</p>
+      <p className="mt-6 text-[13px] text-muted">
+        Did someone send you {BRAND.credit}? Connect the wallet that received it. Your balance is the {BRAND.credit} in that wallet, ready to spend.
+      </p>
     </div>
   );
 }
@@ -202,22 +265,49 @@ function TxLink({ cfg, hash, children = "View transaction" }: { cfg: AppConfig; 
 
 // ------------------------------------------------------------------ credits
 
-function CreditsTab({ s, bal, onChange }: { s: Session; bal?: Bal; onChange: () => Promise<void> }) {
+function CreditsTab({
+  s,
+  bal,
+  onChange,
+  focusSend,
+  onSendFocused,
+}: {
+  s: Session;
+  bal?: Bal;
+  onChange: () => Promise<void>;
+  focusSend: boolean;
+  onSendFocused: () => void;
+}) {
   const [to, setTo] = useState("");
   const [amt, setAmt] = useState("");
   const a = useAction();
   const c = s.cfg.contracts;
+  const toRef = useRef<HTMLInputElement>(null);
+  const sendRef = useRef<HTMLDivElement>(null);
+
+  // "Send" next to the balance lands here with the address field ready.
+  useEffect(() => {
+    if (!focusSend) return;
+    sendRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    toRef.current?.focus({ preventScroll: true });
+    onSendFocused();
+  }, [focusSend, onSendFocused]);
+
+  const amtOk = /^\d*\.?\d{0,18}$/.test(amt) && Number(amt) > 0;
   const transfer = () =>
     a.run("send", async () => {
       if (!isAddress(to)) throw new Error("That isn't a valid wallet address.");
-      const v = parseUnits(amt || "0", 18);
-      if (v <= 0n) throw new Error("Enter an amount.");
+      if (to.toLowerCase() === s.address.toLowerCase()) throw new Error("That's the wallet you're connected with.");
+      if (!amtOk) throw new Error("Enter an amount.");
+      const v = parseUnits(amt, 18);
+      if (bal && v > bal.cc) throw new Error(`You only have ${fmt(bal.cc, 18)} ${BRAND.credit} to send. Bonus credits can't be sent.`);
       const r = await send(s, c.ComputeCredit, ABI.erc20, "transfer", [to as Address, v]);
       await onChange();
       setAmt("");
       return (
         <>
-          Sent {amt} {BRAND.credit}. <TxLink cfg={s.cfg} hash={r.transactionHash} />
+          Sent {num(amt, 6)} {BRAND.credit} (≈ {usd(amt)}) to {short(to)}. They can connect that wallet on {BRAND.name} and rent with it right away.{" "}
+          <TxLink cfg={s.cfg} hash={r.transactionHash} />
         </>
       );
     });
@@ -226,33 +316,89 @@ function CreditsTab({ s, bal, onChange }: { s: Session; bal?: Bal; onChange: () 
     <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
       <Deposit s={s} onDone={onChange} faucet={!!s.cfg.faucet} />
 
-      <Panel title="Send credits" sub="Credits are a normal token. Whoever holds the wallet can rent with them. Bonus credits stay with you.">
-        <div className="space-y-4">
-          <Field label="To wallet">
-            <input className={clsx(inputCls, "font-mono text-[13px]")} placeholder="0x…" value={to} onChange={(e) => setTo(e.target.value.trim())} />
-          </Field>
-          <Field label={`Amount (${BRAND.credit})`} hint={bal ? `Balance: ${fmt(bal.cc, 18)} ${BRAND.credit}` : undefined}>
-            <input className={inputCls} inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.trim())} />
-          </Field>
-          <Btn onClick={transfer} busy={a.busy === "send"} variant="glass" className="w-full">
-            Send
-          </Btn>
-        </div>
-      </Panel>
+      <div ref={sendRef}>
+        <Panel
+          className="h-full"
+          title={`Send ${BRAND.credit}`}
+          sub={`${BRAND.credit} works in whatever wallet holds it. Send it to a teammate, a friend or an AI agent: they connect that wallet and can rent with it right away.`}
+        >
+          <div className="space-y-4">
+            <Field label="To wallet">
+              <input ref={toRef} className={clsx(inputCls, "font-mono text-[13px]")} placeholder="0x…" value={to} onChange={(e) => setTo(e.target.value.trim())} />
+            </Field>
+            <Field
+              label={`Amount (${BRAND.credit})`}
+              hint={
+                <>
+                  {amtOk && <>≈ {usd(amt)} · </>}
+                  {bal ? `Balance: ${fmt(bal.cc, 18)} ${BRAND.credit}` : ""}
+                </>
+              }
+            >
+              <div className="relative">
+                <input
+                  className={clsx(inputCls, "pr-16")}
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={amt}
+                  onChange={(e) => setAmt(e.target.value.replace(",", ".").trim())}
+                  onKeyDown={(e) => e.key === "Enter" && void transfer()}
+                />
+                <button
+                  type="button"
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full px-2 py-1 text-[12px] text-cyan"
+                  onClick={() => bal && setAmt(formatUnits(bal.cc, 18))}
+                >
+                  MAX
+                </button>
+              </div>
+            </Field>
+            <Btn onClick={transfer} busy={a.busy === "send"} className="w-full">
+              Send {BRAND.credit}
+            </Btn>
+            <ol className="space-y-1 text-[12px] leading-relaxed text-dim">
+              <li>1. You send {BRAND.credit} to their wallet address.</li>
+              <li>2. They open {BRAND.name}, connect that wallet and sign in: one free signature, no email, no account.</li>
+              <li>3. They see the {BRAND.credit} and can rent GPUs, run models or host agents with it.</li>
+            </ol>
+            <p className="text-[12px] text-dim">Bonus credits are not sent. They stay in this wallet and are used first when you rent.</p>
+          </div>
+        </Panel>
+      </div>
 
       {a.msg && (
         <div className="lg:col-span-2">
           <Notice kind={a.msg.kind}>{a.msg.text}</Notice>
         </div>
       )}
+
+      <UsesPanel className="lg:col-span-2" />
     </div>
+  );
+}
+
+/** One credit, many uses: what a CC balance pays for, and what is still planned. */
+function UsesPanel({ className }: { className?: string }) {
+  return (
+    <Panel className={className} title={`What ${BRAND.credit} pays for`} sub={`One balance for everything compute and AI on ${BRAND.name}. 1 ${BRAND.credit} = $0.01, fixed.`}>
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {CC_USES.map((u) => (
+          <li key={u.use} className="rounded-2xl border border-line bg-white/[0.02] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[14px] font-medium">{u.use}</span>
+              <Badge tone={u.live ? "ok" : "dim"}>{u.live ? "Live" : "Planned"}</Badge>
+            </div>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{u.how}</p>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 
 // ------------------------------------------------------------------ rent
 
-function RentTab({ s, onRented }: { s: Session; onRented: () => void }) {
-  const [listings, setListings] = useState<Listing[]>();
+function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: Listing[]; spendable?: number; onRented: () => void }) {
   const [sel, setSel] = useState<Listing>();
   const [kind, setKind] = useState<"gpu" | "agent">("gpu");
   const [hours, setHours] = useState("1");
@@ -266,7 +412,6 @@ function RentTab({ s, onRented }: { s: Session; onRented: () => void }) {
   const a = useAction();
 
   useEffect(() => {
-    api<Listing[]>("/v1/listings").then(setListings).catch(() => setListings([]));
     api<typeof keys>("/v1/keys").then((k) => setKeys(k.filter((x) => x.status === "valid"))).catch(() => undefined);
   }, []);
 
@@ -338,12 +483,18 @@ function RentTab({ s, onRented }: { s: Session; onRented: () => void }) {
                     <span className="truncate text-[15px] font-medium">{l.gpu}</span>
                     <Badge tone={l.source === "community" ? "info" : "dim"}>{l.source === "community" ? "Community" : l.provider}</Badge>
                   </div>
-                  <div className="mt-2 flex items-baseline justify-between text-[13px] text-muted">
-                    <span>
+                  <div className="mt-2 flex items-baseline justify-between gap-2 text-[13px] text-muted">
+                    <span className="truncate">
                       {l.vramGb ? `${l.vramGb} GB` : ""} {l.region && `· ${l.region}`}
                     </span>
-                    <span className="text-fg tabular-nums">
-                      {Number(l.ccPerHour).toLocaleString()} {BRAND.credit}/h
+                    <span className="shrink-0 text-fg tabular-nums">
+                      {perMin(l)} {BRAND.credit}/min
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-2 text-[12px] text-dim tabular-nums">
+                    <span>{spendable && l.available ? `Balance buys ${hoursLabel(spendable / Number(l.ccPerHour))}` : ""}</span>
+                    <span className="shrink-0">
+                      {num(l.ccPerHour)} {BRAND.credit}/h · ≈ {usd(l.ccPerHour)}/h
                     </span>
                   </div>
                   {!l.available && <div className="mt-1 text-[12px] text-amber-200">Sold out right now</div>}
@@ -354,7 +505,7 @@ function RentTab({ s, onRented }: { s: Session; onRented: () => void }) {
         )}
       </Panel>
 
-      <Panel title="Configure" sub={sel ? `${sel.gpu} · ${Number(sel.ccPerHour).toLocaleString()} ${BRAND.credit}/h` : "Pick a GPU on the left."}>
+      <Panel title="Configure" sub={sel ? `${sel.gpu} · ${perMin(sel)} ${BRAND.credit}/min (${num(sel.ccPerHour)} ${BRAND.credit}/h, ≈ ${usd(sel.ccPerHour)}/h)` : "Pick a GPU on the left."}>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2">
             {(["gpu", "agent"] as const).map((k) => (
@@ -370,7 +521,7 @@ function RentTab({ s, onRented }: { s: Session; onRented: () => void }) {
           <Field label="Hours" hint={`Credits for ${minutes.toLocaleString()} minutes are locked now. Unused minutes are refunded when you stop.`}>
             <input className={inputCls} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value.trim())} />
           </Field>
-          <Field label="Container image (optional)" hint="Leave empty for the default image (PyTorch + Jupyter, or the agent runtime).">
+          <Field label="Container image (optional)" hint="Leave empty for the default image (PyTorch + Jupyter, or the agent runtime). To run your own open LLM (DeepSeek, Llama, Qwen, Mistral), use a model server image.">
             <input className={clsx(inputCls, "font-mono text-[13px]")} placeholder="e.g. vllm/vllm-openai:latest" value={image} onChange={(e) => setImage(e.target.value.trim())} />
           </Field>
           {kind === "gpu" && (
@@ -395,10 +546,16 @@ function RentTab({ s, onRented }: { s: Session; onRented: () => void }) {
 
           {quote && (
             <div className="space-y-1.5 rounded-2xl bg-white/[0.03] px-4 py-3 text-[14px]">
-              <Row k="Total" v={`${Number(quote.cost).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${BRAND.credit}`} strong />
-              <Row k="From bonus" v={`${Number(quote.fromBonus).toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
-              <Row k="From credits" v={`${Number(quote.fromCredits).toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
+              <Row k="Total" v={`${num(quote.cost)} ${BRAND.credit} · ≈ ${usd(quote.cost)}`} strong />
+              <Row k="From bonus" v={`${num(quote.fromBonus)} ${BRAND.credit}`} />
+              <Row k={`From ${BRAND.credit}`} v={`${num(quote.fromCredits)} ${BRAND.credit}`} />
+              {sel && spendable !== undefined && <Row k="Your balance covers" v={`about ${hoursLabel(spendable / Number(sel.ccPerHour))}`} />}
             </div>
+          )}
+          {quote && spendable !== undefined && Number(quote.cost) > spendable && (
+            <Notice kind="info">
+              You need {num(Number(quote.cost) - spendable)} more {BRAND.credit} for this. Buy some in Credits, have someone send it to this wallet, or pick fewer hours.
+            </Notice>
           )}
           <Btn onClick={rent} busy={a.busy === "rent"} disabled={!sel} className="w-full">
             Rent now
@@ -409,6 +566,9 @@ function RentTab({ s, onRented }: { s: Session; onRented: () => void }) {
     </div>
   );
 }
+
+/** Price per minute as written onchain (PricingConfig), trimmed for display. */
+const perMin = (l: Listing) => num(l.ccPerMinute ?? Number(l.ccPerHour) / 60, 3);
 
 function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   return (
@@ -493,12 +653,12 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
             </div>
             <div className="mt-2 flex flex-wrap justify-between gap-2 text-[13px] text-muted">
               <span>
-                {j.usedMinutes.toLocaleString()} / {j.maxMinutes.toLocaleString()} min · {Number(j.ccPerHour).toLocaleString()} {BRAND.credit}/h
+                {j.usedMinutes.toLocaleString()} / {j.maxMinutes.toLocaleString()} min · {num(Number(j.ccPerHour) / 60, 3)} {BRAND.credit}/min ({num(j.ccPerHour)} {BRAND.credit}/h)
                 {j.autoRenew && " · auto-renew"}
               </span>
               {j.status === "closed" && (
                 <span>
-                  Burned {Number(j.ccBurned ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} · bonus {Number(j.bonusUsed ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ·{" "}
+                  Burned {num(j.ccBurned ?? 0)} {BRAND.credit} (≈ {usd(j.ccBurned ?? 0)}) · bonus {Number(j.bonusUsed ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ·{" "}
                   <TxLink cfg={s.cfg} hash={j.closedTx}>receipt</TxLink>
                 </span>
               )}
@@ -621,7 +781,7 @@ function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
 // ------------------------------------------------------------------ earn (suppliers)
 
-type NodeRow = { node_id: string; gpu_model: string | null; vram_gb: number | null; onchain_status: number; reputation: number; last_heartbeat: string | null };
+type NodeRow = { node_id: string; gpu_model: string | null; vram_gb: number | null; onchain_status: number; reputation: number; spot_failures?: number; last_heartbeat: string | null };
 const NODE_STATUS = ["None", "Pending", "Active", "Paused", "Banned"];
 
 function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> }) {
@@ -668,6 +828,18 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       const r = await api<{ nodeToken: string }>("/v1/nodes/enroll", { body: { nodeId } });
       setToken({ nodeId, token: r.nodeToken });
     });
+  const setPaused = (nodeId: string, paused: boolean) =>
+    a.run(`pause${nodeId}`, async () => {
+      await send(s, c.SupplierRegistry, ABI.registry, "setPausedByOwner", [BigInt(nodeId), paused]);
+      // The list follows the chain, so show the new state as soon as the backend has indexed it.
+      for (let i = 0; i < 8; i++) {
+        const d = await api<NonNullable<typeof data>>("/v1/nodes").catch(() => undefined);
+        if (d) setData(d);
+        if (d?.nodes.find((n) => n.node_id === nodeId)?.onchain_status === (paused ? 3 : 2)) break;
+        await new Promise((res) => setTimeout(res, 1500));
+      }
+      return paused ? <>Node #{nodeId} paused. It is hidden from the Rent list until you resume it.</> : <>Node #{nodeId} is live again.</>;
+    });
   const claim = (how: "cc" | "usdg") =>
     a.run(how, async () => {
       const r = how === "cc" ? await send(s, c.PayoutVault, ABI.payouts, "claimCC", []) : await send(s, c.PayoutVault, ABI.payouts, "claimUSDG", [200n]);
@@ -675,31 +847,69 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       await onChange();
       return (
         <>
-          Claimed. <TxLink cfg={s.cfg} hash={r.transactionHash} />
+          {how === "cc" ? `Paid out in ${BRAND.credit}. It is in your wallet now, ready to spend or send.` : "Paid out in USDG."} <TxLink cfg={s.cfg} hash={r.transactionHash} />
         </>
       );
     });
+
+  const eco = economics(s.cfg);
+  const sharePct = num(eco.supplierShareBps / 100);
+  const bonusPct = num(eco.ccPayoutBonusBps / 100);
+  const holdLabel = eco.usdgHoldSeconds >= 86_400 ? `${num(eco.usdgHoldSeconds / 86_400, 1)}-day` : `${num(eco.usdgHoldSeconds / 3600, 1)}-hour`;
+  const unclaimed = Number(data?.earnings.unclaimedCC ?? 0);
+  const matured = Number(data?.earnings.claimableAsUsdgCC ?? 0);
+  const asCC = unclaimed * (1 + eco.ccPayoutBonusBps / 10_000);
 
   const apiUrl = typeof window !== "undefined" ? (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787") : "";
 
   return (
     <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-      <Panel title="Earnings" sub={`You get 80% of what renters pay. Take it as ${BRAND.credit} (+10% bonus, instant) or as USDG after a 7-day hold.`}>
-        <div className="grid grid-cols-2 gap-3">
-          <Stat label="Unclaimed" value={data ? Number(data.earnings.unclaimedCC).toLocaleString(undefined, { maximumFractionDigits: 2 }) : "…"} unit={BRAND.credit} accent="mint" />
-          <Stat label="Ready as USDG" value={data ? `$${(Number(data.earnings.claimableAsUsdgCC) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "…"} />
+      <Panel title="Earnings" sub={`You earn ${sharePct}% of what renters pay for your GPU. Choose how to be paid each time you claim.`}>
+        <Stat
+          label="Unclaimed"
+          value={data ? num(unclaimed) : "…"}
+          unit={BRAND.credit}
+          accent="mint"
+          sub={data && <>≈ {usd(unclaimed)}</>}
+        />
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col rounded-2xl border border-cyan/40 bg-cyan/[0.05] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[14px] font-medium">Get paid in {BRAND.credit} (+{bonusPct}%)</span>
+              <Badge tone="ok">Instant</Badge>
+            </div>
+            <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
+              {data ? num(asCC) : "…"} <span className="text-[13px] text-muted">{BRAND.credit}</span>
+            </div>
+            <p className="mt-1 flex-1 text-[12px] leading-relaxed text-dim">
+              {data && unclaimed > 0 ? `≈ ${usd(asCC)}, ${num(asCC - unclaimed)} ${BRAND.credit} more than cash. ` : ""}
+              Spend it on bigger GPUs, model hosting and 24/7 agents, or send it to any wallet.
+            </p>
+            <Btn className="mt-3 w-full" onClick={() => claim("cc")} busy={a.busy === "cc"} disabled={!data || unclaimed === 0}>
+              Claim {BRAND.credit} +{bonusPct}%
+            </Btn>
+          </div>
+          <div className="flex flex-col rounded-2xl border border-line bg-white/[0.02] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[14px] font-medium">Get paid in USDG</span>
+              <Badge tone="dim">{holdLabel} hold</Badge>
+            </div>
+            <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
+              {data ? usd(matured) : "…"} <span className="text-[13px] text-muted">ready now</span>
+            </div>
+            <p className="mt-1 flex-1 text-[12px] leading-relaxed text-dim">
+              {data && unclaimed > matured ? `${usd(unclaimed - matured)} more is still in the ${holdLabel} hold. ` : ""}
+              Stable dollars to your wallet, no bonus.
+            </p>
+            <Btn variant="glass" className="mt-3 w-full" onClick={() => claim("usdg")} busy={a.busy === "usdg"} disabled={!data || matured === 0}>
+              Claim USDG
+            </Btn>
+          </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <Btn onClick={() => claim("cc")} busy={a.busy === "cc"} disabled={!data || Number(data.earnings.unclaimedCC) === 0}>
-            Claim {BRAND.credit} +10%
-          </Btn>
-          <Btn variant="glass" onClick={() => claim("usdg")} busy={a.busy === "usdg"} disabled={!data || Number(data.earnings.claimableAsUsdgCC) === 0}>
-            Claim USDG
-          </Btn>
-        </div>
+        <p className="mt-3 text-[12px] text-dim">Claiming as {BRAND.credit} pays out everything unclaimed, including the part still in the USDG hold.</p>
       </Panel>
 
-      <Panel title="List your GPU" sub="Register the machine onchain, run our agent on it, and it goes live after a short benchmark.">
+      <Panel title="List your GPU" sub="Your GPU shows up in the Rent list next to the datacenter GPUs, and other users pay for it in credits. Needs Linux with an NVIDIA GPU and Docker.">
         <div className="space-y-4">
           <Field label="GPU model">
             <select className={inputCls} value={gpu} onChange={(e) => setGpu(e.target.value)}>
@@ -711,6 +921,12 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           <Btn onClick={register} busy={a.busy === "reg"} className="w-full">
             Register node
           </Btn>
+          <ol className="space-y-1 text-[12px] leading-relaxed text-dim">
+            <li>1. Register the machine onchain with this wallet.</li>
+            <li>2. Run the one-line agent command we give you on the GPU box.</li>
+            <li>3. It passes a short benchmark and goes live in the Rent list.</li>
+            <li>4. Renters pay {BRAND.credit} into escrow and your share lands in Earnings.</li>
+          </ol>
         </div>
       </Panel>
 
@@ -749,6 +965,13 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
                   </span>
                   <span className="flex items-center gap-3 text-[13px] text-muted">
                     Reputation {(n.reputation / 100).toFixed(0)}%
+                    {n.onchain_status === 3 && (n.spot_failures ?? 0) >= 3 ? (
+                      <span className="text-amber-200">Paused after failed checks</span>
+                    ) : (n.onchain_status === 2 || n.onchain_status === 3) && (
+                      <button className="text-cyan disabled:opacity-50" disabled={a.busy === `pause${n.node_id}`} onClick={() => setPaused(n.node_id, n.onchain_status === 2)}>
+                        {a.busy === `pause${n.node_id}` ? "Confirming…" : n.onchain_status === 2 ? "Pause" : "Resume"}
+                      </button>
+                    )}
                     <button className="text-cyan" onClick={() => newToken(n.node_id)}>
                       New token
                     </button>

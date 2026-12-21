@@ -118,6 +118,8 @@ async function handle(ctx: Ctx, contract: ContractName, ev: Decoded) {
       break;
     case "SupplierRegistry.NodeStatusChanged":
       await db.query("UPDATE nodes SET onchain_status = $2 WHERE node_id = $1", [s(a.nodeId), Number(a.status)]);
+      // Only Active (2) nodes can be rented; the next heartbeat lists the node again once it is Active.
+      if (Number(a.status) !== 2) await db.query("UPDATE listings SET available = false WHERE node_id = $1", [s(a.nodeId)]);
       break;
     case "SupplierRegistry.NodeReputationUpdated":
       await db.query("UPDATE nodes SET reputation = $2 WHERE node_id = $1", [s(a.nodeId), Number(a.reputation)]);

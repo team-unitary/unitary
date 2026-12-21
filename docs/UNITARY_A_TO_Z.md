@@ -3,6 +3,7 @@
 The complete picture of Unitary in one document: the product, the CC token, where GPUs come from, every smart contract, the backend, the AI parts, the web app, money flows, security, what is built, what is not, and how to take it to mainnet. Written from the code as of 2026-12-20 (git `main`). Marketing videos are handled separately by the founder and are not covered here.
 
 Related docs:
+- [CC_TOKEN.md](CC_TOKEN.md): the CC token in one page.
 - [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md): hosting.
 - [HANDOVER.md](HANDOVER.md).
 - [README.md](../README.md): run commands.
