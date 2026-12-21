@@ -10,6 +10,7 @@ import { LogoMark } from "@/components/ui/LogoMark";
 import { useActiveSection } from "@/components/ui/hooks";
 import { Arrow, Btn, Icon, Pill, Reveal, Section, Toggle, Words, ease, soft } from "./kit";
 import { HeroScene } from "./Iso";
+import { TokenLogo } from "@/components/app/TokenLogo";
 
 const NAV_IDS = NAV.map((n) => n.id);
 
@@ -243,9 +244,7 @@ export function Assets() {
         <ul className="lp-marquee flex w-max items-center">
           {row.map((a, i) => (
             <li key={i} aria-hidden={i >= ASSETS.length} className="flex items-center gap-2.5 px-7 text-lp-muted">
-              <span className="grid size-6 place-items-center rounded-md bg-white/[0.08] font-display text-[11px] font-semibold text-lp-fg">
-                {a[0]}
-              </span>
+              <TokenLogo symbol={a} size={26} />
               <span className="font-display text-[19px] font-medium tracking-[-0.03em]">{a}</span>
             </li>
           ))}
