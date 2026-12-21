@@ -19,7 +19,7 @@ Full product spec: [COMPUTE_CREDIT_PLATFORM_SPEC.md](COMPUTE_CREDIT_PLATFORM_SPE
 
 1. The client registers a job spec with the API (`POST /v1/specs`) and gets a `specRef`.
 2. The user calls `JobEscrow.openJob(listingId, minutes, specRef)`. Bonus credits are locked first, then CC.
-3. The indexer sees `JobOpened`; the orchestrator starts the machine on the provider (RunPod, Shadeform, or a community node).
+3. The indexer sees `JobOpened`; the orchestrator starts the machine on a cloud GPU provider or a community node.
 4. Every started minute while the machine is running is metered. Every 15 minutes the settler calls `settle`, which burns the used credits.
 5. On stop (user, out of credits, or the machine died) the backend stops the machine and calls `closeJob`. Unused credits return to the wallet, and a `JobReceipt` event is the public receipt.
 6. If the machine never starts, `cancelJob` refunds everything. If the platform ever goes silent, the user can `requestClose` and then `forceClose` after 30 minutes, even while contracts are paused.
@@ -41,7 +41,7 @@ On testnet there are no stock tokens or Uniswap pools. The testnet deploy create
 
 ## Paying the GPU providers
 
-Users pay us onchain; RunPod and Shadeform bill a prepaid USD balance on our account.
+Users pay us onchain; the GPU cloud providers bill a prepaid USD balance on our account.
 
 1. **Treasury:** USDG from every deposit lands in the treasury (multisig).
 2. **Margin:** the price users pay is provider cost + 20% (`MARGIN_BPS`). The 20% covers bonus credits, gas and profit.
@@ -94,7 +94,7 @@ Every setting is documented in [backend/.env.example](backend/.env.example). Thi
 - **Hot wallets.** The backend holds four keys, each with exactly one onchain role: settler (settle/close/cancel jobs), bonus granter (capped by `dailyGrantCap` onchain), oracle (activate or pause community nodes), rate setter (push prices). None of them can mint CC or move user funds. Keep only gas money in them.
 - **Admin** roles (pause, set economics, grant roles) go to a multisig with `contracts/scripts/handover.ts`, which also removes the deployer.
 - **LLM keys** are encrypted with AES-256-GCM (`KEY_ENCRYPTION_KEY`), never returned by the API, and only decrypted into the owner's own container.
-- **GPU providers:** set `PROVIDERS=runpod,shadeform,community` plus their API keys. The RunPod and Shadeform adapters follow their public API docs but have not been run against the live APIs yet: test them on testnet with a small balance first.
+- **GPU providers:** set `PROVIDERS` and the provider API keys as listed in `backend/.env.example`. Both cloud provider adapters have passed a real rental on testnet (start, SSH, stop, refund).
 - `WORKERS=0` runs the API without background workers, so you can scale API replicas separately from the single worker process.
 
 ## Testnet, then mainnet
@@ -156,4 +156,10 @@ Working and tested locally: contracts (16 tests), full backend loop (15 e2e chec
 
 Live on Robinhood Chain testnet: all contracts deployed; smoke test passes 7 checks on real blocks (sign-in, faucet, 2 TSLA deposit credited exactly at the Review price, USDG and ETH deposits, H100 rent, stop, refund).
 
-Not yet done: live provider API runs (RunPod/Shadeform), the node agent on a real GPU, hosting, mainnet deploy and a contract audit.
+Mainnet (chain 4663): contracts deployed on 2026-12-21 with launch limits (total deposits $5,000, $100 per deposit, minimum $2). Addresses: `contracts/deployments/robinhoodMainnet.json`. The mainnet backend is not live yet.
+
+Not yet done: the node agent on a real GPU, hosting, the mainnet backend, admin and treasury on a multisig, and a contract audit.
+
+## License and security
+
+Proprietary, all rights reserved: see [LICENSE](LICENSE). To report a vulnerability, see [SECURITY.md](SECURITY.md).

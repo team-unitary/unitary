@@ -17,7 +17,7 @@ Status as of 2026-12-20. Everything below is in this repo; secrets are not (see 
 1. Connect a wallet (MetaMask adds Robinhood Chain testnet automatically) and sign in with one free signature.
 2. **Get test tokens** gives 1000 USDG + 2 of each stock token, once a day.
 3. Buy credits with USDG, ETH or any of the 8 stock tokens. Review shows the live price (copied from mainnet Uniswap every 5 min), the credits, the guaranteed minimum, and how many GPU hours that buys. One transaction; credits arrive in the same block and equal the Review number.
-4. Rent a GPU, see SSH/Jupyter access, stop it, get unused minutes refunded. On testnet GPUs come from the mock provider, plus real RunPod and Shadeform machines when their keys are set.
+4. Rent a GPU, see SSH/Jupyter access, stop it, get unused minutes refunded. On testnet GPUs come from the mock provider, plus real cloud GPU machines when the provider keys are set.
 5. Connect an LLM key for a bonus, send CC to another wallet, register a GPU as a supplier.
 
 ## Testnet deployment (live)
@@ -76,7 +76,7 @@ Full steps: [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md). The container image in
 
 ## What is left, in order
 
-1. **Real GPU providers: done on testnet (2026-12-21).** Both RunPod and Shadeform passed a real rental through the backend (SSH, stop, refund), and both balances show in admin overview. Details and what is still open: [GPU_PROVIDERS.md](GPU_PROVIDERS.md). Before a public deploy, set `REAL_PROVIDER_WALLETS` or use `PROVIDERS=mock,community`, because test tokens are free.
+1. **Real GPU providers: done on testnet (2026-12-21).** Both cloud providers passed a real rental through the backend (SSH, stop, refund), and both balances show in admin overview. The provider guide (accounts, keys, what is still open) is kept outside the repo. Before a public deploy, set `REAL_PROVIDER_WALLETS` or use `PROVIDERS=mock,community`, because test tokens are free.
 2. **Hosting on Cloudflare**: follow [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md), then tick every item in its Step 4 checklist on the hosted testnet app.
 3. **Website restyle** from the team's reference site (style only).
 4. **Node agent** on one real GPU box, end to end.
@@ -88,5 +88,5 @@ Full steps: [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md). The container image in
 Nothing secret is in this repo. What exists and where:
 
 - `contracts/.env.testnet`, `backend/.env.testnet`: testnet keys and secrets, on the founder's Mac only. Share through a password manager if needed, or generate new ones.
-- Provider API keys: each person should be invited to the RunPod/Shadeform team accounts instead of sharing keys.
+- Provider API keys: each person should be invited to the provider team accounts instead of sharing keys.
 - Mainnet: not created yet. Generate on hardware wallets / KMS when the time comes.
