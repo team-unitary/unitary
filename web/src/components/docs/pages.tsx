@@ -1198,6 +1198,7 @@ export const DOCS: DocPage[] = [
                 ["Sessions", "None. Every request stands on its own, so there is nothing to keep open or to close."],
                 ["Price", "Free."],
                 ["Data", "Live. Every call reads the current listings and prices."],
+              ["Registry name", <Mono key="r">cloud.unitary/mcp</Mono>],
               ]}
             />
             <Callout>
