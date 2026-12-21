@@ -451,7 +451,7 @@ export function Cta() {
       <Reveal>
         <div className="lp-card lp-glow">
           <Stars className="!absolute inset-0 [mask-image:linear-gradient(180deg,#000_55%,rgba(0,0,0,0.35))]" />
-          <div className="grid items-center gap-10 px-6 py-14 sm:px-12 sm:py-20 lg:grid-cols-[1.2fr_1fr]">
+          <div className="grid items-center gap-10 px-6 py-14 sm:px-12 sm:py-20 md:grid-cols-[1.25fr_1fr]">
             <div>
               <h2 className="font-display text-[36px] leading-[1.04] font-medium tracking-[-0.05em] sm:text-[48px] lg:text-[56px] lg:leading-[60px]">
                 <Words text="Your next GPU is" className="block" />
@@ -469,7 +469,7 @@ export function Cta() {
                 </Btn>
               </div>
             </div>
-            <div className="flex justify-center max-lg:hidden">
+            <div className="flex justify-center max-md:order-first max-md:justify-start">
               <BigMark />
             </div>
           </div>

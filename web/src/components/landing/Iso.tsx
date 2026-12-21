@@ -438,18 +438,13 @@ export function PayScene() {
   );
 }
 
-/** The Unitary mark, large: drawn as a hairline first, then filled, with a soft blue light behind it. */
+/** The Unitary mark, large: drawn as a hairline first, then filled. Nothing behind it. */
 export function BigMark() {
   const reduce = useReducedMotion();
   const paths = ["M151 0h152L152 261H0z", "M456 0l76 131-151 263H228l-76-132h153z"];
   const view = { once: true, margin: "-80px" };
   return (
-    <div className="relative w-full max-w-[360px]">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-[-18%] rounded-full opacity-70 blur-3xl"
-        style={{ background: "radial-gradient(closest-side, rgba(42,91,242,0.38), rgba(42,91,242,0) 72%)" }}
-      />
+    <div className="relative w-full max-w-[110px] md:max-w-[300px] lg:max-w-[360px]">
       <svg viewBox="-6 -6 544 406" className={reduce ? "relative h-auto w-full" : "lp-bob relative h-auto w-full"} aria-hidden>
         <defs>
           <linearGradient id="bigmark-fill" x1="0" y1="0" x2="0.35" y2="1">
