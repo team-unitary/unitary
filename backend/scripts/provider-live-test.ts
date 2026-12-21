@@ -182,7 +182,14 @@ try {
             // Signed in by the link alone, and closed to anyone without the token.
             const origin = new URL(a.url!).origin;
             const tokenQ = new URL(a.url!).search;
-            assert.equal((await get(`${origin}/api/contents${tokenQ}`))?.status, 200, "token in the link does not sign in");
+            // The page can answer a little before the notebook server's API does, so this is given a minute.
+            const seen: number[] = [];
+            await until("token in the link signs in", async () => {
+              const st = (await get(`${origin}/api/contents${tokenQ}`))?.status ?? 0;
+              seen.push(st);
+              return st === 200;
+            }, 90_000, 5000).catch(async () => assert.fail(`token in the link does not sign in (statuses ${seen.join(",")}; /api/status ${(await get(`${origin}/api/status${tokenQ}`))?.status}; /lab ${(await get(a.url!))?.status})`));
+            if (seen.length > 1) console.log(`      sign-in answered after ${seen.length} tries (${seen.join(",")})`);
             assert.notEqual((await get(`${origin}/api/contents`))?.status, 200, "Jupyter answers without the token");
           }
           if (a.id === "comfyui" && a.jupyterUrl) console.log(`      files link: ${(await get(a.jupyterUrl))?.status}`);

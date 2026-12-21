@@ -60,11 +60,15 @@ Security notes:
 
 | Template | RunPod | Shadeform |
 |---|---|---|
-| Jupyter + PyTorch | Passed | Passed |
-| ComfyUI | Passed (about 9.5 min to start) | Not tested |
-| Open LLM API (Qwen 2.5 7B) | Passed (model answered in about 3 min) | Passed |
+| Jupyter + PyTorch | Passed 2 of 3 runs (see below) | Passed |
+| ComfyUI | Passed twice (9.5 min to start the first time, about 3.5 min once the image was cached) | Passed (about 7 min to the page) |
+| Open LLM API (Qwen 2.5 7B) | Passed twice (model answered in about 3 min) | Passed |
 
 Every test job stopped and refunded onchain, and no machine was left at either provider.
+
+One Jupyter run on RunPod failed a check: the page loaded, but the sign-in call with the link's token returned 404 a few seconds after the machine started. An identical rental two minutes later signed in on the first try, so it looks like the notebook server not being ready yet; it was not reproduced. The app now shows a "wait a few seconds and reload" hint under Open Jupyter, and the live test retries that check for 90 seconds.
+
+The production API (`api.unitary.cloud`) was also checked with a throwaway wallet: it accepts all three templates on real listings and refuses a model too big for the card and a tampered model name. That check locks no credits and starts no machine.
 
 To repeat a live test (spends real provider balance):
 
@@ -77,7 +81,6 @@ TEMPLATE=llm PROVIDER=runpod MIN_VRAM=24 MINUTES=30 \
 ## Known limits
 
 - **No paid template rental has been run on mainnet itself.** Tests used testnet with the same code and provider accounts.
-- **ComfyUI on Shadeform is untested.**
 - **Shadeform links are plain `http://` on an IP address**, so the LLM API key and Jupyter token travel unencrypted there. RunPod links are `https`. Fixing it needs a proxy in front.
 - **Community GPUs** can run Jupyter and ComfyUI; the LLM template is datacenter-only until supplier machines update their node agent.
 - **ComfyUI is excluded on RTX 50-series** cards (the image does not support them yet).

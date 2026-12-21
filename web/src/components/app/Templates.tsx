@@ -217,9 +217,17 @@ export function TemplateAccessView({ access }: { access: TemplateAccess }) {
   const t = useT();
   if (access.id === "jupyter") {
     return access.url ? (
-      <a href={access.url} target="_blank" rel="noreferrer" className={openCls}>
-        {t("Open Jupyter", "打开 Jupyter")}
-      </a>
+      <div className="space-y-2">
+        <a href={access.url} target="_blank" rel="noreferrer" className={openCls}>
+          {t("Open Jupyter", "打开 Jupyter")}
+        </a>
+        <p className="font-sans text-[12.5px] leading-relaxed text-muted">
+          {t(
+            "If the page shows an error right after the machine starts, Jupyter is still starting: wait a few seconds and reload.",
+            "如果机器刚启动时页面报错，说明 Jupyter 仍在启动：等几秒再刷新。",
+          )}
+        </p>
+      </div>
     ) : (
       <Wait />
     );
