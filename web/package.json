@@ -14,8 +14,10 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@opennextjs/cloudflare": "^1.21.2",
     "@privy-io/react-auth": "^3.54.0",
+    "@unitary/mcp": "*",
     "clsx": "^2.1.1",
     "lenis": "^1.3.32",
     "motion": "^15.0.3",

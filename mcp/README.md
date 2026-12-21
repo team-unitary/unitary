@@ -18,7 +18,13 @@ An MCP server for Unitary. It lets an AI agent (Claude, Cursor, any MCP client) 
 
 ## Use it
 
-Needs Node 24 or newer. Until the package is on npm, point your MCP client at this folder:
+**Hosted (no install):** the same tools are served at `https://unitary.cloud/mcp` (Streamable HTTP) by the web app, from `web/src/app/mcp/route.ts`.
+
+```bash
+claude mcp add --transport http unitary https://unitary.cloud/mcp
+```
+
+**Local (stdio):** needs Node 24 or newer. Until the package is on npm, point your MCP client at this folder:
 
 ```json
 {
@@ -49,6 +55,7 @@ claude mcp add unitary -- node /absolute/path/to/compute/mcp/src/index.ts
 npm run typecheck
 npm test            # 10 tests, in-memory client against a fake API
 npm run smoke       # starts the real stdio server and calls every tool against UNITARY_API
+node scripts/smoke-http.ts https://unitary.cloud/mcp   # the same checks against the hosted endpoint
 ```
 
 Layout: `src/api.ts` (public API client), `src/server.ts` (the tools), `src/index.ts` (stdio entry point).

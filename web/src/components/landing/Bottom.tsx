@@ -141,15 +141,14 @@ await ${slug}.stop(jobId);             // unused credits refund`,
   MCP: `{
   "mcpServers": {
     "${slug}": {
-      "command": "npx",
-      "args": ["@${slug}/mcp"],
-      "env": { "AGENT_KEY": "<agent wallet key>" }
+      "url": "https://${slug}.cloud/mcp"
     }
   }
 }
 
-// Then ask your agent:
-// "Rent an H100 for 2 hours and run train.py"`,
+// No install, no key. Then ask your agent:
+// "What is the cheapest GPU with 24 GB right now?"
+// "How much would 8 hours on an H100 cost?"`,
   cURL: `# Public price feed, no key needed
 curl https://api.${slug}.cloud/v1/listings
 
@@ -486,6 +485,7 @@ const LINKS: Record<string, string> = {
   Earn: "/docs/earn",
   Docs: "/docs",
   SDK: "/docs/sdk",
+  MCP: "/docs/mcp",
   Contracts: "/docs/contracts",
   Safety: "/docs/safety",
   Pricing: "#pricing",
@@ -499,7 +499,7 @@ const LINKS: Record<string, string> = {
 
 const COLS = [
   { t: "Product", l: ["GPU rentals", "AI agents", "Credits", "Earn", "Pricing"] },
-  { t: "Developers", l: ["Docs", "SDK", "Contracts", "Safety", "Security"] },
+  { t: "Developers", l: ["Docs", "SDK", "MCP", "Contracts", "Safety", "Security"] },
   { t: "Company", l: ["Launch app", "FAQ", "Contact", "X", "GitHub"] },
 ];
 

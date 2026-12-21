@@ -10,6 +10,7 @@ export type DocPage = { slug: string; group: string; title: string; summary: str
 
 const CC = BRAND.credit;
 const N = BRAND.name;
+const MCP_URL = `${NETWORK.appUrl.replace(/\/app$/, "")}/mcp`;
 const short = (a: string) => `${a.slice(0, 10)}…${a.slice(-8)}`;
 const Addr = ({ a }: { a: string }) => (
   <a href={addressUrl(a)} target="_blank" rel="noreferrer" className="font-mono text-[13px] text-cyan underline decoration-cyan/30 underline-offset-4 hover:decoration-cyan" title={a}>
@@ -1063,6 +1064,83 @@ export const DOCS: DocPage[] = [
               tracks them. The <A href="/docs/sdk">SDK</A> wraps both sides for you.
             </Callout>
           </>
+        ),
+      },
+    ],
+  },
+  {
+    slug: "mcp",
+    group: "Developers",
+    title: "MCP server",
+    summary: `Connect Claude, Cursor or any MCP client to ${N} with one URL. No install and no key.`,
+    sections: [
+      {
+        id: "what",
+        title: "What it is",
+        body: (
+          <>
+            <P>
+              The {N} MCP server lets an AI assistant look things up on {N} for you: which GPUs are available, what they cost, what a rental would cost, and which AI
+              models you can call with credits. You ask in plain words and the assistant calls the tools.
+            </P>
+            <Code title="MCP server URL">{MCP_URL}</Code>
+            <Callout>
+              Today the server is read-only. It needs no wallet and no key, and it cannot spend credits or start a machine. Renting and stopping machines from an agent&apos;s
+              own wallet is being built next.
+            </Callout>
+          </>
+        ),
+      },
+      {
+        id: "connect",
+        title: "Connect it",
+        body: (
+          <>
+            <H3>Claude (web and desktop)</H3>
+            <P>
+              Open Settings, then Connectors, choose <B>Add custom connector</B> and paste the URL above.
+            </P>
+            <H3>Claude Code</H3>
+            <Code title="Terminal">{`claude mcp add --transport http ${N.toLowerCase()} ${MCP_URL}`}</Code>
+            <H3>Cursor and other clients</H3>
+            <P>Add this to the client&apos;s MCP settings file. Any client that supports remote (Streamable HTTP) servers works.</P>
+            <Code title="mcp.json">{`{
+  "mcpServers": {
+    "${N.toLowerCase()}": {
+      "url": "${MCP_URL}"
+    }
+  }
+}`}</Code>
+          </>
+        ),
+      },
+      {
+        id: "tools",
+        title: "Tools",
+        body: (
+          <Table
+            head={["Tool", "What it returns"]}
+            rows={[
+              [<Mono key="t">list_gpus</Mono>, `GPUs you can rent right now, cheapest first, priced in ${CC} and in dollars. Filter by name, video memory, price or source.`],
+              [<Mono key="t">quote_rental</Mono>, "The exact cost of one GPU for a number of minutes. Give a wallet address to see what its bonus credits cover."],
+              [<Mono key="t">list_ai_models</Mono>, "The AI models you can call with credits, with the price per million tokens."],
+              [<Mono key="t">platform_stats</Mono>, "Public usage numbers: jobs, minutes billed, jobs running now."],
+              [<Mono key="t">network_info</Mono>, `The network, the ${N} contract addresses and the fixed ${CC} price.`],
+            ]}
+          />
+        ),
+      },
+      {
+        id: "try",
+        title: "Things to ask",
+        body: (
+          <UL
+            items={[
+              `What is the cheapest GPU with at least 24 GB on ${N}?`,
+              "How much would 8 hours on an H100 cost?",
+              `Which Claude models can I call through ${N}, and what do they cost?`,
+            ]}
+          />
         ),
       },
     ],
