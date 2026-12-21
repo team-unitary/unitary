@@ -103,7 +103,8 @@ export function Nav() {
       <AnimatePresence>
         {open && (
           <motion.div
-            className="fixed inset-0 z-40 bg-lp-bg/95 backdrop-blur-xl md:hidden"
+            className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-lp-bg/95 pb-[max(28px,env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden"
+            data-lenis-prevent
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -131,16 +132,31 @@ export function Nav() {
                   </a>
                 </motion.li>
               ))}
+              <motion.li
+                initial={{ opacity: 0, y: 14, filter: "blur(8px)" }}
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                transition={{ delay: 0.05 * NAV.length + 0.05, duration: 0.6, ease }}
+                className="border-b border-lp-line"
+              >
+                <Link
+                  href="/docs"
+                  onClick={() => {
+                    haptic();
+                    setOpen(false);
+                  }}
+                  className="group flex items-center justify-between py-5 font-display text-[28px] font-medium tracking-[-0.04em] active:text-lp-sky"
+                >
+                  Docs
+                  <Arrow className="size-4 text-lp-dim" />
+                </Link>
+              </motion.li>
             </ul>
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.32, duration: 0.6, ease }}
-              className="mt-8 grid grid-cols-2 gap-2.5 px-5"
+              className="mt-8 grid px-5"
             >
-              <Btn href="/docs" variant="line" size="lg" onClick={() => setOpen(false)}>
-                Docs
-              </Btn>
               <Btn href="/app" size="lg" onClick={() => setOpen(false)}>
                 Launch app
               </Btn>

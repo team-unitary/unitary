@@ -7,6 +7,7 @@ import { BRAND, FAQS, SOCIAL, SUPPLIER_RATES } from "@/lib/site";
 import { haptic } from "@/components/ui/Button";
 import { Arrow, Btn, Icon, Pill, Reveal, Section, Title, Toggle, Words, ease, soft, type IconName } from "./kit";
 import { Shapes } from "./Iso";
+import { Stars } from "./Stars";
 import { Logo } from "./Top";
 
 /* ------------------------------------ Pricing ------------------------------------ */
@@ -449,7 +450,7 @@ export function Cta() {
     <Section className="px-3 py-3 sm:p-6">
       <Reveal>
         <div className="lp-card lp-glow">
-          <div aria-hidden className="lp-dots !absolute inset-0 [mask-image:linear-gradient(180deg,#000,transparent_60%)]" />
+          <Stars className="!absolute inset-0 [mask-image:linear-gradient(180deg,#000_55%,rgba(0,0,0,0.35))]" />
           <div className="grid items-center gap-10 px-6 py-14 sm:px-12 sm:py-20 lg:grid-cols-[1.2fr_1fr]">
             <div>
               <h2 className="font-display text-[36px] leading-[1.04] font-medium tracking-[-0.05em] sm:text-[48px] lg:text-[56px] lg:leading-[60px]">
