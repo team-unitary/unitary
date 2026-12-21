@@ -28,7 +28,7 @@ function Check() {
 
 export function Compare() {
   return (
-    <section className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8 sm:py-32">
+    <section className="mx-auto max-w-[1200px] px-5 py-[72px] sm:px-8 sm:py-32">
       <SectionHeading
         eyebrow="Why us"
         title={
@@ -37,7 +37,7 @@ export function Compare() {
           </>
         }
       />
-      <Reveal delay={0.1} className="mt-14">
+      <Reveal delay={0.1} className="mt-10 md:mt-14">
         <GlassCard className="p-2 sm:p-3" glow={false}>
           <div className="hidden grid-cols-[1.1fr_1fr_1fr] gap-4 px-5 py-4 font-mono text-[11px] tracking-wider text-dim uppercase md:grid">
             <span />
@@ -52,14 +52,25 @@ export function Compare() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.05, type: "spring", stiffness: 260, damping: 30 }}
-                className="grid grid-cols-1 gap-1.5 rounded-2xl px-5 py-4 odd:bg-white/[0.025] md:grid-cols-[1.1fr_1fr_1fr] md:items-center md:gap-4"
+                className="rounded-2xl px-3.5 py-4 odd:bg-white/[0.025] md:grid md:grid-cols-[1.1fr_1fr_1fr] md:items-center md:gap-4 md:px-5"
               >
-                <span className="text-[14.5px] font-medium">{k}</span>
-                <span className="text-[13.5px] text-dim">
-                  <span className="mr-2 font-mono text-[10px] tracking-wider uppercase md:hidden">Others ·</span>
-                  {them}
-                </span>
-                <span className="flex items-center gap-2 text-[13.5px] text-fg">
+                <span className="block px-0.5 text-[14.5px] font-medium md:px-0">{k}</span>
+                {/* Phones: the two answers side by side, ours lit up */}
+                <div className="mt-2.5 grid grid-cols-2 gap-2 md:hidden">
+                  <div className="rounded-xl border border-white/[0.06] px-3 py-2.5">
+                    <div className="font-mono text-[9.5px] tracking-[0.14em] text-dim uppercase">Others</div>
+                    <div className="mt-1.5 text-[13px] leading-snug text-dim">{them}</div>
+                  </div>
+                  <div className="rounded-xl border border-cyan/25 bg-cyan/[0.06] px-3 py-2.5 shadow-[0_0_24px_-10px_rgba(103,232,249,0.6)]">
+                    <div className="flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.14em] text-cyan uppercase">
+                      <Check />
+                      {BRAND.name}
+                    </div>
+                    <div className="mt-1.5 text-[13px] leading-snug text-fg">{us}</div>
+                  </div>
+                </div>
+                <span className="text-[13.5px] text-dim max-md:hidden">{them}</span>
+                <span className="flex items-center gap-2 text-[13.5px] text-fg max-md:hidden">
                   <Check />
                   {us}
                 </span>
@@ -75,9 +86,9 @@ export function Compare() {
 export function FAQ() {
   const [open, setOpen] = useState<number | null>(0);
   return (
-    <section id="faq" className="mx-auto max-w-[860px] scroll-mt-24 px-5 py-24 sm:px-8 sm:py-32">
+    <section id="faq" className="mx-auto max-w-[860px] scroll-mt-24 px-5 py-[72px] sm:px-8 sm:py-32">
       <SectionHeading eyebrow="FAQ" title={<>Questions, <Serif>answered.</Serif></>} />
-      <Reveal delay={0.1} className="mt-12">
+      <Reveal delay={0.1} className="mt-9 md:mt-12">
         <ul className="space-y-2.5">
           {FAQS.map((f, i) => {
             const isOpen = open === i;
@@ -128,9 +139,9 @@ export function FAQ() {
 
 export function FinalCTA() {
   return (
-    <section id="get-started" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 pb-20 sm:px-8 sm:pb-28">
+    <section id="get-started" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 pb-16 sm:px-8 sm:pb-28">
       <Reveal>
-        <div className="glass relative overflow-hidden rounded-[36px] px-6 py-16 text-center sm:px-12 sm:py-24">
+        <div className="glass relative overflow-hidden rounded-[32px] px-6 py-14 text-center sm:px-12 sm:py-24 md:rounded-[36px]">
           <div className="animate-spin-slow absolute top-1/2 left-1/2 size-[700px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[conic-gradient(from_0deg,transparent,rgba(103,232,249,0.25),rgba(167,139,250,0.25),transparent_70%)] blur-3xl" />
           <div className="relative">
             <h2 className="mx-auto max-w-[720px] text-[38px] leading-[1.02] font-semibold tracking-[-0.045em] text-balance sm:text-[60px]">
@@ -163,9 +174,9 @@ const COLS = [
 
 export function Footer() {
   return (
-    <footer className="mx-auto max-w-[1200px] px-5 pb-[max(32px,env(safe-area-inset-bottom))] sm:px-8">
+    <footer className="mx-auto max-w-[1200px] px-5 pb-[calc(env(safe-area-inset-bottom)+104px)] sm:px-8 md:pb-[max(32px,env(safe-area-inset-bottom))]">
       <div className="hairline" />
-      <div className="grid grid-cols-2 gap-x-6 gap-y-12 py-14 md:grid-cols-[1.4fr_repeat(4,1fr)]">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-10 py-12 md:grid-cols-[1.4fr_repeat(4,1fr)] md:gap-y-12 md:py-14">
         <div className="col-span-2 md:col-span-1">
           <Logo />
           <p className="mt-4 max-w-[260px] text-[13.5px] leading-relaxed text-dim">

@@ -3,7 +3,8 @@
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import clsx from "clsx";
 import { useState } from "react";
-import { BRAND, GPUS, STOCK_TOKENS } from "@/lib/site";
+import { BRAND, GPUS, STOCK_TOKENS, type Gpu } from "@/lib/site";
+import { Carousel } from "@/components/ui/Carousel";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { AnimatedNumber, Reveal, SectionHeading, Serif } from "@/components/ui/Motion";
 import { Arrow, Button, haptic } from "@/components/ui/Button";
@@ -187,7 +188,7 @@ function Checkout() {
 
 export function PayWithAnything() {
   return (
-    <section id="pricing" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 py-24 sm:px-8 sm:py-32">
+    <section id="pricing" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 py-[72px] sm:px-8 sm:py-32">
       <div className="grid items-center gap-12 [&>*]:min-w-0 lg:grid-cols-2 lg:gap-16">
         <div>
           <SectionHeading
@@ -223,12 +224,48 @@ export function PayWithAnything() {
   );
 }
 
+function GpuCard({ g }: { g: Gpu }) {
+  return (
+    <GlassCard className="h-full p-5" tilt>
+      <div className="flex items-start justify-between">
+        <div>
+          <div className="text-[17px] font-semibold tracking-[-0.02em]">{g.name}</div>
+          <div className="mt-1 font-mono text-[11.5px] text-dim">
+            {g.vram} · {g.region}
+          </div>
+        </div>
+        <span
+          className={clsx(
+            "rounded-full px-2.5 py-1 font-mono text-[10.5px]",
+            g.source === "Provider" ? "bg-cyan/10 text-cyan" : "bg-violet/10 text-violet",
+          )}
+        >
+          {g.source}
+        </span>
+      </div>
+      <div className="mt-6 flex items-end justify-between">
+        <div className="flex items-baseline gap-1.5">
+          <span className="num text-[30px] font-semibold tracking-[-0.04em]">{g.ccPerHour}</span>
+          <span className="font-mono text-[12px] text-dim">CC / hour</span>
+        </div>
+        <span className="text-[12px] text-muted">≈ ${(g.ccPerHour * BRAND.usdPerCredit).toFixed(2)}/h</span>
+      </div>
+      <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-4 text-[12.5px]">
+        <span className="text-muted">{g.tier}</span>
+        <span className="group/rent inline-flex items-center gap-1 font-medium text-fg">
+          Rent <Arrow className="group-hover/card:translate-x-0.5" />
+        </span>
+      </div>
+    </GlassCard>
+  );
+}
+
 export function Marketplace() {
   const [filter, setFilter] = useState<"All" | "Provider" | "Community">("All");
   const list = GPUS.filter((g) => filter === "All" || g.source === filter);
 
   return (
-    <section className="mx-auto max-w-[1200px] px-5 pb-24 sm:px-8 sm:pb-32">
+    <section className="mx-auto max-w-[1200px] px-5 pb-[72px] sm:px-8 sm:pb-32">
       <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
         <div>
           <Reveal>
@@ -245,7 +282,16 @@ export function Marketplace() {
         </Reveal>
       </div>
 
-      <motion.ul layout className="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Phones: swipe through the listings */}
+      <Reveal delay={0.12} className="mt-7 md:hidden">
+        <Carousel key={filter} label="GPU marketplace" itemClassName="w-[80%]">
+          {list.map((g) => (
+            <GpuCard key={g.name + g.source} g={g} />
+          ))}
+        </Carousel>
+      </Reveal>
+
+      <motion.ul layout className="mt-10 hidden grid-cols-2 gap-3 md:grid lg:grid-cols-3">
         <AnimatePresence mode="popLayout">
           {list.map((g) => (
             <motion.li
@@ -256,42 +302,12 @@ export function Marketplace() {
               exit={{ opacity: 0, scale: 0.96 }}
               transition={{ type: "spring", stiffness: 320, damping: 30 }}
             >
-              <GlassCard className="p-5" tilt>
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="text-[17px] font-semibold tracking-[-0.02em]">{g.name}</div>
-                    <div className="mt-1 font-mono text-[11.5px] text-dim">
-                      {g.vram} · {g.region}
-                    </div>
-                  </div>
-                  <span
-                    className={clsx(
-                      "rounded-full px-2.5 py-1 font-mono text-[10.5px]",
-                      g.source === "Provider" ? "bg-cyan/10 text-cyan" : "bg-violet/10 text-violet",
-                    )}
-                  >
-                    {g.source}
-                  </span>
-                </div>
-                <div className="mt-6 flex items-end justify-between">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="num text-[30px] font-semibold tracking-[-0.04em]">{g.ccPerHour}</span>
-                    <span className="font-mono text-[12px] text-dim">CC / hour</span>
-                  </div>
-                  <span className="text-[12px] text-muted">≈ ${(g.ccPerHour * BRAND.usdPerCredit).toFixed(2)}/h</span>
-                </div>
-                <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-4 text-[12.5px]">
-                  <span className="text-muted">{g.tier}</span>
-                  <span className="group/rent inline-flex items-center gap-1 font-medium text-fg">
-                    Rent <Arrow className="group-hover/card:translate-x-0.5" />
-                  </span>
-                </div>
-              </GlassCard>
+              <GpuCard g={g} />
             </motion.li>
           ))}
         </AnimatePresence>
       </motion.ul>
-      <p className="mt-5 text-center font-mono text-[11px] text-dim">
+      <p className="mt-5 font-mono text-[11px] leading-relaxed text-dim md:text-center">
         Indicative rates. Live prices follow provider quotes and are locked when your job starts.
       </p>
     </section>

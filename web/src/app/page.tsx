@@ -1,4 +1,5 @@
 import { Navbar } from "@/components/sections/Navbar";
+import { MobileDock } from "@/components/sections/MobileDock";
 import { Hero } from "@/components/sections/Hero";
 import { Bento, HowItWorks, Rails } from "@/components/sections/Product";
 import { Marketplace, PayWithAnything } from "@/components/sections/Pricing";
@@ -25,6 +26,7 @@ export default function Home() {
         <FinalCTA />
       </main>
       <Footer />
+      <MobileDock />
     </>
   );
 }

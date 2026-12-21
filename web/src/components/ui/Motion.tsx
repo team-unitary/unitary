@@ -96,10 +96,10 @@ export function SectionHeading({
   align?: "center" | "left";
 }) {
   return (
-    <div className={clsx("mx-auto max-w-[720px]", align === "center" ? "text-center" : "mx-0 text-left")}>
+    <div className={clsx("mx-auto max-w-[720px]", align === "center" ? "text-left md:text-center" : "mx-0 text-left")}>
       <Reveal>
-        <div className={clsx("flex items-center gap-3", align === "center" && "justify-center")}>
-          <span className="h-px w-6 bg-gradient-to-r from-transparent to-cyan/70" />
+        <div className={clsx("flex items-center gap-3", align === "center" && "md:justify-center")}>
+          <span className="h-px w-6 bg-gradient-to-r from-transparent to-cyan/70 max-md:hidden" />
           <span className="eyebrow">{eyebrow}</span>
           <span className="h-px w-6 bg-gradient-to-l from-transparent to-violet/70" />
         </div>
@@ -107,7 +107,7 @@ export function SectionHeading({
       <Reveal delay={0.06}>
         <h2
           className={clsx(
-            "mt-5 text-[34px] leading-[1.05] font-semibold tracking-[-0.035em] text-balance sm:text-[46px]",
+            "mt-4 text-[36px] leading-[1.02] font-semibold tracking-[-0.04em] text-balance sm:text-[46px] md:mt-5 md:leading-[1.05] md:tracking-[-0.035em]",
             align === "center" ? "lg:text-[54px]" : "lg:text-[48px]",
           )}
         >
@@ -116,7 +116,7 @@ export function SectionHeading({
       </Reveal>
       {sub && (
         <Reveal delay={0.12}>
-          <p className="mt-5 text-[16px] leading-relaxed text-pretty text-muted sm:text-[17px]">{sub}</p>
+          <p className="mt-4 text-[16px] leading-relaxed text-pretty text-muted sm:text-[17px] md:mt-5">{sub}</p>
         </Reveal>
       )}
     </div>

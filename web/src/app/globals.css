@@ -192,3 +192,24 @@ input[type="range"]::-moz-range-thumb {
   background: #fff;
   box-shadow: 0 0 0 4px rgb(103 232 249 / 0.25);
 }
+
+/* ---------- Phone layout (below 768px) ---------- */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /* Lighter glass on phones: same look, far cheaper to composite */
+  .glass {
+    backdrop-filter: blur(14px) saturate(160%);
+  }
+  /* iOS zooms the page when a focused field is under 16px */
+  .app-shell input,
+  .app-shell select,
+  .app-shell textarea {
+    font-size: 16px;
+  }
+}

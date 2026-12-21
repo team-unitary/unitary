@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import type { Address } from "viem";
 import { BRAND } from "@/lib/site";
 import { ABI, api, ensureAllowance, friendlyError, txUrl, type Session } from "@/lib/unitary";
-import { Badge, Btn, Field, Notice, Panel, inputCls } from "./kit";
+import { Badge, Btn, Field, Notice, Panel, Skeleton, inputCls } from "./kit";
 
 type Asset = { symbol: string; name: string; address: Address; decimals: number; kind: "usdg" | "eth" | "stock"; balance: string };
 type Quote = {
@@ -155,7 +155,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
       }
     >
       {!assets ? (
-        <p className="text-[14px] text-muted">Loading your tokens…</p>
+        <Skeleton rows={3} label="Loading your tokens" />
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
@@ -224,7 +224,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
       <AnimatePresence>
           {reviewing && quote && (
             <motion.div
-              className="fixed inset-0 z-50 grid place-items-end bg-black/60 p-3 backdrop-blur-sm sm:place-items-center"
+              className="fixed inset-0 z-50 grid place-items-end bg-black/60 p-3 pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur-sm sm:place-items-center"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -234,7 +234,8 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                 role="dialog"
                 aria-modal="true"
                 aria-label="Review deposit"
-                className="glass-strong w-full max-w-md rounded-[28px] p-6"
+                data-lenis-prevent
+                className="glass-strong no-scrollbar max-h-[calc(100dvh-24px-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto overscroll-contain rounded-[28px] p-6"
                 initial={{ y: 40, opacity: 0, scale: 0.98 }}
                 animate={{ y: 0, opacity: 1, scale: 1 }}
                 exit={{ y: 30, opacity: 0 }}

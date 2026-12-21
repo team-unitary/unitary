@@ -13,8 +13,15 @@ import { useRef, type PointerEvent } from "react";
 import { BRAND, GPUS } from "@/lib/site";
 import { Arrow, Button } from "@/components/ui/Button";
 import { Serif } from "@/components/ui/Motion";
+import { useIsMobile } from "@/components/ui/hooks";
 
 const ease = [0.16, 1, 0.3, 1] as const;
+
+const FACTS = [
+  ["1 CC", "= $0.01, fixed"],
+  ["Per-minute", "billing"],
+  ["Onchain", "receipt per job"],
+] as const;
 
 function Word({ children, i }: { children: React.ReactNode; i: number }) {
   const reduce = useReducedMotion();
@@ -190,14 +197,17 @@ export function Hero() {
   const ref = useRef<HTMLElement>(null);
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const y = useTransform(scrollYProgress, [0, 1], [0, reduce ? 0 : 120]);
-  const opacity = useTransform(scrollYProgress, [0, 0.8], [1, 0]);
+  // The drift and fade are a desktop effect: on phones the hero is taller than the screen and must stay readable.
+  const mobile = useIsMobile();
+  const still = reduce || mobile;
+  const y = useTransform(scrollYProgress, [0, 1], [0, still ? 0 : 120]);
+  const opacity = useTransform(scrollYProgress, [0, 0.8], [1, mobile ? 1 : 0]);
 
   const words1 = ["Compute,"];
   return (
-    <section ref={ref} id="top" className="relative overflow-hidden pt-[calc(env(safe-area-inset-top)+120px)] sm:pt-36">
+    <section ref={ref} id="top" className="relative overflow-hidden pt-[calc(env(safe-area-inset-top)+108px)] md:pt-36">
       <motion.div style={{ y, opacity }} className="mx-auto grid max-w-[1200px] items-center gap-10 px-5 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:gap-6">
-        <div className="text-center lg:text-left">
+        <div className="text-left md:text-center lg:text-left">
           <motion.a
             href="#product"
             initial={{ opacity: 0, y: 10 }}
@@ -210,13 +220,13 @@ export function Hero() {
             <Arrow />
           </motion.a>
 
-          <h1 className="mt-7 text-[52px] leading-[0.95] font-semibold tracking-[-0.05em] sm:text-[76px] lg:text-[88px]">
+          <h1 className="mt-6 text-[clamp(52px,16vw,72px)] leading-[0.92] font-semibold tracking-[-0.055em] md:mt-7 md:text-[76px] md:leading-[0.95] md:tracking-[-0.05em] lg:text-[88px]">
             {words1.map((w, i) => (
               <Word key={w} i={i}>
                 {w}
               </Word>
             ))}{" "}
-            <br className="hidden sm:block" />
+            <br />
             <Word i={1}>
               <span className="text-iridescent pr-2">
                 <Serif>tokenized.</Serif>
@@ -228,7 +238,7 @@ export function Hero() {
             initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
             transition={{ duration: 1, ease, delay: 0.55 }}
-            className="mx-auto mt-6 max-w-[520px] text-[16.5px] leading-relaxed text-pretty text-muted sm:text-[18px] lg:mx-0"
+            className="mt-5 max-w-[520px] text-[16.5px] leading-relaxed text-pretty text-muted md:mx-auto md:mt-6 md:text-[18px] lg:mx-0"
           >
             One onchain credit for GPUs, 24/7 AI agents and every AI workload. Buy it with USDG or stock tokens, spend it by the
             minute, and get back whatever you don&apos;t use.
@@ -238,12 +248,12 @@ export function Hero() {
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1, ease, delay: 0.7 }}
-            className="mt-9 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start"
+            className="mt-8 flex items-center gap-2.5 md:mt-9 md:justify-center md:gap-3 lg:justify-start"
           >
-            <Button href="/app" size="lg" className="w-full sm:w-auto">
+            <Button href="/app" size="lg" className="max-md:flex-1 max-md:px-5">
               Launch app <Arrow />
             </Button>
-            <Button href="#how" variant="glass" size="lg" className="w-full sm:w-auto">
+            <Button href="#how" variant="glass" size="lg" className="max-md:px-5">
               How it works
             </Button>
           </motion.div>
@@ -252,13 +262,9 @@ export function Hero() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 1.2, delay: 0.95 }}
-            className="mx-auto mt-12 grid max-w-[520px] grid-cols-3 gap-4 border-t border-white/[0.07] pt-6 lg:mx-0"
+            className="mx-auto mt-12 hidden max-w-[520px] grid-cols-3 gap-4 border-t border-white/[0.07] pt-6 md:grid lg:mx-0"
           >
-            {[
-              ["1 CC", "= $0.01, fixed"],
-              ["Per-minute", "billing"],
-              ["Onchain", "receipt per job"],
-            ].map(([a, b]) => (
+            {FACTS.map(([a, b]) => (
               <div key={a} className="text-center lg:text-left">
                 <dt className="text-[15px] font-semibold tracking-[-0.02em] sm:text-[17px]">{a}</dt>
                 <dd className="mt-0.5 text-[12px] text-dim sm:text-[13px]">{b}</dd>
@@ -267,18 +273,33 @@ export function Hero() {
           </motion.dl>
         </div>
 
-        <div className="relative -mx-2 sm:mx-0">
+        <div className="relative -mx-2 max-md:-mt-4 sm:mx-0">
           <CreditVisual />
         </div>
+
+        {/* Phones: the three facts sit under the card as one glass strip */}
+        <motion.dl
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 1, ease, delay: 1.1 }}
+          className="glass -mt-4 grid grid-cols-3 divide-x divide-white/[0.07] rounded-[22px] md:hidden"
+        >
+          {FACTS.map(([a, b]) => (
+            <div key={a} className="px-2 py-4 text-center">
+              <dt className="text-[14.5px] font-semibold tracking-[-0.02em]">{a}</dt>
+              <dd className="mt-0.5 text-[11px] text-dim">{b}</dd>
+            </div>
+          ))}
+        </motion.dl>
       </motion.div>
 
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 1.2, delay: 1.2 }}
-        className="mx-auto mt-10 max-w-[1200px] px-0 sm:mt-14 sm:px-8"
+        className="mx-auto mt-9 max-w-[1200px] px-0 sm:mt-14 sm:px-8"
       >
-        <div className="mb-3 flex items-center justify-center gap-2 font-mono text-[10.5px] tracking-[0.18em] text-dim uppercase">
+        <div className="mb-3 flex items-center gap-2 px-5 font-mono md:justify-center md:px-0 text-[10.5px] tracking-[0.18em] text-dim uppercase">
           Indicative GPU rates
         </div>
         <Ticker />

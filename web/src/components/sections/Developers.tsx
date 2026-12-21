@@ -72,7 +72,7 @@ export function Developers() {
   const [copied, setCopied] = useState(false);
 
   return (
-    <section id="developers" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 py-24 sm:px-8 sm:py-32">
+    <section id="developers" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 py-[72px] sm:px-8 sm:py-32">
       <div className="grid items-center gap-12 [&>*]:min-w-0 lg:grid-cols-2 lg:gap-16">
         <div>
           <SectionHeading
