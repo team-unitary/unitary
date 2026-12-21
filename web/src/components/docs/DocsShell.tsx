@@ -13,7 +13,7 @@ function PageNav({ groups, current, onPick }: { groups: NavGroup[]; current: str
     <nav aria-label="Documentation" className="space-y-7">
       {groups.map((g) => (
         <div key={g.group}>
-          <div className="px-3 text-[11px] font-semibold tracking-[0.14em] text-dim uppercase">{g.group}</div>
+          <div className="px-3 text-[13px] text-dim">{g.group}</div>
           <ul className="mt-2 space-y-0.5">
             {g.pages.map((p) => (
               <li key={p.href}>
@@ -22,8 +22,8 @@ function PageNav({ groups, current, onPick }: { groups: NavGroup[]; current: str
                   onClick={onPick}
                   aria-current={p.href === current ? "page" : undefined}
                   className={clsx(
-                    "block rounded-lg px-3 py-1.5 text-[14px] transition-colors",
-                    p.href === current ? "bg-cyan/10 font-medium text-cyan" : "text-muted hover:bg-white/[0.04] hover:text-fg",
+                    "block rounded-lg px-3 py-1.5 text-[14px] tracking-[-0.02em] transition-colors duration-300",
+                    p.href === current ? "bg-white/[0.08] text-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" : "text-muted hover:bg-white/[0.04] hover:text-fg",
                   )}
                 >
                   {p.title}
@@ -55,7 +55,7 @@ function OnThisPage({ sections }: { sections: Array<{ id: string; title: string 
 
   return (
     <nav aria-label="On this page">
-      <div className="text-[11px] font-semibold tracking-[0.14em] text-dim uppercase">On this page</div>
+      <div className="text-[13px] text-dim">On this page</div>
       <ul className="mt-3 border-l border-line">
         {sections.map((s) => (
           <li key={s.id}>
@@ -100,33 +100,33 @@ export function DocsShell({
   }, [open]);
 
   return (
-    <div className="min-h-dvh">
-      <header className="glass-strong sticky top-0 z-40 border-b border-line backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-[1360px] items-center justify-between gap-3 px-4 sm:px-6">
+    <div className="app-theme app-shell">
+      <header className="sticky top-0 z-40 border-b border-line bg-ink/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
+        <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               aria-label={open ? "Close navigation" : "Open navigation"}
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
-              className="grid size-9 place-items-center rounded-lg text-muted hover:bg-white/[0.06] hover:text-fg lg:hidden"
+              className="grid size-9 place-items-center rounded-[10px] bg-white/[0.06] text-fg lg:hidden"
             >
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
                 {open ? <path d="M4 4l10 10M14 4L4 14" /> : <path d="M3 5h12M3 9h12M3 13h12" />}
               </svg>
             </button>
             <Link href="/" className="flex items-center gap-2.5" aria-label={`${BRAND.name} home`}>
-              <LogoMark className="h-[18px] w-auto text-white" />
-              <span className="text-[16px] font-semibold tracking-[-0.03em]">{BRAND.name}</span>
+              <LogoMark className="h-[19px] w-auto text-fg" />
+              <span className="font-display text-[19px] font-semibold tracking-[-0.04em]">{BRAND.name}</span>
             </Link>
             <span className="h-4 w-px bg-line" aria-hidden />
-            <Link href="/docs" className="text-[14px] text-muted hover:text-fg">
+            <Link href="/docs" className="text-[14px] tracking-[-0.03em] text-muted transition-colors hover:text-fg">
               Docs
             </Link>
           </div>
           <Link
             href="/app"
-            className="inline-flex h-9 items-center rounded-full bg-[linear-gradient(180deg,#ffffff,#dfe6f1)] px-4 text-[13px] font-medium text-ink"
+            className="inline-flex h-10 items-center rounded-[10px] bg-fg px-[18px] text-[14px] font-medium tracking-[-0.02em] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(0,0,0,0.12),0_1px_2px_rgba(0,0,0,0.5),0_8px_24px_-12px_rgba(125,162,255,0.55)] transition-colors duration-300 hover:bg-white max-md:h-9 max-md:px-3.5 max-md:text-[13.5px]"
           >
             Launch app
           </Link>
@@ -134,7 +134,7 @@ export function DocsShell({
       </header>
 
       {open && (
-        <div className="fixed inset-0 top-14 z-30 lg:hidden">
+        <div className="fixed inset-0 top-16 z-30 lg:hidden">
           <div className="absolute inset-0 bg-ink/70 backdrop-blur-sm" onClick={() => setOpen(false)} />
           <div className="absolute inset-y-0 left-0 w-[min(320px,86vw)] overflow-y-auto border-r border-line bg-ink-2 p-4 pb-10" data-lenis-prevent>
             <PageNav groups={groups} current={current} onPick={() => setOpen(false)} />
@@ -143,8 +143,8 @@ export function DocsShell({
       )}
 
       <div className="mx-auto flex max-w-[1360px] px-4 sm:px-6">
-        <aside className="hidden w-[240px] shrink-0 lg:block">
-          <div className="sticky top-14 max-h-[calc(100dvh-56px)] overflow-y-auto py-8 pr-4" data-lenis-prevent>
+        <aside className="hidden w-[240px] shrink-0 border-r border-line lg:block">
+          <div className="sticky top-16 max-h-[calc(100dvh-64px)] overflow-y-auto py-8 pr-4" data-lenis-prevent>
             <PageNav groups={groups} current={current} />
           </div>
         </aside>
@@ -152,7 +152,7 @@ export function DocsShell({
         <main className="min-w-0 flex-1 py-8 lg:px-12 lg:py-10">{children}</main>
 
         <aside className="hidden w-[220px] shrink-0 xl:block">
-          <div className="sticky top-14 max-h-[calc(100dvh-56px)] overflow-y-auto py-10" data-lenis-prevent>
+          <div className="sticky top-16 max-h-[calc(100dvh-64px)] overflow-y-auto py-10" data-lenis-prevent>
             <OnThisPage sections={sections} />
           </div>
         </aside>

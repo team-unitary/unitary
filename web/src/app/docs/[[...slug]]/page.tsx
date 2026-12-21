@@ -31,30 +31,30 @@ export default async function DocsPage({ params }: PageProps<"/docs/[[...slug]]"
   return (
     <DocsShell groups={groups} current={docHref(page.slug)} sections={page.sections.map((s) => ({ id: s.id, title: s.title }))}>
       <article className="mx-auto max-w-[760px]">
-        <div className="text-[13px] font-medium text-cyan">{page.group}</div>
-        <h1 className="mt-2 text-[34px] leading-[1.1] font-semibold tracking-[-0.035em] sm:text-[42px]">{page.title}</h1>
-        <p className="mt-4 text-[18px] leading-[1.6] text-muted">{page.summary}</p>
+        <div className="text-[14px] text-muted">{page.group}</div>
+        <h1 className="mt-3 font-display text-[36px] leading-[1.06] font-medium tracking-[-0.045em] text-balance sm:text-[48px]">{page.title}</h1>
+        <p className="mt-5 text-[17px] leading-[1.55] text-pretty text-muted">{page.summary}</p>
 
         {page.sections.map((s) => (
           <section key={s.id} id={s.id} className="scroll-mt-20 border-t border-line pt-10 first-of-type:mt-10 [&:not(:first-of-type)]:mt-12">
-            <h2 className="text-[23px] font-semibold tracking-[-0.025em]">{s.title}</h2>
+            <h2 className="font-display text-[25px] font-medium tracking-[-0.035em]">{s.title}</h2>
             {s.body}
           </section>
         ))}
 
         <nav aria-label="More pages" className="mt-16 grid gap-3 border-t border-line pt-8 sm:grid-cols-2">
           {prev ? (
-            <Link href={docHref(prev.slug)} className="group rounded-2xl border border-line p-4 transition-colors hover:border-cyan/40">
+            <Link href={docHref(prev.slug)} className="group rounded-[16px] bg-white/[0.04] p-4 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)] transition-colors duration-300 hover:bg-white/[0.07]">
               <div className="text-[12px] text-dim">Previous</div>
-              <div className="mt-1 text-[15px] font-medium text-fg group-hover:text-cyan">← {prev.title}</div>
+              <div className="mt-1 text-[15px] font-medium text-fg">← {prev.title}</div>
             </Link>
           ) : (
             <span />
           )}
           {next && (
-            <Link href={docHref(next.slug)} className="group rounded-2xl border border-line p-4 text-right transition-colors hover:border-cyan/40">
+            <Link href={docHref(next.slug)} className="group rounded-[16px] bg-white/[0.04] p-4 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)] text-right transition-colors duration-300 hover:bg-white/[0.07]">
               <div className="text-[12px] text-dim">Next</div>
-              <div className="mt-1 text-[15px] font-medium text-fg group-hover:text-cyan">{next.title} →</div>
+              <div className="mt-1 text-[15px] font-medium text-fg">{next.title} →</div>
             </Link>
           )}
         </nav>
