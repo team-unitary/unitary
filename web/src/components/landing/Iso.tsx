@@ -3,6 +3,8 @@
 import { motion, useReducedMotion } from "motion/react";
 import type { CSSProperties, ReactNode } from "react";
 import { IMAGES, MARKS } from "@/components/app/TokenLogo";
+import { useT } from "@/lib/i18n";
+import { L } from "@/lib/locale";
 
 /*
  * A tiny isometric drawing kit. Everything is placed in (x, y, z) space and projected to the screen:
@@ -196,12 +198,13 @@ function Tile({ label }: { label: string }) {
 }
 
 export function HeroScene() {
+  const t = useT();
   const reduce = useReducedMotion();
   const [tx, ty] = P(BELT_RUN, 0);
   const wire = P(190, 45);
   const wire2 = P(250, 45);
   return (
-    <svg viewBox="-590 -345 1160 700" className="h-auto w-full" role="img" aria-label="Tokens go in, running GPUs come out">
+    <svg viewBox="-590 -345 1160 700" className="h-auto w-full" role="img" aria-label={t("Tokens go in, running GPUs come out", "代币进去，运行中的 GPU 出来")}>
       <defs>
         <radialGradient id="hero-light" cx="50%" cy="50%" r="50%">
           <stop offset="0" stopColor={BLUE} stopOpacity="0.5" />
@@ -271,20 +274,20 @@ export function HeroScene() {
         <Box x={250} y={-20} w={140} d={130} h={20} tone="plate" />
         <Done x={282} y={8} z={20} />
         <TopText x={300} y={52} z={20} size={13} weight={600}>
-          Running
+          {t("Running", "运行中")}
         </TopText>
         <TopText x={287} y={70} z={20} size={10} fill="#a3a29d" weight={400}>
-          H100 SXM · SSH ready
+          {t("H100 SXM · SSH ready", "H100 SXM · SSH 已就绪")}
         </TopText>
       </g>
       <g className="lp-bob" style={{ animationDelay: "-3.5s" }}>
         <Box x={420} y={-20} w={140} d={130} h={20} tone="plate" />
         <Done x={452} y={8} z={20} />
         <TopText x={470} y={52} z={20} size={13} weight={600}>
-          Refunded
+          {t("Refunded", "已退还")}
         </TopText>
         <TopText x={457} y={70} z={20} size={10} fill="#a3a29d" weight={400}>
-          Unused minutes back
+          {t("Unused minutes back", "未使用的分钟已退回")}
         </TopText>
       </g>
       <g className="lp-bob" style={{ animationDelay: "-5s" }} opacity="0.35">
@@ -309,22 +312,23 @@ function Done({ x, y, z }: { x: number; y: number; z: number }) {
 /* ----------------------------------------------------- */
 
 const NODES = [
-  { key: "wallet", label: "Your wallet", at: [-210, 0] },
-  { key: "vault", label: "CreditVault", at: [-150, -150] },
-  { key: "escrow", label: "JobEscrow", at: [0, -210] },
-  { key: "gpu", label: "GPU provider", at: [210, 0] },
-  { key: "settler", label: "Settler", at: [150, 150] },
-  { key: "receipt", label: "JobReceipt", at: [0, 210] },
+  { key: "wallet", label: L("Your wallet", "你的钱包"), at: [-210, 0] },
+  { key: "vault", label: L("CreditVault", "CreditVault"), at: [-150, -150] },
+  { key: "escrow", label: L("JobEscrow", "JobEscrow"), at: [0, -210] },
+  { key: "gpu", label: L("GPU provider", "GPU 云服务商"), at: [210, 0] },
+  { key: "settler", label: L("Settler", "结算方"), at: [150, 150] },
+  { key: "receipt", label: L("JobReceipt", "JobReceipt"), at: [0, 210] },
 ] as const;
 
 /** Which nodes light up at each step of a rental. */
 export const HUB_STEPS: string[][] = [["wallet", "vault"], ["escrow"], ["gpu"], ["settler", "escrow"], ["receipt", "wallet"]];
 
 export function HubScene({ step }: { step: number }) {
+  const t = useT();
   const reduce = useReducedMotion();
   const lit = HUB_STEPS[step] ?? [];
   return (
-    <svg viewBox="-330 -230 660 470" className="h-auto w-full" role="img" aria-label="How credits move during a rental">
+    <svg viewBox="-330 -230 660 470" className="h-auto w-full" role="img" aria-label={t("How credits move during a rental", "租用期间积分如何流转")}>
       <Floor size={330} step={55} id="hub-floor" />
       {NODES.map((n) => {
         const on = lit.includes(n.key);
@@ -365,7 +369,7 @@ export function HubScene({ step }: { step: number }) {
                 fill={on ? "#f3f3f2" : "#85847f"}
                 style={{ transition: "fill .5s", letterSpacing: "-0.01em" }}
               >
-                {n.label}
+                {t(n.label)}
               </text>
             </g>
           );
@@ -383,16 +387,26 @@ export function HubScene({ step }: { step: number }) {
 /* Pay with what you hold, run where you choose. */
 /* --------------------------------------------- */
 
-const IN = ["USDG", "ETH", "Stocks"];
-const OUT = ["GPUs", "AI agents", "Community"];
+const IN = [
+  { key: "USDG", label: L("USDG", "USDG"), face: L("$", "$") },
+  { key: "ETH", label: L("ETH", "ETH"), face: L("Ξ", "Ξ") },
+  { key: "Stocks", label: L("Stocks", "股票代币"), face: L("St", "股") },
+];
+const OUT = [
+  { key: "GPUs", label: L("GPUs", "GPU"), face: L("G", "G") },
+  { key: "AI agents", label: L("AI agents", "AI 智能体"), face: L("AI", "AI") },
+  { key: "Community", label: L("Community", "社区"), face: L("C", "社") },
+];
 
 function Cube({ x, y, label, face }: { x: number; y: number; label: string; face: string }) {
   const tag = P(x + 30, y + 78, 0);
+  // A Chinese character is as wide as two Latin letters, so it takes the two-letter size and offset.
+  const wide = face.length > 1 || /[\u4e00-\u9fff]/.test(face);
   return (
     <g>
       <Box x={x} y={y} w={60} d={60} h={60} tone="ink" />
       <polygon points={poly([P(x + 10, y + 60, 50), P(x + 50, y + 60, 50), P(x + 50, y + 60, 10), P(x + 10, y + 60, 10)])} fill="#060607" stroke={FAINT} />
-      <LeftText x={x + 15 - (face.length > 1 ? 4 : 0)} y={y + 60} z={23} size={face.length > 1 ? 15 : 19} fill="#fff">
+      <LeftText x={x + 15 - (wide ? 4 : 0)} y={y + 60} z={23} size={wide ? 15 : 19} fill="#fff">
         {face}
       </LeftText>
       <text x={tag[0]} y={tag[1] + 16} textAnchor="middle" className="text-[12px] max-sm:text-[19px]" fill="#a3a29d">
@@ -403,9 +417,9 @@ function Cube({ x, y, label, face }: { x: number; y: number; label: string; face
 }
 
 export function PayScene() {
+  const t = useT();
   const reduce = useReducedMotion();
   const xs = [-150, -30, 90];
-  const faces = { USDG: "$", ETH: "Ξ", Stocks: "St", GPUs: "G", "AI agents": "AI", Community: "C" } as Record<string, string>;
   const dot = (from: Pt, to: Pt, i: number) =>
     reduce ? null : (
       <motion.circle
@@ -417,7 +431,7 @@ export function PayScene() {
       />
     );
   return (
-    <svg viewBox="-520 -285 1040 590" className="h-auto w-full" role="img" aria-label="Pay with USDG, ETH or stock tokens and run on any provider">
+    <svg viewBox="-520 -285 1040 590" className="h-auto w-full" role="img" aria-label={t("Pay with USDG, ETH or stock tokens and run on any provider", "用 USDG、ETH 或股票代币支付，在任意云服务商上运行")}>
       <defs>
         <radialGradient id="pay-light" cx="50%" cy="50%" r="50%">
           <stop offset="0" stopColor={BLUE} stopOpacity="0.45" />
@@ -440,7 +454,7 @@ export function PayScene() {
         );
       })}
       {xs.map((x, i) => (
-        <Cube key={OUT[i]} x={x} y={-310} label={OUT[i]} face={faces[OUT[i]]} />
+        <Cube key={OUT[i].key} x={x} y={-310} label={t(OUT[i].label)} face={t(OUT[i].face)} />
       ))}
 
       {/* Core */}
@@ -467,7 +481,7 @@ export function PayScene() {
         );
       })}
       {xs.map((x, i) => (
-        <Cube key={IN[i]} x={x} y={250} label={IN[i]} face={faces[IN[i]]} />
+        <Cube key={IN[i].key} x={x} y={250} label={t(IN[i].label)} face={t(IN[i].face)} />
       ))}
     </svg>
   );

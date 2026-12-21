@@ -468,3 +468,23 @@ input[type="range"]::-moz-range-thumb {
   background: #17181b;
   color: var(--color-fg);
 }
+
+/* Chinese site (/zh). The Latin faces have no Chinese glyphs, so text falls to the system Chinese
+   font; tight Latin tracking and slanted italics make Chinese hard to read, so both are reset. */
+html:lang(zh-CN) {
+  --font-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC";
+  --font-sans: var(--font-inter-face), var(--font-cjk), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-cjk), ui-sans-serif, system-ui, sans-serif;
+  --font-inter: var(--font-inter-face), var(--font-cjk), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), "Songti SC", "STSong", "SimSun", "Noto Serif SC", ui-serif, serif;
+  line-break: strict;
+}
+html:lang(zh-CN) body * {
+  letter-spacing: 0 !important;
+}
+html:lang(zh-CN) :is(em, i, .italic) {
+  font-style: normal !important;
+}
+html:lang(zh-CN) .app-theme {
+  --font-sans: var(--font-inter-face), var(--font-cjk), ui-sans-serif, system-ui, sans-serif;
+}

@@ -1,5 +1,7 @@
 // Public mainnet facts shown in the docs. Source of truth: contracts/deployments/robinhoodMainnet.json
 // and contracts/scripts/payment-assets.ts. Update this file whenever those change.
+import { L, type Loc } from "./locale";
+
 export const NETWORK = {
   name: "Robinhood Chain",
   chainId: 4663,
@@ -10,21 +12,21 @@ export const NETWORK = {
   contact: "contact@unitary.cloud",
 };
 
-export const CONTRACTS: Array<{ name: string; address: string; role: string }> = [
-  { name: "ComputeCredit (CC)", address: "0xea54f58c35ee4524a6e72154ec12557967bc8996", role: "The CC token. ERC-20, 18 decimals." },
-  { name: "Unitary token (UNTR)", address: "0x638d22df6f049a1c56abe9ab0e72a561a14a8680", role: "The official Unitary token. ERC-20, traded on the open market. Separate from CC." },
-  { name: "CreditVault", address: "0x1c19261bcd8f1978e743f173e3839f5d905c5246", role: "Takes USDG and mints CC at the fixed price." },
-  { name: "PaymentRouter", address: "0x46092c5a377cb7db0e5e029f462b282c98c9f6d0", role: "Swaps ETH or a stock token to USDG and mints CC in one transaction." },
-  { name: "PricingConfig", address: "0x155489d514a2a303aaf8319c4ddb78092918518f", role: "Holds every listing's CC-per-minute price and the supplier payout terms." },
-  { name: "JobEscrow", address: "0xf245dab9a6c16ef5f0e879e46371b3eeb91ad808", role: "Locks credits for a job, settles used minutes, refunds the rest." },
-  { name: "BonusLedger", address: "0x3b33550f000a9c09a3db60886e31191dc4dbfd57", role: "Tracks non-transferable bonus credits." },
-  { name: "SupplierRegistry", address: "0x94cc6e8ba48f8f4d97b051ca76b5232c357c7ade", role: "Community GPU nodes, their status and reputation." },
-  { name: "PayoutVault", address: "0x23ba1389c03037cef7895438f1fcc06b032d4728", role: "Supplier earnings and payouts in CC or USDG." },
+export const CONTRACTS: Array<{ name: string; address: string; role: Loc }> = [
+  { name: "ComputeCredit (CC)", address: "0xea54f58c35ee4524a6e72154ec12557967bc8996", role: L("The CC token. ERC-20, 18 decimals.", "CC 代币。ERC-20，18 位小数。") },
+  { name: "Unitary token (UNTR)", address: "0x638d22df6f049a1c56abe9ab0e72a561a14a8680", role: L("The official Unitary token. ERC-20, traded on the open market. Separate from CC.", "Unitary 官方代币。ERC-20，在公开市场交易，与 CC 相互独立。") },
+  { name: "CreditVault", address: "0x1c19261bcd8f1978e743f173e3839f5d905c5246", role: L("Takes USDG and mints CC at the fixed price.", "收取 USDG，并按固定价格铸造 CC。") },
+  { name: "PaymentRouter", address: "0x46092c5a377cb7db0e5e029f462b282c98c9f6d0", role: L("Swaps ETH or a stock token to USDG and mints CC in one transaction.", "在一笔交易中把 ETH 或股票代币兑换成 USDG 并铸造 CC。") },
+  { name: "PricingConfig", address: "0x155489d514a2a303aaf8319c4ddb78092918518f", role: L("Holds every listing's CC-per-minute price and the supplier payout terms.", "保存每个机型的每分钟 CC 价格以及供应方的结算条款。") },
+  { name: "JobEscrow", address: "0xf245dab9a6c16ef5f0e879e46371b3eeb91ad808", role: L("Locks credits for a job, settles used minutes, refunds the rest.", "为任务锁定积分，按已用分钟结算，其余退还。") },
+  { name: "BonusLedger", address: "0x3b33550f000a9c09a3db60886e31191dc4dbfd57", role: L("Tracks non-transferable bonus credits.", "记录不可转让的奖励积分。") },
+  { name: "SupplierRegistry", address: "0x94cc6e8ba48f8f4d97b051ca76b5232c357c7ade", role: L("Community GPU nodes, their status and reputation.", "社区 GPU 节点及其状态和信誉。") },
+  { name: "PayoutVault", address: "0x23ba1389c03037cef7895438f1fcc06b032d4728", role: L("Supplier earnings and payouts in CC or USDG.", "供应方收益，以及以 CC 或 USDG 发放的结算。") },
 ];
 
-export const PAYMENT_TOKENS: Array<{ symbol: string; name: string; address?: string }> = [
+export const PAYMENT_TOKENS: Array<{ symbol: string; name: string; nameZh?: string; address?: string }> = [
   { symbol: "USDG", name: "Global Dollar", address: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" },
-  { symbol: "ETH", name: "Ether (native)" },
+  { symbol: "ETH", name: "Ether (native)", nameZh: "以太币（原生）" },
   { symbol: "TSLA", name: "Tesla", address: "0x322F0929c4625eD5bAd873c95208D54E1c003b2d" },
   { symbol: "AMZN", name: "Amazon", address: "0x12f190a9F9d7D37a250758b26824B97CE941bF54" },
   { symbol: "MSFT", name: "Microsoft", address: "0xe93237C50D904957Cf27E7B1133b510C669c2e74" },

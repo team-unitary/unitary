@@ -4,6 +4,9 @@ import { BRAND, CC_USES, TOKEN } from "@/lib/site";
 import { CONTRACTS, NETWORK, PAYMENT_TOKENS, addressUrl } from "@/lib/network";
 import { TokenLogo } from "@/components/app/TokenLogo";
 import { A, B, Callout, Cards, Code, H3, Mono, P, Steps, Table, UL } from "./kit";
+import { localePath, type Locale } from "@/lib/locale";
+import { ZH_DOCS_1 } from "./zh/part1";
+import { ZH_DOCS_2 } from "./zh/part2";
 
 export type DocSection = { id: string; title: string; body: ReactNode };
 export type DocPage = { slug: string; group: string; title: string; summary: string; sections: DocSection[] };
@@ -70,7 +73,7 @@ export const DOCS: DocPage[] = [
           <>
             <Table
               head={["Use", "What it means", "Status"]}
-              rows={CC_USES.map((u) => [u.use, u.how, u.live ? "Live" : "Planned"])}
+              rows={CC_USES.map((u) => [u.use.en, u.how.en, u.live ? "Live" : "Planned"])}
             />
             <P>
               You can also supply compute instead of buying it: list your own GPU and earn from every minute it is rented. See <A href="/docs/earn">List your GPU</A>.
@@ -1027,7 +1030,7 @@ export const DOCS: DocPage[] = [
         body: (
           <Table
             head={["Contract", "Address", "What it does"]}
-            rows={CONTRACTS.map((c) => [c.name, <Addr key="a" a={c.address} />, c.role])}
+            rows={CONTRACTS.map((c) => [c.name, <Addr key="a" a={c.address} />, c.role.en])}
           />
         ),
       },
@@ -1675,5 +1678,15 @@ await unitary.stop(jobId); // unused credits return to the wallet`}</Code>
   },
 ];
 
-export const docHref = (slug: string) => (slug ? `/docs/${slug}` : "/docs");
-export const DOC_GROUPS = [...new Set(DOCS.map((d) => d.group))].map((g) => ({ group: g, pages: DOCS.filter((d) => d.group === g) }));
+/** English path of a docs page; pass the locale to get the page in that language. */
+export const docHref = (slug: string, locale: Locale = "en") => localePath(locale, slug ? `/docs/${slug}` : "/docs");
+
+// The Chinese docs: the same pages, slugs and section ids, written in Chinese (./zh).
+const ZH_DOCS: DocPage[] = [...ZH_DOCS_1, ...ZH_DOCS_2];
+
+export const docsFor = (locale: Locale): DocPage[] => (locale === "zh" ? ZH_DOCS : DOCS);
+export const docGroupsFor = (locale: Locale) => {
+  const docs = docsFor(locale);
+  return [...new Set(docs.map((d) => d.group))].map((g) => ({ group: g, pages: docs.filter((d) => d.group === g) }));
+};
+export const DOC_GROUPS = docGroupsFor("en");

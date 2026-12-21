@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { friendlyError } from "@/lib/unitary";
+import { useLocale, useT } from "@/lib/i18n";
 import { haptic } from "@/components/ui/Button";
 
 export function Panel({ title, sub, children, className, right }: { title?: string; sub?: string; children: ReactNode; className?: string; right?: ReactNode }) {
@@ -349,9 +350,10 @@ export function Notice({ kind, children }: { kind: "error" | "ok" | "info"; chil
 }
 
 /** Placeholder rows shown while a list loads. */
-export function Skeleton({ rows = 3, label = "Loading" }: { rows?: number; label?: string }) {
+export function Skeleton({ rows = 3, label }: { rows?: number; label?: string }) {
+  const t = useT();
   return (
-    <div role="status" aria-label={label} className="space-y-2">
+    <div role="status" aria-label={label ?? t("Loading", "加载中")} className="space-y-2">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="h-14 animate-pulse rounded-[14px] bg-white/[0.045]" style={{ animationDelay: `${i * 120}ms`, opacity: 1 - i * 0.22 }} />
       ))}
@@ -361,6 +363,7 @@ export function Skeleton({ rows = 3, label = "Loading" }: { rows?: number; label
 
 /** Runs one user action at a time and keeps its result or error to show. */
 export function useAction() {
+  const locale = useLocale();
   const [busy, setBusy] = useState<string>();
   const [msg, setMsg] = useState<{ kind: "ok" | "error" | "info"; text: ReactNode }>();
   const run = async (name: string, fn: () => Promise<ReactNode | void>) => {
@@ -370,7 +373,7 @@ export function useAction() {
       const r = await fn();
       if (r) setMsg({ kind: "ok", text: r });
     } catch (e) {
-      setMsg({ kind: "error", text: friendlyError(e) });
+      setMsg({ kind: "error", text: friendlyError(e, locale) });
     } finally {
       setBusy(undefined);
     }

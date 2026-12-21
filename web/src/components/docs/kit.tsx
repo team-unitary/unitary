@@ -1,8 +1,9 @@
-// Building blocks for the docs pages. Server components, except the copy button.
+// Building blocks for the docs pages. Server components, except the copy button and the built-in labels (KitText).
 import clsx from "clsx";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CopyButton } from "./CopyButton";
+import { CopyButton, KitText } from "./CopyButton";
+import { L } from "@/lib/locale";
 
 export function P({ children }: { children: ReactNode }) {
   return <p className="mt-4 text-[15.5px] leading-[1.75] text-[#bdbcb7]">{children}</p>;
@@ -93,16 +94,16 @@ export function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
 }
 
 const CALLOUT = {
-  note: { label: "Note", cls: "border-cyan/25 bg-lp-blue/[0.12]", text: "text-cyan" },
-  important: { label: "Important", cls: "border-amber-300/25 bg-amber-300/[0.05]", text: "text-amber-200" },
-  tip: { label: "Tip", cls: "border-mint/25 bg-mint/[0.05]", text: "text-mint" },
+  note: { label: L("Note", "说明"), cls: "border-cyan/25 bg-lp-blue/[0.12]", text: "text-cyan" },
+  important: { label: L("Important", "重要"), cls: "border-amber-300/25 bg-amber-300/[0.05]", text: "text-amber-200" },
+  tip: { label: L("Tip", "提示"), cls: "border-mint/25 bg-mint/[0.05]", text: "text-mint" },
 };
 
 export function Callout({ kind = "note", children }: { kind?: keyof typeof CALLOUT; children: ReactNode }) {
   const c = CALLOUT[kind];
   return (
     <aside className={clsx("mt-6 rounded-[14px] border px-5 py-4", c.cls)}>
-      <div className={clsx("text-[13px] font-medium", c.text)}>{c.label}</div>
+      <div className={clsx("text-[13px] font-medium", c.text)}><KitText {...c.label} /></div>
       <div className="mt-1.5 text-[15px] leading-[1.7] text-[#cfcec9]">{children}</div>
     </aside>
   );
@@ -112,7 +113,7 @@ export function Code({ title, children }: { title?: string; children: string }) 
   return (
     <div className="mt-6 overflow-hidden rounded-[16px] bg-lp-inset shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]">
       <div className="flex items-center justify-between border-b border-line bg-white/[0.03] px-4 py-2">
-        <span className="font-mono text-[12px] text-muted">{title ?? "Code"}</span>
+        <span className="font-mono text-[12px] text-muted">{title ?? <KitText en="Code" zh="代码" />}</span>
         <CopyButton text={children} />
       </div>
       <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-[1.7] text-[#dcdbd6]" data-lenis-prevent>

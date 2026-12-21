@@ -3,14 +3,16 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import { LangSwitch, useLocalePath, useT } from "@/lib/i18n";
 import { BRAND } from "@/lib/site";
 import { LogoMark } from "@/components/ui/LogoMark";
 
 export type NavGroup = { group: string; pages: Array<{ href: string; title: string }> };
 
 function PageNav({ groups, current, onPick }: { groups: NavGroup[]; current: string; onPick?: () => void }) {
+  const t = useT();
   return (
-    <nav aria-label="Documentation" className="space-y-7">
+    <nav aria-label={t("Documentation", "文档")} className="space-y-7">
       {groups.map((g) => (
         <div key={g.group}>
           <div className="px-3 text-[13px] text-dim">{g.group}</div>
@@ -38,6 +40,7 @@ function PageNav({ groups, current, onPick }: { groups: NavGroup[]; current: str
 }
 
 function OnThisPage({ sections }: { sections: Array<{ id: string; title: string }> }) {
+  const t = useT();
   const [active, setActive] = useState(sections[0]?.id);
   useEffect(() => {
     const els = sections.map((s) => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
@@ -54,8 +57,8 @@ function OnThisPage({ sections }: { sections: Array<{ id: string; title: string 
   }, [sections]);
 
   return (
-    <nav aria-label="On this page">
-      <div className="text-[13px] text-dim">On this page</div>
+    <nav aria-label={t("On this page", "本页内容")}>
+      <div className="text-[13px] text-dim">{t("On this page", "本页内容")}</div>
       <ul className="mt-3 border-l border-line">
         {sections.map((s) => (
           <li key={s.id}>
@@ -86,6 +89,8 @@ export function DocsShell({
   sections: Array<{ id: string; title: string }>;
   children: ReactNode;
 }) {
+  const t = useT();
+  const lp = useLocalePath();
   const [open, setOpen] = useState(false);
 
   // Lock the page behind the mobile sheet.
@@ -106,7 +111,7 @@ export function DocsShell({
           <div className="flex items-center gap-3">
             <button
               type="button"
-              aria-label={open ? "Close navigation" : "Open navigation"}
+              aria-label={open ? t("Close navigation", "关闭导航") : t("Open navigation", "打开导航")}
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
               className="grid size-9 place-items-center rounded-[10px] bg-white/[0.06] text-fg lg:hidden"
@@ -115,21 +120,24 @@ export function DocsShell({
                 {open ? <path d="M4 4l10 10M14 4L4 14" /> : <path d="M3 5h12M3 9h12M3 13h12" />}
               </svg>
             </button>
-            <Link href="/" className="flex items-center gap-2.5" aria-label={`${BRAND.name} home`}>
+            <Link href={lp("/")} className="flex items-center gap-2.5" aria-label={t(`${BRAND.name} home`, `${BRAND.name} 首页`)}>
               <LogoMark className="h-[19px] w-auto text-fg" />
               <span className="font-display text-[19px] font-semibold tracking-[-0.04em]">{BRAND.name}</span>
             </Link>
             <span className="h-4 w-px bg-line" aria-hidden />
-            <Link href="/docs" className="text-[14px] tracking-[-0.03em] text-muted transition-colors hover:text-fg">
-              Docs
+            <Link href={lp("/docs")} className="text-[14px] tracking-[-0.03em] text-muted transition-colors hover:text-fg">
+              {t("Docs", "文档")}
             </Link>
           </div>
-          <Link
-            href="/app"
-            className="inline-flex h-10 items-center rounded-[10px] bg-fg px-[18px] text-[14px] font-medium tracking-[-0.02em] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(0,0,0,0.12),0_1px_2px_rgba(0,0,0,0.5),0_8px_24px_-12px_rgba(125,162,255,0.55)] transition-colors duration-300 hover:bg-white max-md:h-9 max-md:px-3.5 max-md:text-[13.5px]"
-          >
-            Launch app
-          </Link>
+          <div className="flex items-center gap-4">
+            <LangSwitch className="text-[14px] tracking-[-0.03em] text-muted transition-colors hover:text-fg" />
+            <Link
+              href={lp("/app")}
+              className="inline-flex h-10 items-center rounded-[10px] bg-fg px-[18px] text-[14px] font-medium tracking-[-0.02em] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(0,0,0,0.12),0_1px_2px_rgba(0,0,0,0.5),0_8px_24px_-12px_rgba(125,162,255,0.55)] transition-colors duration-300 hover:bg-white max-md:h-9 max-md:px-3.5 max-md:text-[13.5px]"
+            >
+              {t("Launch app", "打开应用")}
+            </Link>
+          </div>
         </div>
       </header>
 

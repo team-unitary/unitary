@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { haptic } from "@/components/ui/Button";
 import { TOKEN } from "@/lib/site";
+import { useLangTag, useLocale, useT } from "@/lib/i18n";
 
 export const ease = [0.22, 1, 0.36, 1] as const;
 export const soft = { type: "spring" as const, stiffness: 320, damping: 30, mass: 0.8 };
@@ -57,6 +58,34 @@ export function Reveal({
   );
 }
 
+const ZH_OPEN = "（「『《〈【“‘";
+const ZH_CLOSE = "，。！？：；、）」』》〉】”’…—";
+const HAN = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
+
+/**
+ * Chinese has no spaces, so it is cut for the animation one character at a time. Latin runs ("GPU", "7×24") stay
+ * whole, a space stays with the piece before it, and punctuation stays glued to its neighbour so no line starts with "，".
+ */
+function zhPieces(text: string): string[] {
+  const out: string[] = [];
+  let join: "open" | "latin" | null = null;
+  for (const ch of text) {
+    const last = out.length - 1;
+    if (/\s/.test(ch)) {
+      if (last >= 0) out[last] += "\u00A0";
+      if (join === "latin") join = null;
+      continue;
+    }
+    const open = ZH_OPEN.includes(ch);
+    const close = ZH_CLOSE.includes(ch);
+    const han = open || close || HAN.test(ch);
+    if (last >= 0 && (join === "open" || close || (!han && join === "latin"))) out[last] += ch;
+    else out.push(ch);
+    join = open ? "open" : han ? null : "latin";
+  }
+  return out;
+}
+
 /** Words come into focus one after another. `mount` plays on load, otherwise when scrolled into view. */
 export function Words({
   text,
@@ -70,7 +99,9 @@ export function Words({
   mount?: boolean;
 }) {
   const reduce = useReducedMotion();
-  const words = text.split(" ");
+  const zh = useLocale() === "zh";
+  const words = zh ? zhPieces(text) : text.split(" ");
+  const step = zh ? 0.045 : 0.07;
   return (
     <span className={className}>
       {words.map((w, i) => {
@@ -83,10 +114,10 @@ export function Words({
             animate={mount ? to : undefined}
             whileInView={mount ? undefined : to}
             viewport={{ once: true, margin: "-60px" }}
-            transition={{ duration: 0.85, delay: delay + i * 0.07, ease }}
+            transition={{ duration: 0.85, delay: delay + i * step, ease }}
           >
             {w}
-            {i < words.length - 1 && "\u00A0"}
+            {!zh && i < words.length - 1 && "\u00A0"}
           </motion.span>
         );
       })}
@@ -292,6 +323,8 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
  * deposits are live and something has been burned, so the site never shows a counter for a feature that is not there.
  */
 export function UntrBurned({ className }: { className?: string }) {
+  const t = useT();
+  const tag = useLangTag();
   const [burned, setBurned] = useState<number>();
   useEffect(() => {
     const url = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787").replace(/\/$/, "");
@@ -307,23 +340,32 @@ export function UntrBurned({ className }: { className?: string }) {
     };
   }, []);
   if (!burned) return null;
+  const amount = <span className="font-medium text-lp-fg tabular-nums">{burned.toLocaleString(tag, { maximumFractionDigits: 0 })}</span>;
   return (
     <span className={clsx("text-[13.5px] text-lp-muted", className)}>
-      <span className="font-medium text-lp-fg tabular-nums">{burned.toLocaleString("en-US", { maximumFractionDigits: 0 })}</span> {TOKEN.symbol} burned for compute
+      {t(
+        <>
+          {amount} {TOKEN.symbol} burned for compute
+        </>,
+        <>
+          已销毁 {amount} {TOKEN.symbol} 用于兑换算力
+        </>,
+      )}
     </span>
   );
 }
 
 /** The token's contract address with a copy button, and the link to buy it. */
 export function TokenBar({ className }: { className?: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const short = `${TOKEN.address.slice(0, 6)}…${TOKEN.address.slice(-4)}`;
   return (
     <div className={clsx("flex flex-wrap items-center gap-2", className)}>
       <button
         type="button"
-        title="Copy contract address"
-        aria-label={`Copy the ${TOKEN.symbol} contract address ${TOKEN.address}`}
+        title={t("Copy contract address", "复制合约地址")}
+        aria-label={t(`Copy the ${TOKEN.symbol} contract address ${TOKEN.address}`, `复制 ${TOKEN.symbol} 合约地址 ${TOKEN.address}`)}
         onClick={() => {
           haptic(6);
           void navigator.clipboard?.writeText(TOKEN.address);
@@ -332,15 +374,15 @@ export function TokenBar({ className }: { className?: string }) {
         }}
         className="group inline-flex h-10 max-w-full items-center gap-2.5 rounded-[10px] bg-white/[0.04] pr-3 pl-1.5 text-[13px] text-lp-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] transition-colors duration-300 hover:bg-white/[0.08] hover:text-lp-fg"
       >
-        <span className="rounded-md bg-white/[0.08] px-2 py-1 text-[11.5px] font-medium tracking-[0.02em] text-lp-fg">{TOKEN.symbol} CA</span>
+        <span className="rounded-md bg-white/[0.08] px-2 py-1 text-[11.5px] font-medium tracking-[0.02em] text-lp-fg">{t(`${TOKEN.symbol} CA`, `${TOKEN.symbol} 合约`)}</span>
         <span className="truncate font-mono text-[12.5px] sm:hidden">{short}</span>
         <span className="hidden truncate font-mono text-[12.5px] sm:block">{TOKEN.address}</span>
         <span aria-live="polite" className={clsx("shrink-0 text-[12px]", copied ? "text-lp-sky" : "text-lp-dim group-hover:text-lp-muted")}>
-          {copied ? "Copied" : "Copy"}
+          {copied ? t("Copied", "已复制") : t("Copy", "复制")}
         </span>
       </button>
       <Btn href={TOKEN.buyUrl} external variant="blue">
-        Buy on {TOKEN.venue} <Arrow />
+        {t(`Buy on ${TOKEN.venue}`, `在 ${TOKEN.venue} 购买`)} <Arrow />
       </Btn>
     </div>
   );

@@ -1,8 +1,10 @@
+"use client";
 // Small logo badge for a payment token, so each stock is recognisable at a glance.
 // Glyphs are from Simple Icons (CC0); three logos are image files (see IMAGES). Unknown tokens get an initial badge.
 // ETH carries the chain's own mark as a small corner badge (the image the chain registry publishes), approved by the founder:
 // it tells users this is ETH on Robinhood Chain. Stock tokens keep their company logo.
 import clsx from "clsx";
+import { useT } from "@/lib/i18n";
 
 export const MARKS: Record<string, { title: string; bg: string; fg: string; path: string }> = {
   TSLA: { title: "Tesla", bg: "#ffffff", fg: "#CC0000", path: "M12 5.362l2.475-3.026s4.245.09 8.471 2.054c-1.082 1.636-3.231 2.438-3.231 2.438-.146-1.439-1.154-1.79-4.354-1.79L12 24 8.619 5.034c-3.18 0-4.188.354-4.335 1.792 0 0-2.146-.795-3.229-2.43C5.28 2.431 9.525 2.34 9.525 2.34L12 5.362l-.004.002H12v-.002zm0-3.899c3.415-.03 7.326.528 11.328 2.28.535-.968.672-1.395.672-1.395C19.625.612 15.528.015 12 0 8.472.015 4.375.61 0 2.349c0 0 .195.525.672 1.396C4.674 1.989 8.585 1.435 12 1.46v.003z" },
@@ -25,6 +27,7 @@ export const IMAGES: Record<string, { title: string; src: string; bg: string; sc
 };
 
 export function TokenLogo({ symbol, size = 24, className }: { symbol: string; size?: number; className?: string }) {
+  const t = useT();
   const m = MARKS[symbol];
   const box = clsx("inline-grid shrink-0 place-items-center rounded-full ring-1 ring-white/10", className);
   if (m) {
@@ -35,7 +38,7 @@ export function TokenLogo({ symbol, size = 24, className }: { symbol: string; si
         className={clsx(box, onChain && "relative")}
         style={{ width: size, height: size, background: m.bg }}
         role="img"
-        aria-label={onChain ? `${m.title} on Robinhood Chain logo` : `${m.title} logo`}
+        aria-label={onChain ? t(`${m.title} on Robinhood Chain logo`, `Robinhood Chain 上的${m.title === "Ethereum" ? "以太坊" : ` ${m.title} `}标志`) : t(`${m.title} logo`, `${m.title} 标志`)}
       >
         <svg viewBox="0 0 24 24" width={size * 0.58} height={size * 0.58} fill={m.fg} aria-hidden>
           <path d={m.path} />
@@ -57,7 +60,7 @@ export function TokenLogo({ symbol, size = 24, className }: { symbol: string; si
   if (img) {
     const px = Math.round(size * img.scale);
     return (
-      <span className={clsx(box, "overflow-hidden")} style={{ width: size, height: size, background: img.bg }} role="img" aria-label={`${img.title} logo`}>
+      <span className={clsx(box, "overflow-hidden")} style={{ width: size, height: size, background: img.bg }} role="img" aria-label={t(`${img.title} logo`, `${img.title} 标志`)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={img.src} alt="" width={px} height={px} style={{ width: px, height: px }} />
       </span>

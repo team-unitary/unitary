@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { formatUnits, isAddress, keccak256, parseUnits, toHex, type Address, type Hex } from "viem";
 import { BRAND, CC_USES } from "@/lib/site";
+import { LangSwitch, useLocale, useLocalePath, useT } from "@/lib/i18n";
+import { L, type Loc, type Translate } from "@/lib/locale";
 import { haptic } from "@/components/ui/Button";
 import { isPhone, scrollToTarget } from "@/components/ui/hooks";
 import { LogoMark } from "@/components/ui/LogoMark";
@@ -21,6 +23,7 @@ import {
   jobIdFrom,
   nodeIdFrom,
   send,
+  serverText,
   txUrl,
   type AppConfig,
   type Job,
@@ -41,14 +44,14 @@ import type { WalletCtl } from "./PrivyWallet";
 type Tab = "credits" | "rent" | "gpus" | "ai" | "jobs" | "keys" | "earn";
 const ic = { stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 // `short` and `icon` are for the phone tab bar.
-const TABS: Array<{ id: Tab; label: string; short: string; icon: ReactNode }> = [
-  { id: "credits", label: "Credits", short: "Credits", icon: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM14.6 9.4a3 3 0 100 5.2" {...ic} /> },
-  { id: "rent", label: "Rent", short: "Rent", icon: <path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" {...ic} /> },
-  { id: "gpus", label: "My GPUs", short: "GPUs", icon: <path d="M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01M11 8h6M11 16h6" {...ic} /> },
-  { id: "ai", label: "AI models", short: "AI", icon: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" {...ic} /> },
-  { id: "jobs", label: "My jobs", short: "Jobs", icon: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...ic} /> },
-  { id: "keys", label: "API keys", short: "Keys", icon: <path d="M8 11a4 4 0 100 8 4 4 0 000-8zM11 12.5L20 4M16.5 7.5l2.5 2.5" {...ic} /> },
-  { id: "earn", label: "Earn", short: "Earn", icon: <path d="M4 17l5-5 4 3 7-8M15 7h5v5" {...ic} /> },
+const TABS: Array<{ id: Tab; label: Loc; short: Loc; icon: ReactNode }> = [
+  { id: "credits", label: L("Credits", "积分"), short: L("Credits", "积分"), icon: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM14.6 9.4a3 3 0 100 5.2" {...ic} /> },
+  { id: "rent", label: L("Rent", "租用"), short: L("Rent", "租用"), icon: <path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" {...ic} /> },
+  { id: "gpus", label: L("My GPUs", "我的 GPU"), short: L("GPUs", "GPU"), icon: <path d="M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01M11 8h6M11 16h6" {...ic} /> },
+  { id: "ai", label: L("AI models", "AI 模型"), short: L("AI", "AI"), icon: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" {...ic} /> },
+  { id: "jobs", label: L("My jobs", "我的任务"), short: L("Jobs", "任务"), icon: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...ic} /> },
+  { id: "keys", label: L("API keys", "API 密钥"), short: L("Keys", "密钥"), icon: <path d="M8 11a4 4 0 100 8 4 4 0 000-8zM11 12.5L20 4M16.5 7.5l2.5 2.5" {...ic} /> },
+  { id: "earn", label: L("Earn", "赚取收益"), short: L("Earn", "收益"), icon: <path d="M4 17l5-5 4 3 7-8M15 7h5v5" {...ic} /> },
 ];
 
 type Bal = { usdg: bigint; cc: bigint; eth: bigint };
@@ -57,7 +60,10 @@ type Alert = { id: number | string; kind: string; message: string; read: boolean
 // CC is fixed at $0.01, so every CC amount can be shown with its dollar value.
 const num = (v: number | string, max = 2) => Number(v).toLocaleString(undefined, { maximumFractionDigits: max });
 const usd = (cc: number | string) => `$${(Number(cc) * BRAND.usdPerCredit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const hoursLabel = (h: number) => (h >= 48 ? `${num(h / 24, 1)} days` : h >= 1 ? `${num(h, 1)} h` : `${Math.floor(h * 60)} min`);
+const hoursLabel = (t: Translate, h: number) =>
+  h >= 48 ? t(`${num(h / 24, 1)} days`, `${num(h / 24, 1)} 天`) : h >= 1 ? t(`${num(h, 1)} h`, `${num(h, 1)} 小时`) : t(`${Math.floor(h * 60)} min`, `${Math.floor(h * 60)} 分钟`);
+/** Chain names come from the backend in English; the network word is shown in the page language. */
+const chainName = (t: Translate, name: string) => t(name, name.replace(/\s*\btestnet\b/i, " 测试网").replace(/\s*\bmainnet\b/i, " 主网"));
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 /** The cheapest GPU that can be rented right now (any machine if no GPU is free): the reference for "how long does my balance last". */
 const cheapest = (ls?: Listing[]) => {
@@ -70,26 +76,29 @@ const PrivyWallet = dynamic(() => import("./PrivyWallet"), { ssr: false, loading
 
 export function UnitaryApp() {
   const [cfg, setCfg] = useState<AppConfig>();
-  const [cfgErr, setCfgErr] = useState<string>();
+  const [cfgErr, setCfgErr] = useState(false);
 
   useEffect(() => {
     api<AppConfig>("/v1/config")
       .then(setCfg)
-      .catch(() => setCfgErr("Can't reach the Unitary API right now. Try again in a minute."));
+      .catch(() => setCfgErr(true));
   }, []);
 
   if (!cfg) return <AppBody cfgErr={cfgErr} />;
   return <PrivyWallet cfg={cfg}>{(w) => <AppBody cfg={cfg} w={w} />}</PrivyWallet>;
 }
 
-function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: WalletCtl }) {
+function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: WalletCtl }) {
+  const t = useT();
+  const locale = useLocale();
+  const lp = useLocalePath();
   const s = w?.s;
   const connecting = !!w?.connecting;
   const err = w?.err;
   const doConnect = () => w?.connect();
   const [tab, setTab] = useState<Tab>("credits");
   // AI models show only where the backend has them on.
-  const tabs = TABS.filter((t) => t.id !== "ai" || cfg?.aiModels);
+  const tabs = TABS.filter((x) => x.id !== "ai" || cfg?.aiModels);
   const [me, setMe] = useState<Me>();
   const [bal, setBal] = useState<Bal>();
   const [listings, setListings] = useState<Listing[]>();
@@ -141,8 +150,8 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
     };
   }, [s, refresh]);
 
-  const pick = (t: Tab) => {
-    setTab(t);
+  const pick = (id: Tab) => {
+    setTab(id);
     // Phones: each tab is its own screen, so start it from the top.
     if (isPhone()) scrollToTarget(0);
   };
@@ -157,34 +166,35 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
     <div className="app-theme app-shell">
       <header className="sticky top-0 z-30 border-b border-line bg-ink/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
         <div className="mx-auto flex h-16 max-w-[1224px] items-center justify-between gap-3 px-4 md:h-[72px] md:w-[calc(100%-48px)]">
-        <Link href="/" className="flex items-center gap-2.5" aria-label={`${BRAND.name} home`}>
+        <Link href={lp("/")} className="flex shrink-0 items-center gap-2.5" aria-label={t(`${BRAND.name} home`, `${BRAND.name} 首页`)}>
           <LogoMark className="h-[19px] w-auto text-fg" />
           <span className="font-display text-[19px] font-semibold tracking-[-0.04em]">{BRAND.name}</span>
           {cfg && (
             <span className={clsx("ml-1", s && "max-md:hidden")}>
-              <Badge tone="info">{cfg.chain.name}</Badge>
+              <Badge tone="info">{chainName(t, cfg.chain.name)}</Badge>
             </span>
           )}
         </Link>
         {s ? (
-          <div className="flex items-center gap-2">
-            <Link href="/docs" className="px-3 text-[14px] tracking-[-0.03em] text-muted transition-colors hover:text-fg max-md:hidden">
-              Docs
+          <div className="flex min-w-0 items-center gap-2 max-md:gap-1.5">
+            <Link href={lp("/docs")} className="px-3 text-[14px] tracking-[-0.03em] text-muted transition-colors hover:text-fg max-md:hidden">
+              {t("Docs", "文档")}
             </Link>
-            <span className="flex h-10 items-center gap-2 rounded-[10px] bg-white/[0.06] px-3 font-mono text-[12px] text-muted max-md:h-11 max-md:px-3.5">
-              <span className="size-1.5 rounded-full bg-mint md:hidden" />
-              {short(s.address)}
+            <LangSwitch className={langCls} />
+            <span className="flex h-10 min-w-0 items-center gap-2 rounded-[10px] bg-white/[0.06] px-3 font-mono text-[12px] text-muted max-md:h-11 max-md:px-3.5">
+              <span className="size-1.5 shrink-0 rounded-full bg-mint md:hidden" />
+              <span className="truncate">{short(s.address)}</span>
             </span>
             <Btn variant="glass" onClick={disconnect} className="max-md:hidden">
-              Disconnect
+              {t("Disconnect", "断开连接")}
             </Btn>
             <button
               onClick={() => {
                 haptic();
                 disconnect();
               }}
-              aria-label="Disconnect wallet"
-              className="grid size-11 place-items-center rounded-[10px] bg-white/[0.06] text-muted active:text-fg md:hidden"
+              aria-label={t("Disconnect wallet", "断开钱包连接")}
+              className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-white/[0.06] text-muted active:text-fg md:hidden"
             >
               <svg viewBox="0 0 24 24" fill="none" className="size-[18px]" aria-hidden>
                 <path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 16l4-4-4-4M14 12H4" {...ic} />
@@ -192,9 +202,12 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
             </button>
           </div>
         ) : (
-          <Btn onClick={doConnect} busy={connecting} disabled={!w} className="max-md:hidden">
-            Connect wallet
-          </Btn>
+          <div className="flex items-center gap-2">
+            <LangSwitch className={langCls} />
+            <Btn onClick={doConnect} busy={connecting} disabled={!w} className="max-md:hidden">
+              {t("Connect wallet", "连接钱包")}
+            </Btn>
+          </div>
         )}
         </div>
       </header>
@@ -208,7 +221,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
       >
         <span aria-hidden className="lp-plus -top-[6px] -left-[6px]" />
         <span aria-hidden className="lp-plus -top-[6px] -right-[6px]" />
-      {cfgErr && <div className="mt-6"><Notice kind="error">{cfgErr}</Notice></div>}
+      {cfgErr && <div className="mt-6"><Notice kind="error">{t("Can't reach the Unitary API right now. Try again in a minute.", "暂时无法连接 Unitary API，请一分钟后再试。")}</Notice></div>}
       {err && <div className="mt-6"><Notice kind="error">{err}</Notice></div>}
 
       {!s ? (
@@ -227,7 +240,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
 
           <div className="mt-6 hidden grid-cols-2 gap-3 md:grid lg:grid-cols-4 [&>*]:min-w-0">
             <Stat
-              label="Credits"
+              label={t("Credits", "积分")}
               value={bal ? fmt(bal.cc, 18) : "…"}
               unit={BRAND.credit}
               accent="cyan"
@@ -235,7 +248,9 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
                 cc !== undefined && (
                   <>
                     ≈ {usd(cc)}
-                    {ref && spendable ? ` · about ${hoursLabel(spendable / Number(ref.ccPerHour))} of ${ref.gpu}` : ""}
+                    {ref && spendable
+                      ? t(` · about ${hoursLabel(t, spendable / Number(ref.ccPerHour))} of ${ref.gpu}`, ` · 约可租用 ${ref.gpu} ${hoursLabel(t, spendable / Number(ref.ccPerHour))}`)
+                      : ""}
                   </>
                 )
               }
@@ -247,43 +262,43 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
                     setTab("credits");
                   }}
                 >
-                  Send
+                  {t("Send", "发送")}
                 </button>
               }
             />
             <Stat
-              label="Bonus credits"
+              label={t("Bonus credits", "奖励积分")}
               value={bonus !== undefined ? num(bonus) : "…"}
               unit={BRAND.credit}
               accent="violet"
-              sub={bonus !== undefined && <>≈ {usd(bonus)} · compute only, used first, can&apos;t be sent</>}
+              sub={bonus !== undefined && t(<>≈ {usd(bonus)} · compute only, used first, can&apos;t be sent</>, <>≈ {usd(bonus)} · 仅限算力，优先使用，不可发送</>)}
             />
             <Stat label="USDG" value={bal ? fmt(bal.usdg, 6) : "…"} />
-            <Stat label="Gas (ETH)" value={bal ? fmt(bal.eth, 18, 4) : "…"} />
+            <Stat label={t("Gas (ETH)", "Gas 费（ETH）")} value={bal ? fmt(bal.eth, 18, 4) : "…"} />
           </div>
 
           {alerts.length > 0 && (
-            <ul className="mt-4 space-y-2" aria-label="Alerts">
+            <ul className="mt-4 space-y-2" aria-label={t("Alerts", "提醒")}>
               {alerts.map((al) => (
                 <li key={al.id} role="status" className="flex items-start justify-between gap-3 rounded-[14px] border border-amber-300/25 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">
-                  <span>{al.message}</span>
+                  <span>{serverText(al.message, locale)}</span>
                   <button className="shrink-0 text-amber-200/70 hover:text-amber-100" onClick={() => setAlerts((cur) => cur.filter((c) => c.id !== al.id))}>
-                    Dismiss
+                    {t("Dismiss", "关闭")}
                   </button>
                 </li>
               ))}
             </ul>
           )}
 
-          <nav className="mt-6 hidden w-fit max-w-full gap-1 overflow-x-auto rounded-[14px] bg-white/[0.04] p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] md:flex" aria-label="App sections">
-            {tabs.map((t) => (
+          <nav className="mt-6 hidden w-fit max-w-full gap-1 overflow-x-auto rounded-[14px] bg-white/[0.04] p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] md:flex" aria-label={t("App sections", "应用导航")}>
+            {tabs.map((tb) => (
               <button
-                key={t.id}
-                onClick={() => pick(t.id)}
-                className={clsx("relative h-9 shrink-0 rounded-[10px] px-4 text-[14px] tracking-[-0.02em] transition-colors duration-300", tab === t.id ? "text-fg" : "text-muted hover:text-fg")}
+                key={tb.id}
+                onClick={() => pick(tb.id)}
+                className={clsx("relative h-9 shrink-0 rounded-[10px] px-4 text-[14px] tracking-[-0.02em] transition-colors duration-300", tab === tb.id ? "text-fg" : "text-muted hover:text-fg")}
               >
-                {tab === t.id && <motion.span layoutId="tab" className="absolute inset-0 rounded-[10px] bg-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" transition={{ type: "spring", stiffness: 320, damping: 30, mass: 0.8 }} />}
-                <span className="relative">{t.label}</span>
+                {tab === tb.id && <motion.span layoutId="tab" className="absolute inset-0 rounded-[10px] bg-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" transition={{ type: "spring", stiffness: 320, damping: 30, mass: 0.8 }} />}
+                <span className="relative">{t(tb.label)}</span>
               </button>
             ))}
           </nav>
@@ -304,18 +319,18 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
           <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 md:hidden">
             <div aria-hidden className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-ink via-ink/80 to-transparent" />
             <nav
-              aria-label="App sections"
+              aria-label={t("App sections", "应用导航")}
               className="glass glass-strong pointer-events-auto relative mx-3 mb-[max(12px,env(safe-area-inset-bottom))] grid gap-1 rounded-[22px] p-1.5"
               style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
             >
-              {tabs.map((t) => {
-                const on = tab === t.id;
+              {tabs.map((tb) => {
+                const on = tab === tb.id;
                 return (
                   <button
-                    key={t.id}
+                    key={tb.id}
                     onClick={() => {
                       haptic(6);
-                      pick(t.id);
+                      pick(tb.id);
                     }}
                     aria-current={on ? "page" : undefined}
                     className={clsx("relative flex flex-col items-center gap-1 rounded-[16px] py-2 transition-colors duration-300", on ? "text-fg" : "text-dim")}
@@ -328,9 +343,9 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
                       />
                     )}
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden className={clsx("relative size-[21px]", on && "text-cyan")}>
-                      {t.icon}
+                      {tb.icon}
                     </svg>
-                    <span className="relative text-[10.5px] font-medium">{t.short}</span>
+                    <span className="relative text-[10.5px] font-medium">{t(tb.short)}</span>
                   </button>
                 );
               })}
@@ -345,20 +360,22 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
 
 /** Phone dashboard header: the credit balance as one card instead of four tiles. */
 function BalanceCard({ s, bal, me, onSend }: { s: Session; bal?: Bal; me?: Me; onSend: () => void }) {
+  const t = useT();
   const dollars = bal ? Number(bal.cc / 10n ** 16n) / 10_000 : 0;
+  const money = `$${dollars.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const cells: Array<[string, string]> = [
-    ["Bonus", me ? Number(me.bonusAvailable).toLocaleString() : "…"],
+    [t("Bonus", "奖励"), me ? Number(me.bonusAvailable).toLocaleString() : "…"],
     ["USDG", bal ? fmt(bal.usdg, 6) : "…"],
-    ["Gas · ETH", bal ? fmt(bal.eth, 18, 4) : "…"],
+    [t("Gas · ETH", "Gas 费 · ETH"), bal ? fmt(bal.eth, 18, 4) : "…"],
   ];
   return (
-    <section aria-label="Balances" className="glass lp-glow relative mt-4 overflow-hidden rounded-[24px] p-5 md:hidden">
+    <section aria-label={t("Balances", "余额")} className="glass lp-glow relative mt-4 overflow-hidden rounded-[24px] p-5 md:hidden">
       <div className="relative">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[13px] text-muted">{BRAND.creditLong}s</span>
+          <span className="text-[13px] text-muted">{t(`${BRAND.creditLong.en}s`, BRAND.creditLong.zh)}</span>
           <span className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted">
             <span className="pulse-dot size-1.5 shrink-0 rounded-full bg-mint" />
-            <span className="truncate">{s.cfg.chain.name}</span>
+            <span className="truncate">{chainName(t, s.cfg.chain.name)}</span>
           </span>
         </div>
         <div className="mt-5 flex min-w-0 items-baseline gap-2">
@@ -371,7 +388,7 @@ function BalanceCard({ s, bal, me, onSend }: { s: Session; bal?: Bal; me?: Me; o
         </div>
         <div className="mt-2 flex items-center justify-between gap-3">
           <span className="text-[13px] text-muted">
-            {bal ? `≈ $${dollars.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} of compute` : "Reading your wallet…"}
+            {bal ? t(`≈ ${money} of compute`, `≈ ${money} 的算力`) : t("Reading your wallet…", "正在读取钱包…")}
           </span>
           <button
             onClick={() => {
@@ -380,7 +397,7 @@ function BalanceCard({ s, bal, me, onSend }: { s: Session; bal?: Bal; me?: Me; o
             }}
             className="h-9 shrink-0 rounded-[10px] bg-white/[0.1] px-4 text-[13px] font-medium text-fg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] active:bg-white/[0.16]"
           >
-            Send
+            {t("Send", "发送")}
           </button>
         </div>
         <dl className="mt-5 grid grid-cols-3 divide-x divide-white/[0.08] border-t border-white/[0.08] pt-4">
@@ -396,15 +413,19 @@ function BalanceCard({ s, bal, me, onSend }: { s: Session; bal?: Bal; me?: Me; o
   );
 }
 
+// The language link in the header: same quiet look as "Docs", sized as a touch target on phones.
+const langCls = "flex h-10 shrink-0 items-center rounded-[10px] px-2.5 text-[13px] tracking-[-0.02em] text-muted transition-colors hover:text-fg max-md:h-11 max-md:px-2";
+
 const noop = () => () => undefined;
 
-const STARTS: Array<[string, string]> = [
-  ["Buy credits", "USDG, ETH or stock tokens"],
-  ["Rent a GPU", "Billed by the minute, refunds on stop"],
-  ["Earn", "List your own GPU and get paid"],
+const STARTS: Array<[Loc, Loc]> = [
+  [L("Buy credits", "购买积分"), L("USDG, ETH or stock tokens", "USDG、ETH 或股票代币")],
+  [L("Rent a GPU", "租用 GPU"), L("Billed by the minute, refunds on stop", "按分钟计费，停止即退还")],
+  [L("Earn", "赚取收益"), L("List your own GPU and get paid", "挂出你的 GPU 赚取收益")],
 ];
 
 function Hero({ onConnect, busy, ready }: { onConnect: () => void; busy: boolean; ready: boolean }) {
+  const t = useT();
   // Phone browsers have no wallet built in: offer to reopen the page inside the wallet app.
   const noWallet = useSyncExternalStore(
     noop,
@@ -422,14 +443,14 @@ function Hero({ onConnect, busy, ready }: { onConnect: () => void; busy: boolean
         {...rise(0)}
         className="inline-flex items-center gap-2.5 rounded-full bg-white/[0.05] py-1 pr-3.5 pl-1 text-[13px] text-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]"
       >
-        <span className="rounded-full bg-fg px-2 py-0.5 text-[12px] font-medium text-ink">Live</span>
-        On Robinhood Chain
+        <span className="rounded-full bg-fg px-2 py-0.5 text-[12px] font-medium text-ink">{t("Live", "已上线")}</span>
+        {t("On Robinhood Chain", "基于 Robinhood Chain")}
       </motion.span>
       <motion.h1 {...rise(1)} className="mt-6 font-display text-[42px] leading-[1.02] font-medium tracking-[-0.05em] text-balance sm:text-[60px]">
-        Your compute, <span className="block text-dim">one credit</span>
+        {t("Your compute, ", "你的算力，")}<span className="block text-dim">{t("one credit", "一种积分")}</span>
       </motion.h1>
       <motion.p {...rise(2)} className="mt-5 max-w-[460px] text-[15.5px] leading-[1.55] text-pretty text-muted">
-        Connect a wallet to buy credits, rent GPUs, host agents and earn from your own GPU.
+        {t("Connect a wallet to buy credits, rent GPUs, host agents and earn from your own GPU.", "连接钱包，即可购买积分、租用 GPU、托管智能体，还能用自己的 GPU 赚取收益。")}
       </motion.p>
       <motion.div {...rise(3)} className="mt-8 flex w-full justify-center">
         {noWallet && (
@@ -438,38 +459,39 @@ function Hero({ onConnect, busy, ready }: { onConnect: () => void; busy: boolean
             onClick={() => haptic()}
             className="inline-flex h-[52px] w-full max-w-[320px] items-center justify-center rounded-[10px] bg-fg px-7 text-[15px] font-medium tracking-[-0.02em] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.5),0_8px_24px_-12px_rgba(125,162,255,0.55)] md:hidden"
           >
-            Open in MetaMask
+            {t("Open in MetaMask", "在 MetaMask 中打开")}
           </a>
         )}
         <Btn onClick={onConnect} busy={busy} disabled={!ready} className={clsx("h-12 px-8 text-[15px] max-md:h-[52px] max-md:w-full max-md:max-w-[320px]", noWallet && "max-md:hidden")}>
-          Connect wallet
+          {t("Connect wallet", "连接钱包")}
         </Btn>
       </motion.div>
       <motion.p {...rise(4)} className="mt-4 max-w-[380px] text-[12.5px] leading-relaxed text-dim">
-        {noWallet && <span className="md:hidden">Phones need a wallet app: this reopens {BRAND.name} inside MetaMask&apos;s browser. </span>}
-        One free signature. No gas, no email.
+        {noWallet && <span className="md:hidden">{t(`Phones need a wallet app: this reopens ${BRAND.name} inside MetaMask's browser. `, `手机需要钱包应用：点击后会在 MetaMask 的内置浏览器中重新打开 ${BRAND.name}。`)}</span>}
+        {t("One free signature. No gas, no email.", "只需一次免费签名，无需 Gas 费，无需邮箱。")}
       </motion.p>
       <motion.ul {...rise(5)} className="mt-12 grid w-full grid-cols-3 border-t border-white/[0.07] pt-6 sm:mt-14">
         {STARTS.map(([a, b], i) => (
-          <li key={a} className={clsx("px-2 sm:px-4", i > 0 && "border-l border-white/[0.07]")}>
+          <li key={a.en} className={clsx("px-2 sm:px-4", i > 0 && "border-l border-white/[0.07]")}>
             <span className="block font-mono text-[11px] tracking-[0.04em] text-lp-sky">0{i + 1}</span>
-            <span className="mt-1.5 block text-[13.5px] font-medium tracking-[-0.02em] sm:text-[14.5px]">{a}</span>
-            <span className="mt-1 block text-[12.5px] leading-[1.45] text-dim max-sm:hidden">{b}</span>
+            <span className="mt-1.5 block text-[13.5px] font-medium tracking-[-0.02em] sm:text-[14.5px]">{t(a)}</span>
+            <span className="mt-1 block text-[12.5px] leading-[1.45] text-dim max-sm:hidden">{t(b)}</span>
           </li>
         ))}
       </motion.ul>
       <motion.p {...rise(6)} className="mt-8 max-w-[440px] text-[12.5px] leading-relaxed text-dim">
-        Did someone send you {BRAND.credit}? Connect the wallet that received it and it is ready to spend.
+        {t(`Did someone send you ${BRAND.credit}? Connect the wallet that received it and it is ready to spend.`, `有人给你发送了 ${BRAND.credit}？连接收款的那个钱包，即可直接使用。`)}
       </motion.p>
     </div>
   );
 }
 
-function TxLink({ cfg, hash, children = "View transaction" }: { cfg: AppConfig; hash?: string | null; children?: React.ReactNode }) {
+function TxLink({ cfg, hash, children }: { cfg: AppConfig; hash?: string | null; children?: React.ReactNode }) {
+  const t = useT();
   const url = txUrl(cfg, hash);
   return url ? (
     <a href={url} target="_blank" rel="noreferrer" className="underline decoration-dotted underline-offset-4">
-      {children}
+      {children ?? t("View transaction", "查看交易")}
     </a>
   ) : null;
 }
@@ -489,6 +511,7 @@ function CreditsTab({
   focusSend: boolean;
   onSendFocused: () => void;
 }) {
+  const t = useT();
   const [to, setTo] = useState("");
   const [amt, setAmt] = useState("");
   const a = useAction();
@@ -507,17 +530,20 @@ function CreditsTab({
   const amtOk = /^\d*\.?\d{0,18}$/.test(amt) && Number(amt) > 0;
   const transfer = () =>
     a.run("send", async () => {
-      if (!isAddress(to)) throw new Error("That isn't a valid wallet address.");
-      if (to.toLowerCase() === s.address.toLowerCase()) throw new Error("That's the wallet you're connected with.");
-      if (!amtOk) throw new Error("Enter an amount.");
+      if (!isAddress(to)) throw new Error(t("That isn't a valid wallet address.", "这不是有效的钱包地址。"));
+      if (to.toLowerCase() === s.address.toLowerCase()) throw new Error(t("That's the wallet you're connected with.", "这是你当前连接的钱包。"));
+      if (!amtOk) throw new Error(t("Enter an amount.", "请输入数量。"));
       const v = parseUnits(amt, 18);
-      if (bal && v > bal.cc) throw new Error(`You only have ${fmt(bal.cc, 18)} ${BRAND.credit} to send. Bonus credits can't be sent.`);
+      if (bal && v > bal.cc) throw new Error(t(`You only have ${fmt(bal.cc, 18)} ${BRAND.credit} to send. Bonus credits can't be sent.`, `你只有 ${fmt(bal.cc, 18)} ${BRAND.credit} 可以发送。奖励积分无法发送。`));
       const r = await send(s, c.ComputeCredit, ABI.erc20, "transfer", [to as Address, v]);
       await onChange();
       setAmt("");
       return (
         <>
-          Sent {num(amt, 6)} {BRAND.credit} (≈ {usd(amt)}) to {short(to)}. They can connect that wallet on {BRAND.name} and rent with it right away.{" "}
+          {t(
+            `Sent ${num(amt, 6)} ${BRAND.credit} (≈ ${usd(amt)}) to ${short(to)}. They can connect that wallet on ${BRAND.name} and rent with it right away.`,
+            `已向 ${short(to)} 发送 ${num(amt, 6)} ${BRAND.credit}（≈ ${usd(amt)}）。对方在 ${BRAND.name} 连接该钱包后即可立即租用。`,
+          )}{" "}
           <TxLink cfg={s.cfg} hash={r.transactionHash} />
         </>
       );
@@ -530,19 +556,22 @@ function CreditsTab({
       <div ref={sendRef}>
         <Panel
           className="h-full"
-          title={`Send ${BRAND.credit}`}
-          sub={`${BRAND.credit} works in whatever wallet holds it. Send it to a teammate, a friend or an AI agent: they connect that wallet and can rent with it right away.`}
+          title={t(`Send ${BRAND.credit}`, `发送 ${BRAND.credit}`)}
+          sub={t(
+            `${BRAND.credit} works in whatever wallet holds it. Send it to a teammate, a friend or an AI agent: they connect that wallet and can rent with it right away.`,
+            `${BRAND.credit} 在哪个钱包里，就能用哪个钱包消费。把它发送给队友、朋友或 AI 智能体：对方连接该钱包后即可立即租用。`,
+          )}
         >
           <div className="space-y-4">
-            <Field label="To wallet">
+            <Field label={t("To wallet", "收款钱包")}>
               <input ref={toRef} className={clsx(inputCls, "font-mono text-[13px]")} placeholder="0x…" value={to} onChange={(e) => setTo(e.target.value.trim())} />
             </Field>
             <Field
-              label={`Amount (${BRAND.credit})`}
+              label={t(`Amount (${BRAND.credit})`, `数量（${BRAND.credit}）`)}
               hint={
                 <>
                   {amtOk && <>≈ {usd(amt)} · </>}
-                  {bal ? `Balance: ${fmt(bal.cc, 18)} ${BRAND.credit}` : ""}
+                  {bal ? t(`Balance: ${fmt(bal.cc, 18)} ${BRAND.credit}`, `余额：${fmt(bal.cc, 18)} ${BRAND.credit}`) : ""}
                 </>
               }
             >
@@ -560,19 +589,19 @@ function CreditsTab({
                   className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md px-2 py-1 text-[12px] font-medium text-cyan"
                   onClick={() => bal && setAmt(formatUnits(bal.cc, 18))}
                 >
-                  MAX
+                  {t("MAX", "最大")}
                 </button>
               </div>
             </Field>
             <Btn onClick={transfer} busy={a.busy === "send"} className="w-full">
-              Send {BRAND.credit}
+              {t(`Send ${BRAND.credit}`, `发送 ${BRAND.credit}`)}
             </Btn>
             <ol className="space-y-1 text-[12px] leading-relaxed text-dim">
-              <li>1. You send {BRAND.credit} to their wallet address.</li>
-              <li>2. They open {BRAND.name}, connect that wallet and sign in: one free signature, no email, no account.</li>
-              <li>3. They see the {BRAND.credit} and can rent GPUs, run models or host agents with it.</li>
+              <li>{t(`1. You send ${BRAND.credit} to their wallet address.`, `1. 你把 ${BRAND.credit} 发送到对方的钱包地址。`)}</li>
+              <li>{t(`2. They open ${BRAND.name}, connect that wallet and sign in: one free signature, no email, no account.`, `2. 对方打开 ${BRAND.name}，连接该钱包并登录：只需一次免费签名，无需邮箱，无需注册账号。`)}</li>
+              <li>{t(`3. They see the ${BRAND.credit} and can rent GPUs, run models or host agents with it.`, `3. 对方就能看到这些 ${BRAND.credit}，并用来租用 GPU、运行模型或托管智能体。`)}</li>
             </ol>
-            <p className="text-[12px] text-dim">Bonus credits are not sent. They stay in this wallet and are used first when you rent.</p>
+            <p className="text-[12px] text-dim">{t("Bonus credits are not sent. They stay in this wallet and are used first when you rent.", "奖励积分不会被发送。它们留在这个钱包里，租用时优先使用。")}</p>
           </div>
         </Panel>
       </div>
@@ -592,16 +621,21 @@ function CreditsTab({
 
 /** One credit, many uses: what a CC balance pays for. */
 function UsesPanel({ className }: { className?: string }) {
+  const t = useT();
   return (
-    <Panel className={className} title={`What ${BRAND.credit} pays for`} sub={`One balance for everything compute and AI on ${BRAND.name}. 1 ${BRAND.credit} = $0.01, fixed.`}>
+    <Panel
+      className={className}
+      title={t(`What ${BRAND.credit} pays for`, `${BRAND.credit} 能用来做什么`)}
+      sub={t(`One balance for everything compute and AI on ${BRAND.name}. 1 ${BRAND.credit} = $0.01, fixed.`, `一个余额，支付 ${BRAND.name} 上的所有算力和 AI 服务。1 ${BRAND.credit} = 0.01 美元，价格固定。`)}
+    >
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {CC_USES.map((u) => (
-          <li key={u.use} className="rounded-[14px] border border-transparent bg-white/[0.04] p-4">
+          <li key={u.use.en} className="rounded-[14px] border border-transparent bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[14px] font-medium">{u.use}</span>
-              <Badge tone={u.live ? "ok" : "dim"}>{u.live ? "Live" : "Planned"}</Badge>
+              <span className="text-[14px] font-medium">{t(u.use)}</span>
+              <Badge tone={u.live ? "ok" : "dim"}>{u.live ? t("Live", "已上线") : t("Planned", "计划中")}</Badge>
             </div>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{u.how}</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{t(u.how)}</p>
           </li>
         ))}
       </ul>
@@ -615,16 +649,23 @@ type GpuSort = "default" | "priceAsc" | "priceDesc" | "name" | "power";
 const byPrice = (x: Listing, y: Listing) => Number(x.ccPerHour) - Number(y.ccPerHour);
 const byName = (x: Listing, y: Listing) => x.gpu.localeCompare(y.gpu, undefined, { numeric: true, sensitivity: "base" });
 /** "Default" keeps the order the API sends. Power is GPU memory, the one capacity number every listing has. */
-const GPU_SORTS: Record<GpuSort, { label: string; cmp?: (x: Listing, y: Listing) => number }> = {
-  default: { label: "Sort: Default" },
-  priceAsc: { label: "Price: low to high", cmp: (x, y) => byPrice(x, y) || byName(x, y) },
-  priceDesc: { label: "Price: high to low", cmp: (x, y) => byPrice(y, x) || byName(x, y) },
-  name: { label: "Name: A to Z", cmp: (x, y) => byName(x, y) || byPrice(x, y) },
-  power: { label: "Power: most memory", cmp: (x, y) => (y.vramGb ?? 0) - (x.vramGb ?? 0) || byPrice(y, x) || byName(x, y) },
+const GPU_SORTS: Record<GpuSort, { label: Loc; cmp?: (x: Listing, y: Listing) => number }> = {
+  default: { label: L("Sort: Default", "排序：默认") },
+  priceAsc: { label: L("Price: low to high", "价格：从低到高"), cmp: (x, y) => byPrice(x, y) || byName(x, y) },
+  priceDesc: { label: L("Price: high to low", "价格：从高到低"), cmp: (x, y) => byPrice(y, x) || byName(x, y) },
+  name: { label: L("Name: A to Z", "名称：A 到 Z"), cmp: (x, y) => byName(x, y) || byPrice(x, y) },
+  power: { label: L("Power: most memory", "性能：显存最大"), cmp: (x, y) => (y.vramGb ?? 0) - (x.vramGb ?? 0) || byPrice(y, x) || byName(x, y) },
 };
-const GPU_SORT_OPTIONS = (Object.keys(GPU_SORTS) as GpuSort[]).map((value) => ({ value, label: GPU_SORTS[value].label }));
+const GPU_SORT_KEYS = Object.keys(GPU_SORTS) as GpuSort[];
+const GPU_SOURCES = [
+  ["all", L("All", "全部")],
+  ["provider", L("Datacenter", "数据中心")],
+  ["community", L("Community", "社区")],
+] as const;
 
 function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: Listing[]; spendable?: number; onRented: () => void }) {
+  const t = useT();
+  const sortOptions = GPU_SORT_KEYS.map((value) => ({ value, label: t(GPU_SORTS[value].label) }));
   const [sel, setSel] = useState<Listing>();
   const [kind, setKind] = useState<"gpu" | "agent">("gpu");
   const [hours, setHours] = useState("1");
@@ -663,8 +704,8 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
 
   const rent = () =>
     a.run("rent", async () => {
-      if (!sel) throw new Error("Pick a GPU first.");
-      if (minutes > 43_200) throw new Error("Max 30 days per lock. Turn on auto-renew for longer.");
+      if (!sel) throw new Error(t("Pick a GPU first.", "请先选择一台 GPU。"));
+      if (minutes > 43_200) throw new Error(t("Max 30 days per lock. Turn on auto-renew for longer.", "单次最多锁定 30 天。需要更久请开启自动续费。"));
       const spec = await api<{ specRef: Hex; escrow: Address }>("/v1/specs", {
         body: {
           kind,
@@ -682,40 +723,30 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
       const r = await send(s, spec.escrow, ABI.escrow, "openJob", [sel.listingId, BigInt(minutes), spec.specRef]);
       const jobId = jobIdFrom(r.logs);
       onRented();
-      return <>Job #{jobId} opened. Your machine is starting.</>;
+      return t(<>Job #{jobId} opened. Your machine is starting.</>, <>任务 #{jobId} 已创建，你的机器正在启动。</>);
     });
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
       <Panel
-        title="Choose a GPU"
-        sub="Live prices. Datacenter GPUs come from our providers; community GPUs are verified machines run by other users."
+        title={t("Choose a GPU", "选择 GPU")}
+        sub={t("Live prices. Datacenter GPUs come from our providers; community GPUs are verified machines run by other users.", "实时价格。数据中心 GPU 来自我们的云服务商；社区 GPU 是其他用户运行的已验证机器。")}
         right={
           <div className="flex shrink-0 items-center gap-2 max-md:hidden">
-            <Select compact ariaLabel="Sort GPUs" value={sort} onChange={(v) => setSort(v as GpuSort)} options={GPU_SORT_OPTIONS} />
+            <Select compact ariaLabel={t("Sort GPUs", "GPU 排序")} value={sort} onChange={(v) => setSort(v as GpuSort)} options={sortOptions} />
             <Select
               compact
-              ariaLabel="GPU source"
+              ariaLabel={t("GPU source", "GPU 来源")}
               value={filter}
               onChange={(v) => setFilter(v as typeof filter)}
-              options={[
-                { value: "all", label: "All" },
-                { value: "provider", label: "Datacenter" },
-                { value: "community", label: "Community" },
-              ]}
+              options={GPU_SOURCES.map(([value, label]) => ({ value, label: t(label) }))}
             />
           </div>
         }
       >
         {/* Phones: thumb-sized filter chips instead of a dropdown */}
-        <div role="tablist" aria-label="GPU source" className="mb-3 grid grid-cols-3 gap-1 rounded-[12px] bg-black/30 p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] md:hidden">
-          {(
-            [
-              ["all", "All"],
-              ["provider", "Datacenter"],
-              ["community", "Community"],
-            ] as const
-          ).map(([v, label]) => (
+        <div role="tablist" aria-label={t("GPU source", "GPU 来源")} className="mb-3 grid grid-cols-3 gap-1 rounded-[12px] bg-black/30 p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] md:hidden">
+          {GPU_SOURCES.map(([v, label]) => (
             <button
               key={v}
               role="tab"
@@ -727,17 +758,17 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
               className={clsx("relative h-9 rounded-[9px] text-[13px] font-medium transition-colors", filter === v ? "text-fg" : "text-muted")}
             >
               {filter === v && <motion.span layoutId="rent-filter" className="absolute inset-0 rounded-[9px] bg-white/[0.1]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-              <span className="relative">{label}</span>
+              <span className="relative">{t(label)}</span>
             </button>
           ))}
         </div>
         <div className="mb-3 md:hidden">
-          <Select ariaLabel="Sort GPUs" value={sort} onChange={(v) => setSort(v as GpuSort)} options={GPU_SORT_OPTIONS} />
+          <Select ariaLabel={t("Sort GPUs", "GPU 排序")} value={sort} onChange={(v) => setSort(v as GpuSort)} options={sortOptions} />
         </div>
         {!listings ? (
-          <Skeleton rows={4} label="Loading prices" />
+          <Skeleton rows={4} label={t("Loading prices", "正在加载价格")} />
         ) : shown.length === 0 ? (
-          <p className="text-[14px] text-muted">No GPUs available right now.</p>
+          <p className="text-[14px] text-muted">{t("No GPUs available right now.", "目前没有可用的 GPU。")}</p>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {shown.map((l) => (
@@ -752,23 +783,23 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-[15px] font-medium">{l.gpu}</span>
-                    <Badge tone={l.source === "community" ? "info" : "dim"}>{l.source === "community" ? "Community" : "Unitary"}</Badge>
+                    <Badge tone={l.source === "community" ? "info" : "dim"}>{l.source === "community" ? t("Community", "社区") : "Unitary"}</Badge>
                   </div>
                   <div className="mt-2 flex items-baseline justify-between gap-2 text-[13px] text-muted">
                     <span className="truncate">
-                      {l.vramGb ? `${l.vramGb} GB` : ""} {l.region && `· ${l.region}`}
+                      {l.vramGb ? `${l.vramGb} GB` : ""} {l.region && `· ${l.region === "global" ? t("global", "全球") : l.region}`}
                     </span>
                     <span className="shrink-0 text-fg tabular-nums">
-                      {perMin(l)} {BRAND.credit}/min
+                      {perMin(l)} {BRAND.credit}/{t("min", "分钟")}
                     </span>
                   </div>
                   <div className="mt-1 flex items-baseline justify-between gap-2 text-[12px] text-dim tabular-nums">
-                    <span>{spendable && l.available ? `Balance buys ${hoursLabel(spendable / Number(l.ccPerHour))}` : ""}</span>
+                    <span>{spendable && l.available ? t(`Balance buys ${hoursLabel(t, spendable / Number(l.ccPerHour))}`, `余额可租用 ${hoursLabel(t, spendable / Number(l.ccPerHour))}`) : ""}</span>
                     <span className="shrink-0">
-                      {num(l.ccPerHour)} {BRAND.credit}/h · ≈ {usd(l.ccPerHour)}/h
+                      {num(l.ccPerHour)} {BRAND.credit}/{t("h", "小时")} · ≈ {usd(l.ccPerHour)}/{t("h", "小时")}
                     </span>
                   </div>
-                  {!l.available && <div className="mt-1 text-[12px] text-amber-200">Sold out right now</div>}
+                  {!l.available && <div className="mt-1 text-[12px] text-amber-200">{t("Sold out right now", "暂时售罄")}</div>}
                 </button>
               </li>
             ))}
@@ -789,18 +820,28 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
             <span className="min-w-0">
               <span className="block truncate text-[14.5px] font-medium">{sel.gpu}</span>
               <span className="block font-mono text-[11.5px] text-muted">
-                {Number(sel.ccPerHour).toLocaleString()} {BRAND.credit}/h
+                {Number(sel.ccPerHour).toLocaleString()} {BRAND.credit}/{t("h", "小时")}
               </span>
             </span>
             <Btn onClick={() => configRef.current && scrollToTarget(configRef.current, -12)} className="shrink-0">
-              Set up
+              {t("Set up", "去配置")}
             </Btn>
           </motion.div>
         )}
       </AnimatePresence>
 
       <div ref={configRef}>
-      <Panel title="Configure" sub={sel ? `${sel.gpu} · ${perMin(sel)} ${BRAND.credit}/min (${num(sel.ccPerHour)} ${BRAND.credit}/h, ≈ ${usd(sel.ccPerHour)}/h)` : "Pick a GPU from the list."}>
+      <Panel
+        title={t("Configure", "配置")}
+        sub={
+          sel
+            ? t(
+                `${sel.gpu} · ${perMin(sel)} ${BRAND.credit}/min (${num(sel.ccPerHour)} ${BRAND.credit}/h, ≈ ${usd(sel.ccPerHour)}/h)`,
+                `${sel.gpu} · ${perMin(sel)} ${BRAND.credit}/分钟（${num(sel.ccPerHour)} ${BRAND.credit}/小时，≈ ${usd(sel.ccPerHour)}/小时）`,
+              )
+            : t("Pick a GPU from the list.", "请从列表中选择一台 GPU。")
+        }
+      >
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2">
             {(["gpu", "agent"] as const).map((k) => (
@@ -809,44 +850,65 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
                 onClick={() => setKind(k)}
                 className={clsx("rounded-[14px] border px-3 py-2.5 text-[14px] max-md:py-3", kind === k ? "border-cyan/50 bg-lp-blue/[0.14] text-fg" : "border-line text-muted")}
               >
-                {k === "gpu" ? "GPU machine" : "AI agent 24/7"}
+                {k === "gpu" ? t("GPU machine", "GPU 机器") : t("AI agent 24/7", "AI 智能体 7×24")}
               </button>
             ))}
           </div>
-          <Field label="Hours" hint={`Credits for ${minutes.toLocaleString()} minutes are locked now. Unused minutes are refunded when you stop.`}>
+          <Field
+            label={t("Hours", "时长（小时）")}
+            hint={t(`Credits for ${minutes.toLocaleString()} minutes are locked now. Unused minutes are refunded when you stop.`, `现在会锁定 ${minutes.toLocaleString()} 分钟所需的积分。停止后，未使用的分钟数会退还。`)}
+          >
             <input className={inputCls} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value.trim())} />
           </Field>
-          <Field label="Container image (optional)" hint="Leave empty for the default image (PyTorch + Jupyter, or the agent runtime). To run your own open LLM (DeepSeek, Llama, Qwen, Mistral), use a model server image.">
-            <input className={clsx(inputCls, "font-mono text-[13px]")} placeholder="e.g. vllm/vllm-openai:latest" value={image} onChange={(e) => setImage(e.target.value.trim())} />
+          <Field
+            label={t("Container image (optional)", "容器镜像（可选）")}
+            hint={t(
+              "Leave empty for the default image (PyTorch + Jupyter, or the agent runtime). To run your own open LLM (DeepSeek, Llama, Qwen, Mistral), use a model server image.",
+              "留空则使用默认镜像（PyTorch + Jupyter，或智能体运行环境）。想运行自己的开源大模型（DeepSeek、Llama、Qwen、Mistral），请使用模型服务镜像。",
+            )}
+          >
+            <input className={clsx(inputCls, "font-mono text-[13px]")} placeholder={t("e.g. vllm/vllm-openai:latest", "例如 vllm/vllm-openai:latest")} value={image} onChange={(e) => setImage(e.target.value.trim())} />
           </Field>
           {kind === "gpu" && (
-            <Field label="SSH public key (optional)">
+            <Field label={t("SSH public key (optional)", "SSH 公钥（可选）")}>
               <input className={clsx(inputCls, "font-mono text-[12px]")} placeholder="ssh-ed25519 AAAA…" value={ssh} onChange={(e) => setSsh(e.target.value)} />
             </Field>
           )}
-          <Field label="Use my LLM key" hint={keys.length ? "Injected into your container only. We never see your prompts." : "Add one in API keys to use your own LLM account."}>
-            <Select value={keyId} onChange={setKeyId} options={[{ value: "", label: "None" }, ...keys.map((k) => ({ value: k.id, label: `${k.provider} ····${k.last4}` }))]} />
+          <Field
+            label={t("Use my LLM key", "使用我的 LLM 密钥")}
+            hint={
+              keys.length
+                ? t("Injected into your container only. We never see your prompts.", "只会注入你自己的容器，我们不会看到你的提示词。")
+                : t("Add one in API keys to use your own LLM account.", "在「API 密钥」页添加后，即可使用你自己的 LLM 账户。")
+            }
+          >
+            <Select value={keyId} onChange={setKeyId} options={[{ value: "", label: t("None", "不使用") }, ...keys.map((k) => ({ value: k.id, label: `${k.provider} ····${k.last4}` }))]} />
           </Field>
           <label className="flex items-center gap-3 text-[14px] text-muted">
             <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="size-4 shrink-0 accent-[#2a5bf2] max-md:size-5" />
-            Auto-renew from my credits when time runs low
+            {t("Auto-renew from my credits when time runs low", "时间快用完时，自动用我的积分续费")}
           </label>
 
           {quote && (
             <div className="space-y-1.5 rounded-[14px] bg-white/[0.03] px-4 py-3 text-[14px]">
-              <Row k="Total" v={`${num(quote.cost)} ${BRAND.credit} · ≈ ${usd(quote.cost)}`} strong />
-              <Row k="From bonus" v={`${num(quote.fromBonus)} ${BRAND.credit}`} />
-              <Row k={`From ${BRAND.credit}`} v={`${num(quote.fromCredits)} ${BRAND.credit}`} />
-              {sel && spendable !== undefined && <Row k="Your balance covers" v={`about ${hoursLabel(spendable / Number(sel.ccPerHour))}`} />}
+              <Row k={t("Total", "合计")} v={`${num(quote.cost)} ${BRAND.credit} · ≈ ${usd(quote.cost)}`} strong />
+              <Row k={t("From bonus", "使用奖励积分")} v={`${num(quote.fromBonus)} ${BRAND.credit}`} />
+              <Row k={t(`From ${BRAND.credit}`, `使用 ${BRAND.credit}`)} v={`${num(quote.fromCredits)} ${BRAND.credit}`} />
+              {sel && spendable !== undefined && (
+                <Row k={t("Your balance covers", "你的余额可租用")} v={t(`about ${hoursLabel(t, spendable / Number(sel.ccPerHour))}`, `约 ${hoursLabel(t, spendable / Number(sel.ccPerHour))}`)} />
+              )}
             </div>
           )}
           {quote && spendable !== undefined && Number(quote.cost) > spendable && (
             <Notice kind="info">
-              You need {num(Number(quote.cost) - spendable)} more {BRAND.credit} for this. Buy some in Credits, have someone send it to this wallet, or pick fewer hours.
+              {t(
+                `You need ${num(Number(quote.cost) - spendable)} more ${BRAND.credit} for this. Buy some in Credits, have someone send it to this wallet, or pick fewer hours.`,
+                `还差 ${num(Number(quote.cost) - spendable)} ${BRAND.credit}。可以在「积分」页购买，让别人发送到这个钱包，或者减少租用时长。`,
+              )}
             </Notice>
           )}
           <Btn onClick={rent} busy={a.busy === "rent"} disabled={!sel || (!!quote && spendable !== undefined && Number(quote.cost) > spendable)} className="w-full">
-            Rent now
+            {t("Rent now", "立即租用")}
           </Btn>
           {a.msg && <Notice kind={a.msg.kind}>{a.msg.text}</Notice>}
         </div>
@@ -882,7 +944,21 @@ const STATUS_TONE: Record<string, "ok" | "warn" | "bad" | "info" | "dim"> = {
   failed: "bad",
 };
 
+/** Job status ids come from the backend; this is what the Chinese site shows for them. */
+const JOB_STATUS_ZH: Record<string, string> = {
+  running: "运行中",
+  opened: "等待中",
+  provisioning: "启动中",
+  stopping: "停止中",
+  closed: "已结束",
+  cancelled: "已取消",
+  failed: "失败",
+};
+const KEY_STATUS_ZH: Record<string, string> = { valid: "有效", invalid: "无效", pending: "验证中", revoked: "已撤销" };
+
 function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> }) {
+  const t = useT();
+  const locale = useLocale();
   const [jobs, setJobs] = useState<Job[]>();
   const [access, setAccess] = useState<Record<string, { ssh?: string; urls?: Record<string, string> }>>({});
   const [guideOpen, setGuideOpen] = useState<boolean>();
@@ -905,16 +981,16 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       await api(`/v1/jobs/${id}/stop`, { method: "POST", body: {} });
       await load();
       await onChange();
-      return <>Stopping job #{id}. Unused credits come back when the receipt is written.</>;
+      return t(<>Stopping job #{id}. Unused credits come back when the receipt is written.</>, <>正在停止任务 #{id}。收据写入链上后，未使用的积分会退回。</>);
     });
 
-  if (!jobs) return <Panel><Skeleton rows={2} /></Panel>;
+  if (!jobs) return <Panel><Skeleton rows={2} label={t("Loading", "加载中")} /></Panel>;
   // New renters see the guide open; once a job has been through its whole life it folds away.
   const guide = <RentGuide open={guideOpen ?? !jobs.some((j) => j.status === "closed")} onToggle={() => setGuideOpen((o) => !(o ?? !jobs.some((j) => j.status === "closed")))} />;
   if (jobs.length === 0)
     return (
       <div className="space-y-3">
-        <Panel title="No jobs yet" sub="Rent a GPU or start an agent and it shows up here."><span /></Panel>
+        <Panel title={t("No jobs yet", "还没有任务")} sub={t("Rent a GPU or start an agent and it shows up here.", "租用 GPU 或启动智能体后，会显示在这里。")}><span /></Panel>
         {guide}
       </div>
     );
@@ -929,18 +1005,18 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
               <div className="flex items-center gap-3">
                 <span className="font-mono text-[13px] text-muted">#{j.jobId}</span>
                 <span className="text-[15px] font-medium">{j.gpu ?? "GPU"}</span>
-                <Badge tone="dim">{j.kind === "agent" ? "Agent" : j.kind === "ai" ? "Budget" : "GPU"}</Badge>
-                <Badge tone={STATUS_TONE[j.status] ?? "dim"}>{j.status}</Badge>
+                <Badge tone="dim">{j.kind === "agent" ? t("Agent", "智能体") : j.kind === "ai" ? t("Budget", "预算") : "GPU"}</Badge>
+                <Badge tone={STATUS_TONE[j.status] ?? "dim"}>{t(j.status, JOB_STATUS_ZH[j.status] ?? j.status)}</Badge>
               </div>
               <div className="flex gap-2">
                 {j.status === "running" && j.kind !== "ai" && (
                   <Btn variant="glass" onClick={() => showAccess(j.jobId)} busy={a.busy === `acc${j.jobId}`}>
-                    Connect
+                    {t("Connect", "连接")}
                   </Btn>
                 )}
                 {live && (
                   <Btn variant="danger" onClick={() => stop(j.jobId)} busy={a.busy === `stop${j.jobId}`} disabled={j.status === "stopping"}>
-                    Stop
+                    {t("Stop", "停止")}
                   </Btn>
                 )}
               </div>
@@ -951,24 +1027,30 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
             <div className="mt-2 flex flex-wrap justify-between gap-2 text-[13px] text-muted">
               <span>
                 {j.kind === "ai"
-                  ? `${j.usedMinutes.toLocaleString()} / ${j.maxMinutes.toLocaleString()} ${BRAND.credit} used`
-                  : `${j.usedMinutes.toLocaleString()} / ${j.maxMinutes.toLocaleString()} min · ${num(Number(j.ccPerHour) / 60, 3)} ${BRAND.credit}/min (${num(j.ccPerHour)} ${BRAND.credit}/h)`}
-                {j.autoRenew && " · auto-renew"}
+                  ? t(`${j.usedMinutes.toLocaleString()} / ${j.maxMinutes.toLocaleString()} ${BRAND.credit} used`, `已用 ${j.usedMinutes.toLocaleString()} / ${j.maxMinutes.toLocaleString()} ${BRAND.credit}`)
+                  : t(
+                      `${j.usedMinutes.toLocaleString()} / ${j.maxMinutes.toLocaleString()} min · ${num(Number(j.ccPerHour) / 60, 3)} ${BRAND.credit}/min (${num(j.ccPerHour)} ${BRAND.credit}/h)`,
+                      `${j.usedMinutes.toLocaleString()} / ${j.maxMinutes.toLocaleString()} 分钟 · ${num(Number(j.ccPerHour) / 60, 3)} ${BRAND.credit}/分钟（${num(j.ccPerHour)} ${BRAND.credit}/小时）`,
+                    )}
+                {j.autoRenew && t(" · auto-renew", " · 自动续费")}
               </span>
               {j.status === "closed" && (
                 <span>
-                  Burned {num(j.ccBurned ?? 0)} {BRAND.credit} (≈ {usd(j.ccBurned ?? 0)}) · bonus {Number(j.bonusUsed ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ·{" "}
-                  <TxLink cfg={s.cfg} hash={j.closedTx}>receipt</TxLink>
+                  {t(
+                    `Burned ${num(j.ccBurned ?? 0)} ${BRAND.credit} (≈ ${usd(j.ccBurned ?? 0)}) · bonus ${Number(j.bonusUsed ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ·`,
+                    `已消耗 ${num(j.ccBurned ?? 0)} ${BRAND.credit}（≈ ${usd(j.ccBurned ?? 0)}）· 奖励积分 ${Number(j.bonusUsed ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ·`,
+                  )}{" "}
+                  <TxLink cfg={s.cfg} hash={j.closedTx}>{t("receipt", "收据")}</TxLink>
                 </span>
               )}
             </div>
-            {j.lastError && j.status !== "running" && <p className="mt-2 text-[13px] text-red-300">{j.lastError}</p>}
+            {j.lastError && j.status !== "running" && <p className="mt-2 text-[13px] text-red-300">{serverText(j.lastError, locale)}</p>}
             {acc && (
               <div className="mt-4 space-y-2 rounded-[14px] bg-black/30 p-4 font-mono text-[12.5px]">
                 {acc.ssh && <CopyLine text={acc.ssh} />}
                 {Object.entries(acc.urls ?? {}).map(([port, url]) => (
                   <div key={port} className="flex justify-between gap-3">
-                    <span className="text-muted">port {port}</span>
+                    <span className="text-muted">{t(`port ${port}`, `端口 ${port}`)}</span>
                     <a href={url} target="_blank" rel="noreferrer" className="truncate text-cyan underline underline-offset-4">
                       {url}
                     </a>
@@ -997,11 +1079,11 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
   return (
     <div className="space-y-3">
       {a.msg && <Notice kind={a.msg.kind}>{a.msg.text}</Notice>}
-      {heading("Rented GPUs", rented.length, rented.length ? "Running now, billed by the minute" : undefined)}
-      {rented.length ? rented.map(card) : <Panel><p className="text-[13.5px] text-muted">No GPU is rented right now. Pick one in the Rent tab and it shows up here.</p></Panel>}
-      {budgets.length > 0 && heading("AI model budgets", budgets.length)}
+      {heading(t("Rented GPUs", "已租用的 GPU"), rented.length, rented.length ? t("Running now, billed by the minute", "运行中，按分钟计费") : undefined)}
+      {rented.length ? rented.map(card) : <Panel><p className="text-[13.5px] text-muted">{t("No GPU is rented right now. Pick one in the Rent tab and it shows up here.", "目前没有租用中的 GPU。在「租用」页选一台，就会显示在这里。")}</p></Panel>}
+      {budgets.length > 0 && heading(t("AI model budgets", "AI 模型预算"), budgets.length)}
       {budgets.map(card)}
-      {past.length > 0 && heading("History", past.length, "Closed and cancelled jobs")}
+      {past.length > 0 && heading(t("History", "历史记录"), past.length, t("Closed and cancelled jobs", "已结束和已取消的任务"))}
       {past.map(card)}
       {guide}
     </div>
@@ -1009,6 +1091,7 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 }
 
 function CopyLine({ text }: { text: string }) {
+  const t = useT();
   const [done, setDone] = useState(false);
   return (
     <div className="flex items-center justify-between gap-3">
@@ -1021,7 +1104,7 @@ function CopyLine({ text }: { text: string }) {
           setTimeout(() => setDone(false), 1200);
         }}
       >
-        {done ? "Copied" : "Copy"}
+        {done ? t("Copied", "已复制") : t("Copy", "复制")}
       </button>
     </div>
   );
@@ -1030,6 +1113,7 @@ function CopyLine({ text }: { text: string }) {
 // ------------------------------------------------------------------ keys
 
 function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> }) {
+  const t = useT();
   const [keys, setKeys] = useState<Array<{ id: string; provider: string; last4: string; status: string }>>();
   const [provider, setProvider] = useState(s.cfg.llmProviders[0]?.id ?? "openai");
   const [key, setKey] = useState("");
@@ -1044,9 +1128,13 @@ function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       await load();
       await onChange();
       const b = r.bonus;
-      if (b?.status === "granted") return <>Key connected. {b.amountCC} bonus {BRAND.credit} added to your wallet.</>;
-      if (b?.status === "pending_purchase") return <>Key connected. Your {b.amountCC} bonus {BRAND.credit} unlock after your first ${b.minPurchaseUsd} of credits.</>;
-      return <>Key connected.</>;
+      if (b?.status === "granted") return t(<>Key connected. {b.amountCC} bonus {BRAND.credit} added to your wallet.</>, <>密钥已连接。{b.amountCC} {BRAND.credit} 奖励积分已发放到你的钱包。</>);
+      if (b?.status === "pending_purchase")
+        return t(
+          <>Key connected. Your {b.amountCC} bonus {BRAND.credit} unlock after your first ${b.minPurchaseUsd} of credits.</>,
+          <>密钥已连接。首次购买满 ${b.minPurchaseUsd} 的积分后，你的 {b.amountCC} {BRAND.credit} 奖励积分就会解锁。</>,
+        );
+      return t(<>Key connected.</>, <>密钥已连接。</>);
     });
   const del = (id: string) =>
     a.run(`del${id}`, async () => {
@@ -1056,25 +1144,31 @@ function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
   return (
     <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-      <Panel title="Connect an LLM key" sub="Your agents use your own LLM account. The key is encrypted, never shown again, and only placed inside your own containers. First valid key earns bonus GPU credits.">
+      <Panel
+        title={t("Connect an LLM key", "连接 LLM 密钥")}
+        sub={t(
+          "Your agents use your own LLM account. The key is encrypted, never shown again, and only placed inside your own containers. First valid key earns bonus GPU credits.",
+          "你的智能体使用你自己的 LLM 账户。密钥会加密保存，不会再次显示，只会放进你自己的容器。首个有效密钥可获得 GPU 奖励积分。",
+        )}
+      >
         <div className="space-y-4">
-          <Field label="Provider">
+          <Field label={t("Provider", "服务商")}>
             <Select value={provider} onChange={setProvider} options={s.cfg.llmProviders.map((p) => ({ value: p.id, label: p.label }))} />
           </Field>
-          <Field label="API key">
+          <Field label={t("API key", "API 密钥")}>
             <input className={clsx(inputCls, "font-mono text-[13px]")} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value.trim())} />
           </Field>
           <Btn onClick={add} busy={a.busy === "add"} disabled={key.length < 16} className="w-full">
-            Verify and connect
+            {t("Verify and connect", "验证并连接")}
           </Btn>
           {a.msg && <Notice kind={a.msg.kind}>{a.msg.text}</Notice>}
         </div>
       </Panel>
-      <Panel title="Your keys">
+      <Panel title={t("Your keys", "你的密钥")}>
         {!keys ? (
-          <Skeleton rows={2} />
+          <Skeleton rows={2} label={t("Loading", "加载中")} />
         ) : keys.length === 0 ? (
-          <p className="text-[14px] text-muted">No keys yet.</p>
+          <p className="text-[14px] text-muted">{t("No keys yet.", "还没有密钥。")}</p>
         ) : (
           <ul className="divide-y divide-line">
             {keys.map((k) => (
@@ -1083,9 +1177,9 @@ function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
                   {k.provider} <span className="font-mono text-muted">····{k.last4}</span>
                 </span>
                 <span className="flex items-center gap-3">
-                  <Badge tone={k.status === "valid" ? "ok" : "bad"}>{k.status}</Badge>
+                  <Badge tone={k.status === "valid" ? "ok" : "bad"}>{t(k.status, KEY_STATUS_ZH[k.status] ?? k.status)}</Badge>
                   <button className="text-[13px] text-muted hover:text-red-300" onClick={() => del(k.id)}>
-                    Remove
+                    {t("Remove", "移除")}
                   </button>
                 </span>
               </li>
@@ -1101,9 +1195,10 @@ function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
 type UntrPayoutStatus = { available: boolean; open: boolean; convertibleUsdg: string; minUsdg: string; maxUsdg: string; untrPerUsd: string | null };
 type NodeRow = { node_id: string; gpu_model: string | null; vram_gb: number | null; onchain_status: number; reputation: number; spot_failures?: number; last_heartbeat: string | null };
-const NODE_STATUS = ["None", "Pending", "Active", "Paused", "Banned"];
+const NODE_STATUS = [L("None", "无"), L("Pending", "等待中"), L("Active", "已激活"), L("Paused", "已暂停"), L("Banned", "已封禁")];
 
 function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> }) {
+  const t = useT();
   const [data, setData] = useState<{ nodes: NodeRow[]; earnings: { unclaimedCC: string; claimableAsUsdgCC: string; untr?: UntrPayoutStatus } }>();
   const [gpu, setGpu] = useState("RTX 4090 24GB");
   // The GPU check: what this computer has, once the user asks. `manual` shows the model list instead.
@@ -1134,17 +1229,17 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
     a.run("reg", async () => {
       const r = await send(s, c.SupplierRegistry, ABI.registry, "registerNode", [keccak256(toHex(model))]);
       const nodeId = nodeIdFrom(r.logs);
-      if (!nodeId) throw new Error("Registered, but could not read the node id. Refresh in a minute.");
+      if (!nodeId) throw new Error(t("Registered, but could not read the node id. Refresh in a minute.", "已注册，但没能读取节点 ID。请一分钟后刷新。"));
       // The backend needs to have indexed the node before it can enroll it.
       let enrolled: { nodeToken: string } | undefined;
       for (let i = 0; i < 15 && !enrolled; i++) {
         enrolled = await api<{ nodeToken: string }>("/v1/nodes/enroll", { body: { nodeId } }).catch(() => undefined);
         if (!enrolled) await new Promise((res) => setTimeout(res, 2000));
       }
-      if (!enrolled) throw new Error(`Node #${nodeId} registered. Enrollment is still syncing: press "New token" on it in a minute.`);
+      if (!enrolled) throw new Error(t(`Node #${nodeId} registered. Enrollment is still syncing: press "New token" on it in a minute.`, `节点 #${nodeId} 已注册。接入信息仍在同步：请一分钟后点击该节点的「新令牌」。`));
       setToken({ nodeId, token: enrolled.nodeToken });
       await load();
-      return <>Node #{nodeId} registered. Run the agent below on that machine to verify it.</>;
+      return t(<>Node #{nodeId} registered. Run the agent below on that machine to verify it.</>, <>节点 #{nodeId} 已注册。请在那台机器上运行下方的节点程序完成验证。</>);
     });
   const newToken = (nodeId: string) =>
     a.run(`tok${nodeId}`, async () => {
@@ -1161,7 +1256,9 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
         if (d?.nodes.find((n) => n.node_id === nodeId)?.onchain_status === (paused ? 3 : 2)) break;
         await new Promise((res) => setTimeout(res, 1500));
       }
-      return paused ? <>Node #{nodeId} paused. It is hidden from the Rent list until you resume it.</> : <>Node #{nodeId} is live again.</>;
+      return paused
+        ? t(<>Node #{nodeId} paused. It is hidden from the Rent list until you resume it.</>, <>节点 #{nodeId} 已暂停。恢复之前，它不会出现在租用列表中。</>)
+        : t(<>Node #{nodeId} is live again.</>, <>节点 #{nodeId} 已重新上线。</>);
     });
   const claim = (how: "cc" | "usdg") =>
     a.run(how, async () => {
@@ -1170,7 +1267,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       await onChange();
       return (
         <>
-          {how === "cc" ? `Paid out in ${BRAND.credit}. It is in your wallet now, ready to spend or send.` : "Paid out in USDG."} <TxLink cfg={s.cfg} hash={r.transactionHash} />
+          {how === "cc" ? t(`Paid out in ${BRAND.credit}. It is in your wallet now, ready to spend or send.`, `已以 ${BRAND.credit} 结算，现已到账你的钱包，可以直接使用或发送。`) : t("Paid out in USDG.", "已以 USDG 结算。")} <TxLink cfg={s.cfg} hash={r.transactionHash} />
         </>
       );
     });
@@ -1191,9 +1288,9 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
             st = d.earnings.untr;
           }
         }
-        if (Number(st?.convertibleUsdg ?? 0) <= before) throw new Error("Your USDG is in your wallet. The UNTR step is still syncing: press Claim UNTR again in a minute.");
+        if (Number(st?.convertibleUsdg ?? 0) <= before) throw new Error(t("Your USDG is in your wallet. The UNTR step is still syncing: press Claim UNTR again in a minute.", "你的 USDG 已到账钱包。UNTR 这一步仍在同步：请一分钟后再次点击「领取 UNTR」。"));
       }
-      if (!st || Number(st.convertibleUsdg) <= 0) throw new Error("There is nothing to pay out in UNTR yet.");
+      if (!st || Number(st.convertibleUsdg) <= 0) throw new Error(t("There is nothing to pay out in UNTR yet.", "目前还没有可以用 UNTR 结算的收益。"));
       // One payout has a size limit; anything above it stays claimable in the next one.
       const usdg = Number(st.convertibleUsdg) > Number(st.maxUsdg) ? st.maxUsdg : st.convertibleUsdg;
       await ensureAllowance(s, c.USDG, c.UntrPayout, parseUnits(usdg, 6));
@@ -1204,7 +1301,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       await onChange();
       return (
         <>
-          Paid out {num(q.untr, 0)} UNTR for ${num(q.usdg)} of earnings. It is in your wallet now. <TxLink cfg={s.cfg} hash={r.transactionHash} />
+          {t(`Paid out ${num(q.untr, 0)} UNTR for $${num(q.usdg)} of earnings. It is in your wallet now.`, `已为 $${num(q.usdg)} 的收益结算 ${num(q.untr, 0)} UNTR，现已到账你的钱包。`)} <TxLink cfg={s.cfg} hash={r.transactionHash} />
         </>
       );
     });
@@ -1226,6 +1323,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
   // The USDG hold is an onchain setting (PricingConfig.usdgHoldPeriod). Zero means USDG is paid out at once.
   const noHold = eco.usdgHoldSeconds === 0;
   const holdLabel = noHold ? "" : eco.usdgHoldSeconds >= 86_400 ? `${num(eco.usdgHoldSeconds / 86_400, 1)}-day` : `${num(eco.usdgHoldSeconds / 3600, 1)}-hour`;
+  const holdZh = noHold ? "" : eco.usdgHoldSeconds >= 86_400 ? `${num(eco.usdgHoldSeconds / 86_400, 1)} 天` : `${num(eco.usdgHoldSeconds / 3600, 1)} 小时`;
   const unclaimed = Number(data?.earnings.unclaimedCC ?? 0);
   const matured = Number(data?.earnings.claimableAsUsdgCC ?? 0);
   const asCC = unclaimed * (1 + eco.ccPayoutBonusBps / 10_000);
@@ -1245,9 +1343,16 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
   return (
     <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-      <Panel className="lg:col-span-2" title="Earnings" sub={`You earn ${sharePct}% of what renters pay for your GPU. Choose how to be paid each time you claim: ${BRAND.credit}, USDG or UNTR.`}>
+      <Panel
+        className="lg:col-span-2"
+        title={t("Earnings", "收益")}
+        sub={t(
+          `You earn ${sharePct}% of what renters pay for your GPU. Choose how to be paid each time you claim: ${BRAND.credit}, USDG or UNTR.`,
+          `租客为你的 GPU 支付的费用，你可获得 ${sharePct}%。每次领取时可以选择结算方式：${BRAND.credit}、USDG 或 UNTR。`,
+        )}
+      >
         <Stat
-          label="Unclaimed"
+          label={t("Unclaimed", "待领取")}
           value={data ? num(unclaimed) : "…"}
           unit={BRAND.credit}
           accent="mint"
@@ -1260,78 +1365,90 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
                 <span className="inline-grid size-[22px] shrink-0 place-items-center rounded-full bg-lp-blue ring-1 ring-white/10">
                   <LogoMark className="h-[9px] w-auto text-white" />
                 </span>
-                Get paid in {BRAND.credit} (+{bonusPct}%)
+                {t(`Get paid in ${BRAND.credit} (+${bonusPct}%)`, `以 ${BRAND.credit} 结算（+${bonusPct}%）`)}
               </span>
-              <Badge tone="ok">Instant</Badge>
+              <Badge tone="ok">{t("Instant", "即时到账")}</Badge>
             </div>
             <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
               {data ? num(asCC) : "…"} <span className="text-[13px] text-muted">{BRAND.credit}</span>
             </div>
             <p className="mt-1 flex-1 text-[12px] leading-relaxed text-dim">
-              {data && unclaimed > 0 ? `≈ ${usd(asCC)}, ${num(asCC - unclaimed)} ${BRAND.credit} more than cash. ` : ""}
-              Spend it on bigger GPUs, model hosting and 24/7 agents, or send it to any wallet.
+              {data && unclaimed > 0 ? t(`≈ ${usd(asCC)}, ${num(asCC - unclaimed)} ${BRAND.credit} more than cash. `, `≈ ${usd(asCC)}，比现金多 ${num(asCC - unclaimed)} ${BRAND.credit}。`) : ""}
+              {t("Spend it on bigger GPUs, model hosting and 24/7 agents, or send it to any wallet.", "可用于租用更强的 GPU、模型托管和 7×24 小时智能体，也可以发送到任意钱包。")}
             </p>
             <Btn className="mt-3 w-full" onClick={() => claim("cc")} busy={a.busy === "cc"} disabled={!data || unclaimed === 0}>
-              Claim {BRAND.credit} +{bonusPct}%
+              {t(`Claim ${BRAND.credit} +${bonusPct}%`, `领取 ${BRAND.credit} +${bonusPct}%`)}
             </Btn>
           </div>
           <div className="flex flex-col rounded-[14px] border border-transparent bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-[14px] font-medium">
                 <TokenLogo symbol="USDG" size={22} />
-                Get paid in USDG
+                {t("Get paid in USDG", "以 USDG 结算")}
               </span>
-              <Badge tone="ok">{noHold ? "Instant" : `Live · ${holdLabel} hold`}</Badge>
+              <Badge tone="ok">{noHold ? t("Instant", "即时到账") : t(`Live · ${holdLabel} hold`, `已上线 · 锁定 ${holdZh}`)}</Badge>
             </div>
             <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
-              {data ? usd(matured) : "…"} <span className="text-[13px] text-muted">ready now</span>
+              {data ? usd(matured) : "…"} <span className="text-[13px] text-muted">{t("ready now", "现可领取")}</span>
             </div>
             <p className="mt-1 flex-1 text-[12px] leading-relaxed text-dim">
-              {data && !noHold && unclaimed > matured ? `${usd(unclaimed - matured)} more is still in the ${holdLabel} hold. ` : ""}
-              Stable dollars to your wallet, no bonus.
-              {data && !noHold && matured === 0 ? ` Each earning unlocks for USDG ${holdLabel.replace("-", " ")}s after you earn it, and the button turns on then.` : ""}
+              {data && !noHold && unclaimed > matured ? t(`${usd(unclaimed - matured)} more is still in the ${holdLabel} hold. `, `另有 ${usd(unclaimed - matured)} 仍在 ${holdZh}的锁定期内。`) : ""}
+              {t("Stable dollars to your wallet, no bonus.", "稳定的美元资产直接到账钱包，没有奖励。")}
+              {data && !noHold && matured === 0
+                ? t(` Each earning unlocks for USDG ${holdLabel.replace("-", " ")}s after you earn it, and the button turns on then.`, `每笔收益在赚到 ${holdZh}后可以用 USDG 领取，届时按钮会亮起。`)
+                : ""}
             </p>
             <Btn variant="glass" className="mt-3 w-full" onClick={() => claim("usdg")} busy={a.busy === "usdg"} disabled={!data || matured === 0}>
-              Claim USDG
+              {t("Claim USDG", "领取 USDG")}
             </Btn>
           </div>
           <div className="flex flex-col rounded-[14px] border border-transparent bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-[14px] font-medium">
                 <TokenLogo symbol="UNTR" size={22} />
-                Get paid in UNTR
+                {t("Get paid in UNTR", "以 UNTR 结算")}
               </span>
-              <Badge tone={untrLive ? "ok" : "info"}>{untrLive ? "Market price" : "Opening soon"}</Badge>
+              <Badge tone={untrLive ? "ok" : "info"}>{untrLive ? t("Market price", "市场价") : t("Opening soon", "即将开放")}</Badge>
             </div>
             <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
-              {!data ? "…" : untrEst !== undefined ? `≈ ${num(untrEst, 0)}` : usd(untrUsd / BRAND.usdPerCredit)} <span className="text-[13px] text-muted">{untrEst !== undefined ? "UNTR" : "in UNTR"}</span>
+              {!data ? "…" : untrEst !== undefined ? `≈ ${num(untrEst, 0)}` : usd(untrUsd / BRAND.usdPerCredit)} <span className="text-[13px] text-muted">{untrEst !== undefined ? "UNTR" : t("in UNTR", "以 UNTR 结算")}</span>
             </div>
             <p className="mt-1 flex-1 text-[12px] leading-relaxed text-dim">
               {untrLive
-                ? `${untrUsd > 0 ? `${usd(untrUsd / BRAND.usdPerCredit)} of earnings, swapped at the live UNTR price. ` : ""}The Unitary token, sent to your wallet. You see the exact amount before you sign.`
-                : "Take your earnings in UNTR, the Unitary token, at the live market price. Not switched on yet."}
+                ? t(
+                    `${untrUsd > 0 ? `${usd(untrUsd / BRAND.usdPerCredit)} of earnings, swapped at the live UNTR price. ` : ""}The Unitary token, sent to your wallet. You see the exact amount before you sign.`,
+                    `${untrUsd > 0 ? `${usd(untrUsd / BRAND.usdPerCredit)} 的收益，按 UNTR 实时价格兑换。` : ""}Unitary 代币，直接发送到你的钱包。签名前可以看到确切数量。`,
+                  )
+                : t("Take your earnings in UNTR, the Unitary token, at the live market price. Not switched on yet.", "按实时市场价，把收益换成 Unitary 代币 UNTR。暂未开放。")}
             </p>
             <Btn variant="glass" className="mt-3 w-full" onClick={claimUntr} busy={a.busy === "untr"} disabled={!data || !untrLive || untrUsd < Number(untr?.minUsdg ?? 0) || untrUsd === 0}>
-              Claim UNTR
+              {t("Claim UNTR", "领取 UNTR")}
             </Btn>
           </div>
         </div>
-        {!noHold && <p className="mt-3 text-[12px] text-dim">Claiming as {BRAND.credit} pays out everything unclaimed, including the part still in the USDG hold.</p>}
+        {!noHold && (
+          <p className="mt-3 text-[12px] text-dim">
+            {t(`Claiming as ${BRAND.credit} pays out everything unclaimed, including the part still in the USDG hold.`, `以 ${BRAND.credit} 领取会结算全部待领取收益，包括仍在 USDG 锁定期内的部分。`)}
+          </p>
+        )}
       </Panel>
 
       <Panel
         className="lg:col-span-2"
-        title="List your GPU"
-        sub="Your GPU shows up in the Rent list next to the datacenter GPUs, and other users pay for it in credits. Needs Linux with an NVIDIA GPU and Docker."
+        title={t("List your GPU", "挂出你的 GPU")}
+        sub={t(
+          "Your GPU shows up in the Rent list next to the datacenter GPUs, and other users pay for it in credits. Needs Linux with an NVIDIA GPU and Docker.",
+          "你的 GPU 会和数据中心 GPU 一起出现在租用列表中，其他用户用积分付费。需要装有 NVIDIA GPU 和 Docker 的 Linux 系统。",
+        )}
       >
         <div className="space-y-4">
           {!found && (
             <div className="flex flex-col items-start gap-3 rounded-[14px] bg-white/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="max-w-[520px] text-[13.5px] leading-relaxed text-muted">
-                Open this page on the computer that has the GPU. One click checks which GPU it has, whether it can be listed and what it would earn.
+                {t("Open this page on the computer that has the GPU. One click checks which GPU it has, whether it can be listed and what it would earn.", "请在装有 GPU 的电脑上打开本页面。点一下，就能检测它是哪款 GPU、能否挂出以及能赚多少。")}
               </p>
               <Btn onClick={checkGpu} busy={a.busy === "check"} className="max-sm:w-full">
-                Check my GPU
+                {t("Check my GPU", "检测我的 GPU")}
               </Btn>
             </div>
           )}
@@ -1340,36 +1457,44 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
             <div className={clsx("rounded-[14px] border p-4", match ? "border-mint/30 bg-mint/[0.06]" : "border-amber-300/25 bg-amber-300/[0.05]")}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="text-[15.5px] font-medium tracking-[-0.02em]">{found.name || "GPU model hidden by the browser"}</span>
-                  <Badge tone={match ? "ok" : "warn"}>{match ? "Can be listed" : found.nvidia ? "Not on the list yet" : "Cannot be listed"}</Badge>
+                  <span className="text-[15.5px] font-medium tracking-[-0.02em]">{found.name || t("GPU model hidden by the browser", "浏览器隐藏了 GPU 型号")}</span>
+                  <Badge tone={match ? "ok" : "warn"}>{match ? t("Can be listed", "可以挂出") : found.nvidia ? t("Not on the list yet", "暂未支持") : t("Cannot be listed", "无法挂出")}</Badge>
                 </div>
                 <button className="text-[13px] text-cyan disabled:opacity-50" onClick={checkGpu} disabled={a.busy === "check"}>
-                  Check again
+                  {t("Check again", "重新检测")}
                 </button>
               </div>
               {match ? (
                 <>
                   <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-                    It lists as <span className="text-fg">{match.name}</span>.
-                    {matchEarn !== undefined && (
-                      <>
-                        {" "}Renters pay ${num(match.usdPerHour ?? 0, 3)}/h and you earn <span className="text-fg">${matchEarn.toFixed(matchEarn < 0.2 ? 3 : 2)}/h</span>, up to{" "}
-                        <span className="text-fg">${num(matchEarn * 720, 0)} a month</span> if it is rented nonstop.
-                      </>
-                    )}
+                    {t(<>It lists as <span className="text-fg">{match.name}</span>.</>, <>将以 <span className="text-fg">{match.name}</span> 挂出。</>)}
+                    {matchEarn !== undefined &&
+                      t(
+                        <>
+                          {" "}Renters pay ${num(match.usdPerHour ?? 0, 3)}/h and you earn <span className="text-fg">${matchEarn.toFixed(matchEarn < 0.2 ? 3 : 2)}/h</span>, up to{" "}
+                          <span className="text-fg">${num(matchEarn * 720, 0)} a month</span> if it is rented nonstop.
+                        </>,
+                        <>
+                          租客支付 ${num(match.usdPerHour ?? 0, 3)}/小时，你可赚取 <span className="text-fg">${matchEarn.toFixed(matchEarn < 0.2 ? 3 : 2)}/小时</span>；如果一直有人租用，
+                          <span className="text-fg">每月最多可赚 ${num(matchEarn * 720, 0)}</span>。
+                        </>,
+                      )}
                   </p>
                   {found.os !== "linux" && (
                     <p className="mt-2 text-[12.5px] leading-relaxed text-amber-200">
-                      The agent that runs rentals needs Linux with Docker. This computer runs {found.os === "windows" ? "Windows" : found.os === "mac" ? "macOS" : "another system"}, so it needs Linux before it can go live.
+                      {t(
+                        `The agent that runs rentals needs Linux with Docker. This computer runs ${found.os === "windows" ? "Windows" : found.os === "mac" ? "macOS" : "another system"}, so it needs Linux before it can go live.`,
+                        `运行租用任务的节点程序需要 Linux 和 Docker。这台电脑运行的是${found.os === "windows" ? " Windows" : found.os === "mac" ? " macOS" : "其他系统"}，需要先装上 Linux 才能上线。`,
+                      )}
                     </p>
                   )}
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <Btn onClick={() => register(match.name)} busy={a.busy === "reg"} className="max-sm:w-full">
-                      List this GPU
+                      {t("List this GPU", "挂出这台 GPU")}
                     </Btn>
                     {!manual && (
                       <button className="text-[13px] text-cyan" onClick={() => setManual(true)}>
-                        Listing a different machine? Pick the model
+                        {t("Listing a different machine? Pick the model", "要挂出另一台机器？手动选择型号")}
                       </button>
                     )}
                   </div>
@@ -1377,12 +1502,12 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
               ) : (
                 <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
                   {!found.name
-                    ? "Your browser does not share the GPU model, so pick it from the list below."
+                    ? t("Your browser does not share the GPU model, so pick it from the list below.", "你的浏览器没有提供 GPU 型号，请从下方列表中选择。")
                     : found.nvidia
-                      ? "This NVIDIA model is not accepted yet. If you have another GPU, pick it from the list below."
+                      ? t("This NVIDIA model is not accepted yet. If you have another GPU, pick it from the list below.", "暂不支持这款 NVIDIA 型号。如果你还有其他 GPU，请从下方列表中选择。")
                       : found.os === "phone"
-                        ? "This is a phone or tablet. Open this page on the computer that has the NVIDIA GPU, or pick its model below."
-                        : "Only NVIDIA GPUs can be listed. If your GPU is in another machine, open this page there or pick its model below."}
+                        ? t("This is a phone or tablet. Open this page on the computer that has the NVIDIA GPU, or pick its model below.", "这是手机或平板。请在装有 NVIDIA GPU 的电脑上打开本页面，或在下方选择它的型号。")
+                        : t("Only NVIDIA GPUs can be listed. If your GPU is in another machine, open this page there or pick its model below.", "只能挂出 NVIDIA GPU。如果你的 GPU 在另一台机器上，请在那台机器上打开本页面，或在下方选择它的型号。")}
                 </p>
               )}
             </div>
@@ -1390,30 +1515,37 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
           {!found && !manual && (
             <button className="text-[13px] text-cyan" onClick={() => setManual(true)}>
-              The GPU is on another machine? Pick the model yourself
+              {t("The GPU is on another machine? Pick the model yourself", "GPU 在另一台机器上？自己选择型号")}
             </button>
           )}
 
           {manual && (
             <>
-              <Field label="GPU model">
+              <Field label={t("GPU model", "GPU 型号")}>
                 <Select
                   value={gpu}
                   onChange={setGpu}
                   options={gpus.map((g) => ({
                     value: g.name,
-                    label: g.usdPerHour ? `${g.name} · earn $${((g.usdPerHour * eco.supplierShareBps) / 10_000).toFixed(g.usdPerHour < 0.2 ? 3 : 2)}/h` : g.name,
+                    label: g.usdPerHour
+                      ? t(
+                          `${g.name} · earn $${((g.usdPerHour * eco.supplierShareBps) / 10_000).toFixed(g.usdPerHour < 0.2 ? 3 : 2)}/h`,
+                          `${g.name} · 可赚 $${((g.usdPerHour * eco.supplierShareBps) / 10_000).toFixed(g.usdPerHour < 0.2 ? 3 : 2)}/小时`,
+                        )
+                      : g.name,
                   }))}
                 />
               </Field>
               <Btn variant={match ? "glass" : "primary"} onClick={() => register()} busy={a.busy === "reg"} className="w-full">
-                Register node
+                {t("Register node", "注册节点")}
               </Btn>
             </>
           )}
           <p className="text-[12px] leading-relaxed text-dim">
-            This check is a first look. The agent reads the real model on the machine and tests it, and that is what gets listed and priced. First time? The
-            step-by-step guide is right below.
+            {t(
+              "This check is a first look. The agent reads the real model on the machine and tests it, and that is what gets listed and priced. First time? The step-by-step guide is right below.",
+              "这次检测只是初步判断。节点程序会在机器上读取真实型号并进行测试，最终按它来挂出和定价。第一次操作？分步指南就在下方。",
+            )}
           </p>
         </div>
       </Panel>
@@ -1425,7 +1557,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       )}
 
       {token && (
-        <Panel className="lg:col-span-2" title={`Run this on node #${token.nodeId}`} sub="Shown once. Needs Docker with the NVIDIA container toolkit. Keep the token secret.">
+        <Panel className="lg:col-span-2" title={t(`Run this on node #${token.nodeId}`, `在节点 #${token.nodeId} 上运行这条命令`)} sub={t("Shown once. Needs Docker with the NVIDIA container toolkit. Keep the token secret.", "只显示一次。需要装有 NVIDIA 容器工具包的 Docker。请妥善保管令牌，不要泄露。")}>
           <div className="rounded-[14px] bg-black/30 p-4 font-mono text-[12.5px]">
             <CopyLine
               text={nodeAgentCommand(window.location.origin, apiUrl, token.token)}
@@ -1436,11 +1568,11 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
       <EarnGuide className="lg:col-span-2" open={guideIsOpen} onToggle={() => setGuideOpen(!guideIsOpen)} sharePct={sharePct} bonusPct={bonusPct} holdLabel={holdLabel} />
 
-      <Panel className="lg:col-span-2" title="Your nodes">
+      <Panel className="lg:col-span-2" title={t("Your nodes", "你的节点")}>
         {!data ? (
-          <Skeleton rows={2} />
+          <Skeleton rows={2} label={t("Loading", "加载中")} />
         ) : data.nodes.length === 0 ? (
-          <p className="text-[14px] text-muted">No nodes yet.</p>
+          <p className="text-[14px] text-muted">{t("No nodes yet.", "还没有节点。")}</p>
         ) : (
           <ul className="divide-y divide-line">
             {data.nodes.map((n) => {
@@ -1449,21 +1581,21 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
                 <li key={n.node_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <span className="flex items-center gap-3 text-[14px]">
                     <span className="font-mono text-muted">#{n.node_id}</span>
-                    {n.gpu_model ?? "Waiting for agent"}
-                    <Badge tone={n.onchain_status === 2 ? "ok" : n.onchain_status === 1 ? "warn" : "bad"}>{NODE_STATUS[n.onchain_status] ?? "?"}</Badge>
-                    <Badge tone={online ? "ok" : "dim"}>{online ? "online" : "offline"}</Badge>
+                    {n.gpu_model ?? t("Waiting for agent", "等待节点程序")}
+                    <Badge tone={n.onchain_status === 2 ? "ok" : n.onchain_status === 1 ? "warn" : "bad"}>{NODE_STATUS[n.onchain_status] ? t(NODE_STATUS[n.onchain_status]) : "?"}</Badge>
+                    <Badge tone={online ? "ok" : "dim"}>{online ? t("online", "在线") : t("offline", "离线")}</Badge>
                   </span>
                   <span className="flex items-center gap-3 text-[13px] text-muted">
-                    Reputation {(n.reputation / 100).toFixed(0)}%
+                    {t(`Reputation ${(n.reputation / 100).toFixed(0)}%`, `信誉 ${(n.reputation / 100).toFixed(0)}%`)}
                     {n.onchain_status === 3 && (n.spot_failures ?? 0) >= 3 ? (
-                      <span className="text-amber-200">Paused after failed checks</span>
+                      <span className="text-amber-200">{t("Paused after failed checks", "多次检测未通过，已暂停")}</span>
                     ) : (n.onchain_status === 2 || n.onchain_status === 3) && (
                       <button className="text-cyan disabled:opacity-50" disabled={a.busy === `pause${n.node_id}`} onClick={() => setPaused(n.node_id, n.onchain_status === 2)}>
-                        {a.busy === `pause${n.node_id}` ? "Confirming…" : n.onchain_status === 2 ? "Pause" : "Resume"}
+                        {a.busy === `pause${n.node_id}` ? t("Confirming…", "确认中…") : n.onchain_status === 2 ? t("Pause", "暂停") : t("Resume", "恢复")}
                       </button>
                     )}
                     <button className="text-cyan" onClick={() => newToken(n.node_id)}>
-                      New token
+                      {t("New token", "新令牌")}
                     </button>
                   </span>
                 </li>

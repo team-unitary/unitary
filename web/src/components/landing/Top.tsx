@@ -5,6 +5,8 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BRAND, GPUS, NAV, TOKEN } from "@/lib/site";
+import { LangSwitch, useLangTag, useLocalePath, useT } from "@/lib/i18n";
+import { L, type Loc } from "@/lib/locale";
 import { haptic } from "@/components/ui/Button";
 import { LogoMark } from "@/components/ui/LogoMark";
 import { useActiveSection } from "@/components/ui/hooks";
@@ -15,8 +17,9 @@ import { TokenLogo } from "@/components/app/TokenLogo";
 const NAV_IDS = NAV.map((n) => n.id);
 
 export function Logo() {
+  const t = useT();
   return (
-    <a href="#top" className="flex items-center gap-2.5" aria-label={`${BRAND.name} home`}>
+    <a href="#top" className="flex items-center gap-2.5" aria-label={t(`${BRAND.name} home`, `${BRAND.name} 首页`)}>
       <LogoMark className="h-[19px] w-auto text-lp-fg" />
       <span className="font-display text-[19px] font-semibold tracking-[-0.04em]">{BRAND.name}</span>
     </a>
@@ -24,6 +27,8 @@ export function Logo() {
 }
 
 export function Nav() {
+  const t = useT();
+  const lp = useLocalePath();
   const { scrollY } = useScroll();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -54,7 +59,7 @@ export function Nav() {
           scrolled || open ? "border-lp-line bg-lp-bg/80 backdrop-blur-xl backdrop-saturate-150" : "border-transparent bg-transparent",
         )}
       >
-        <nav aria-label="Main" className="mx-auto flex h-16 max-w-[1224px] items-center justify-between px-5 md:h-[72px] md:w-[calc(100%-48px)] md:px-4">
+        <nav aria-label={t("Main", "主导航")} className="mx-auto flex h-16 max-w-[1224px] items-center justify-between px-5 md:h-[72px] md:w-[calc(100%-48px)] md:px-4">
           <Logo />
           <ul className="absolute left-1/2 hidden -translate-x-1/2 items-center md:flex" onMouseLeave={() => setHovered(null)}>
             {NAV.map((n) => (
@@ -70,16 +75,16 @@ export function Nav() {
                   {lit === n.id && (
                     <motion.span layoutId="lp-nav" transition={soft} className="absolute inset-0 rounded-lg bg-white/[0.06]" />
                   )}
-                  <span className="relative">{n.label}</span>
+                  <span className="relative">{t(n.label)}</span>
                 </a>
               </li>
             ))}
           </ul>
           <div className="flex items-center gap-2">
-            <Link href="/docs" className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg lg:block">
-              Docs
+            <Link href={lp("/docs")} className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg lg:block">
+              {t("Docs", "文档")}
             </Link>
-            <Link href="/docs/mcp" className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg min-[1120px]:block">
+            <Link href={lp("/docs/mcp")} className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg min-[1120px]:block">
               MCP
             </Link>
             <a
@@ -88,14 +93,15 @@ export function Nav() {
               rel="noreferrer"
               className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-sky transition-colors hover:text-lp-fg lg:block"
             >
-              Buy {TOKEN.symbol}
+              {t(`Buy ${TOKEN.symbol}`, `购买 ${TOKEN.symbol}`)}
             </a>
-            <Btn href="/app" className="max-md:h-9 max-md:px-3.5 max-md:text-[13.5px]">
-              Launch app
+            <LangSwitch className="hidden px-2 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg md:block lg:px-3" />
+            <Btn href={lp("/app")} className="max-md:h-9 max-md:px-3.5 max-md:text-[13.5px]">
+              {t("Launch app", "打开应用")}
             </Btn>
             <motion.button
               type="button"
-              aria-label={open ? "Close menu" : "Open menu"}
+              aria-label={open ? t("Close menu", "关闭菜单") : t("Open menu", "打开菜单")}
               aria-expanded={open}
               whileTap={{ scale: 0.92 }}
               onClick={() => {
@@ -138,14 +144,14 @@ export function Nav() {
                     }}
                     className="group flex items-center justify-between py-5 font-display text-[28px] font-medium tracking-[-0.04em] active:text-lp-sky"
                   >
-                    {n.label}
+                    {t(n.label)}
                     <Arrow className="size-4 text-lp-dim" />
                   </a>
                 </motion.li>
               ))}
               {[
-                { label: "Docs", href: "/docs" },
-                { label: "MCP", href: "/docs/mcp" },
+                { label: t("Docs", "文档"), href: lp("/docs") },
+                { label: "MCP", href: lp("/docs/mcp") },
               ].map((l, i) => (
                 <motion.li
                   key={l.href}
@@ -174,12 +180,13 @@ export function Nav() {
               transition={{ delay: 0.32, duration: 0.6, ease }}
               className="mt-8 grid gap-2.5 px-5"
             >
-              <Btn href="/app" size="lg" onClick={() => setOpen(false)}>
-                Launch app
+              <Btn href={lp("/app")} size="lg" onClick={() => setOpen(false)}>
+                {t("Launch app", "打开应用")}
               </Btn>
               <Btn href={TOKEN.buyUrl} external variant="line" size="lg" onClick={() => setOpen(false)}>
-                Buy {TOKEN.symbol} on {TOKEN.venue} <Arrow />
+                {t(`Buy ${TOKEN.symbol} on ${TOKEN.venue}`, `在 ${TOKEN.venue} 购买 ${TOKEN.symbol}`)} <Arrow />
               </Btn>
+              <LangSwitch className="mx-auto mt-1 px-4 py-2.5 text-[15px] tracking-[-0.03em] text-lp-muted transition-colors active:text-lp-fg" />
             </motion.div>
           </motion.div>
         )}
@@ -188,29 +195,35 @@ export function Nav() {
   );
 }
 
-const FACTS = ["1 CC = $0.01, fixed", "Billed by the minute", "Unused credits refunded"];
+const FACTS = [
+  L("1 CC = $0.01, fixed", "1 CC = $0.01，价格固定"),
+  L("Billed by the minute", "按分钟计费"),
+  L("Unused credits refunded", "未使用的积分会退还"),
+];
 
 export function Hero() {
+  const t = useT();
+  const lp = useLocalePath();
   return (
     <header id="top" className="relative overflow-hidden">
       <div aria-hidden className="lp-dots absolute inset-x-0 top-0 h-[520px] [mask-image:radial-gradient(60%_70%_at_50%_30%,#000,transparent)]" />
       <div className="lp-wrap pt-[calc(env(safe-area-inset-top)+64px)] md:pt-[72px]">
         <div className="px-5 pt-14 text-center sm:pt-20 md:pt-24">
           <motion.a
-            href="/app"
+            href={lp("/app")}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, ease }}
             className="group mx-auto inline-flex items-center gap-2.5 rounded-full bg-white/[0.05] py-1 pr-3.5 pl-1 text-[13px] text-lp-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] transition-colors hover:bg-white/[0.08]"
           >
-            <span className="rounded-full bg-lp-fg px-2 py-0.5 text-[12px] font-medium text-lp-bg">Live</span>
-            Now on Robinhood Chain
+            <span className="rounded-full bg-lp-fg px-2 py-0.5 text-[12px] font-medium text-lp-bg">{t("Live", "已上线")}</span>
+            {t("Now on Robinhood Chain", "现已登陆 Robinhood Chain")}
             <Arrow className="size-3 text-lp-dim" />
           </motion.a>
 
           <h1 className="mx-auto mt-6 max-w-[820px] font-display text-[42px] leading-[1.02] font-medium tracking-[-0.05em] sm:text-[56px] lg:text-[64px]">
-            <Words mount text="Universal cloud compute," delay={0.1} className="block" />
-            <Words mount text="tokenized." delay={0.34} className="block text-lp-blue [text-shadow:0_0_60px_rgba(42,91,242,0.55)]" />
+            <Words mount text={t("Universal cloud compute,", "通用云算力，")} delay={0.1} className="block" />
+            <Words mount text={t("tokenized.", "代币化。")} delay={0.34} className="block text-lp-blue [text-shadow:0_0_60px_rgba(42,91,242,0.55)]" />
           </h1>
 
           <motion.p
@@ -219,8 +232,10 @@ export function Hero() {
             transition={{ duration: 0.9, delay: 0.5, ease }}
             className="mx-auto mt-5 max-w-[560px] text-[15.5px] leading-[1.5] text-pretty text-lp-muted sm:text-[16px]"
           >
-            One onchain credit for GPUs, 24/7 AI agents and every AI workload. Buy it with USDG, ETH or stock tokens, spend
-            it by the minute, and get back whatever you don&apos;t use.
+            {t(
+              "One onchain credit for GPUs, 24/7 AI agents and every AI workload. Buy it with USDG, ETH or stock tokens, spend it by the minute, and get back whatever you don't use.",
+              "一种链上积分，通用于 GPU、7×24 小时 AI 智能体和各类 AI 任务。用 USDG、ETH 或股票代币购买，按分钟使用，没用完的部分全部退还。",
+            )}
           </motion.p>
 
           <motion.div
@@ -229,11 +244,11 @@ export function Hero() {
             transition={{ duration: 0.9, delay: 0.62, ease }}
             className="mt-8 flex flex-col items-stretch justify-center gap-2.5 sm:flex-row sm:items-center"
           >
-            <Btn href="/app" size="lg">
-              Launch app <Arrow />
+            <Btn href={lp("/app")} size="lg">
+              {t("Launch app", "打开应用")} <Arrow />
             </Btn>
-            <Btn href="/docs" variant="line" size="lg">
-              Read the docs
+            <Btn href={lp("/docs")} variant="line" size="lg">
+              {t("Read the docs", "阅读文档")}
             </Btn>
           </motion.div>
 
@@ -253,9 +268,9 @@ export function Hero() {
             className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[12.5px] text-lp-dim"
           >
             {FACTS.map((f) => (
-              <li key={f} className="flex items-center gap-2">
+              <li key={f.en} className="flex items-center gap-2">
                 <span className="size-1 rounded-full bg-lp-blue" />
-                {f}
+                {t(f)}
               </li>
             ))}
           </motion.ul>
@@ -279,11 +294,12 @@ export function Hero() {
 const ASSETS = ["USDG", "ETH", "TSLA", "NVDA", "AMZN", "MSFT", "GOOGL", "META", "INTC", "ANT"];
 
 export function Assets() {
+  const t = useT();
   const row = [...ASSETS, ...ASSETS];
   return (
     <Section className="py-10 sm:py-12">
       <Reveal>
-        <p className="text-center text-[15px] text-lp-muted">Buy credits with what you already hold</p>
+        <p className="text-center text-[15px] text-lp-muted">{t("Buy credits with what you already hold", "用你已持有的资产购买积分")}</p>
       </Reveal>
       <div className="lp-marquee-mask mt-7 overflow-hidden">
         <ul className="lp-marquee flex w-max items-center">
@@ -305,9 +321,23 @@ export function Assets() {
 
 const FILTERS = ["All", "Datacenter", "Community"] as const;
 const MINUTES = [60, 120, 240, 480];
-const MENU = ["Credits", "Rent", "My GPUs", "API keys", "Earn"];
+const FILTER_LABEL: Record<(typeof FILTERS)[number], Loc> = {
+  All: L("All", "全部"),
+  Datacenter: L("Datacenter", "数据中心"),
+  Community: L("Community", "社区"),
+};
+const MENU = [
+  L("Credits", "积分"),
+  L("Rent", "租用"),
+  L("My GPUs", "我的 GPU"),
+  L("API keys", "API 密钥"),
+  L("Earn", "赚取收益"),
+];
 
 export function AppWindow() {
+  const t = useT();
+  const lp = useLocalePath();
+  const tag = useLangTag();
   const reduce = useReducedMotion();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
@@ -319,15 +349,15 @@ export function AppWindow() {
   const list = GPUS.map((g, i) => ({ ...g, i })).filter(
     (g) =>
       (filter === "All" || (filter === "Community" ? g.source === "Community" : g.source === "Provider")) &&
-      `${g.name} ${g.vram} ${g.region}`.toLowerCase().includes(q.trim().toLowerCase()),
+      `${g.name} ${g.vram} ${t(g.region)}`.toLowerCase().includes(q.trim().toLowerCase()),
   );
   const current = list.find((g) => g.i === sel) ?? list[0];
 
   // Until someone touches it, the selection walks down the list on its own.
   useEffect(() => {
     if (touched || reduce) return;
-    const t = setInterval(() => setSel((s) => (s + 1) % GPUS.length), 2800);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setSel((s) => (s + 1) % GPUS.length), 2800);
+    return () => clearInterval(timer);
   }, [touched, reduce]);
 
   const touch = () => setTouched(true);
@@ -347,8 +377,8 @@ export function AppWindow() {
               {BRAND.name}
             </span>
             {MENU.map((m) => (
-              <span key={m} className={clsx("hidden sm:block", m === "Rent" ? "text-white" : "text-white/55")}>
-                {m}
+              <span key={m.en} className={clsx("hidden sm:block", m.en === "Rent" ? "text-white" : "text-white/55")}>
+                {t(m)}
               </span>
             ))}
           </div>
@@ -368,8 +398,8 @@ export function AppWindow() {
                   touch();
                   setQ(e.target.value);
                 }}
-                placeholder="Search GPUs, try “4090”"
-                aria-label="Search GPUs"
+                placeholder={t("Search GPUs, try “4090”", "搜索 GPU，试试「4090」")}
+                aria-label={t("Search GPUs", "搜索 GPU")}
                 className="min-w-0 flex-1 bg-transparent text-[16px] text-lp-fg outline-none placeholder:text-lp-dim"
               />
               <kbd className="hidden rounded-md bg-white/[0.07] px-2 py-1 font-sans text-[11.5px] text-lp-muted sm:block">⌘ K</kbd>
@@ -388,14 +418,14 @@ export function AppWindow() {
                   className={clsx("relative rounded-lg px-3 py-1.5 text-[13.5px] transition-colors", filter === f ? "text-lp-fg" : "text-lp-muted")}
                 >
                   {filter === f && <motion.span layoutId="lp-filter" transition={soft} className="absolute inset-0 rounded-lg bg-white/[0.09]" />}
-                  <span className="relative">{f}</span>
+                  <span className="relative">{t(FILTER_LABEL[f])}</span>
                 </button>
               ))}
             </div>
 
             <div className="mt-2.5 grid gap-2 md:grid-cols-[0.82fr_1fr]">
               <ul className="rounded-[14px] bg-black/25 p-1.5 md:min-h-[348px]">
-                {list.length === 0 && <li className="px-3 py-10 text-center text-[13.5px] text-lp-dim">No GPU matches that search.</li>}
+                {list.length === 0 && <li className="px-3 py-10 text-center text-[13.5px] text-lp-dim">{t("No GPU matches that search.", "没有符合搜索条件的 GPU。")}</li>}
                 {list.map((g) => {
                   const on = current?.i === g.i;
                   return (
@@ -418,10 +448,10 @@ export function AppWindow() {
                             {g.name} <span className="text-lp-dim">· {g.vram}</span>
                           </span>
                           <span className="block text-[12px] text-lp-dim">
-                            {g.tier} · {g.region}
+                            {t(g.tier)} · {t(g.region)}
                           </span>
                         </span>
-                        <span className="num relative text-[12.5px] text-lp-muted">{g.ccPerHour} CC/h</span>
+                        <span className="num relative text-[12.5px] text-lp-muted">{t(`${g.ccPerHour} CC/h`, `${g.ccPerHour} CC/小时`)}</span>
                       </button>
                     </li>
                   );
@@ -442,16 +472,16 @@ export function AppWindow() {
                         <div>
                           <div className="font-display text-[22px] font-medium tracking-[-0.03em]">{current.name}</div>
                           <div className="mt-0.5 text-[13px] text-lp-muted">
-                            {current.vram} · {current.region}
+                            {current.vram} · {t(current.region)}
                           </div>
                         </div>
-                        <Pill tone={current.source === "Community" ? "dim" : "blue"}>{current.tier}</Pill>
+                        <Pill tone={current.source === "Community" ? "dim" : "blue"}>{t(current.tier)}</Pill>
                       </div>
                       <dl className="mt-4 space-y-2 text-[13.5px]">
                         {[
-                          ["Rate", `${(current.ccPerHour / 60).toFixed(2)} CC per minute`],
-                          ["In dollars", `$${(current.ccPerHour * BRAND.usdPerCredit).toFixed(2)} per hour`],
-                          ["Access", "SSH and Jupyter"],
+                          [t("Rate", "费率"), t(`${(current.ccPerHour / 60).toFixed(2)} CC per minute`, `每分钟 ${(current.ccPerHour / 60).toFixed(2)} CC`)],
+                          [t("In dollars", "折合美元"), t(`$${(current.ccPerHour * BRAND.usdPerCredit).toFixed(2)} per hour`, `每小时 $${(current.ccPerHour * BRAND.usdPerCredit).toFixed(2)}`)],
+                          [t("Access", "访问方式"), t("SSH and Jupyter", "SSH 和 Jupyter")],
                         ].map(([k, v]) => (
                           <div key={k} className="flex justify-between gap-4">
                             <dt className="text-lp-dim">{k}</dt>
@@ -462,10 +492,10 @@ export function AppWindow() {
                     </motion.div>
                   </AnimatePresence>
                 ) : (
-                  <div className="py-10 text-center text-[13.5px] text-lp-dim">Pick a GPU to see its price.</div>
+                  <div className="py-10 text-center text-[13.5px] text-lp-dim">{t("Pick a GPU to see its price.", "选择一台 GPU 查看价格。")}</div>
                 )}
 
-                <div className="mt-4 text-[12px] text-lp-dim">Minutes to prepay</div>
+                <div className="mt-4 text-[12px] text-lp-dim">{t("Minutes to prepay", "预付分钟数")}</div>
                 <div className="mt-2 grid grid-cols-4 gap-1.5">
                   {MINUTES.map((m) => (
                     <button
@@ -486,27 +516,27 @@ export function AppWindow() {
                 </div>
 
                 <div className="mt-3 flex items-center justify-between text-[13.5px]">
-                  <span className="text-lp-muted">Auto-renew from wallet</span>
-                  <Toggle on={renew} onChange={(v) => { touch(); setRenew(v); }} label="Auto-renew" />
+                  <span className="text-lp-muted">{t("Auto-renew from wallet", "从钱包自动续费")}</span>
+                  <Toggle on={renew} onChange={(v) => { touch(); setRenew(v); }} label={t("Auto-renew", "自动续费")} />
                 </div>
 
                 <div className="mt-auto flex items-end justify-between gap-3 pt-5">
                   <div>
-                    <div className="text-[12px] text-lp-dim">Locked in escrow</div>
+                    <div className="text-[12px] text-lp-dim">{t("Locked in escrow", "锁定在托管合约中")}</div>
                     <div className="num font-display text-[24px] font-medium tracking-[-0.03em]">
-                      {lock.toLocaleString("en-US")} <span className="text-[14px] text-lp-muted">CC</span>
+                      {lock.toLocaleString(tag)} <span className="text-[14px] text-lp-muted">CC</span>
                     </div>
                   </div>
-                  <Btn href="/app" variant="blue">
-                    Rent now <Arrow />
+                  <Btn href={lp("/app")} variant="blue">
+                    {t("Rent now", "立即租用")} <Arrow />
                   </Btn>
                 </div>
               </div>
             </div>
 
             <div className="flex items-center justify-between px-2 pt-2.5 pb-0.5 text-[11.5px] text-lp-dim">
-              <span>Indicative rates · unused minutes refunded</span>
-              <span className="hidden sm:block">Settled onchain every 15 minutes</span>
+              <span>{t("Indicative rates · unused minutes refunded", "参考价格 · 未使用的分钟数会退还")}</span>
+              <span className="hidden sm:block">{t("Settled onchain every 15 minutes", "每 15 分钟链上结算一次")}</span>
             </div>
           </div>
         </div>
