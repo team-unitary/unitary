@@ -79,7 +79,7 @@ export function Nav() {
             <Link href="/docs" className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg lg:block">
               Docs
             </Link>
-            <Link href="/docs/mcp" className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg lg:block">
+            <Link href="/docs/mcp" className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg min-[1120px]:block">
               MCP
             </Link>
             <a
