@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { BRAND, CC_USES } from "@/lib/site";
 import { CONTRACTS, NETWORK, PAYMENT_TOKENS, addressUrl } from "@/lib/network";
+import { TokenLogo } from "@/components/app/TokenLogo";
 import { A, B, Callout, Cards, Code, H3, Mono, P, Steps, Table, UL } from "./kit";
 
 export type DocSection = { id: string; title: string; body: ReactNode };
@@ -277,7 +278,14 @@ export const DOCS: DocPage[] = [
           <>
             <Table
               head={["Token", "Name", "Contract"]}
-              rows={PAYMENT_TOKENS.map((t) => [t.symbol, t.name, t.address ? <Addr key="a" a={t.address} /> : "Native token"])}
+              rows={PAYMENT_TOKENS.map((t) => [
+              <span key="s" className="flex items-center gap-2">
+                <TokenLogo symbol={t.symbol} size={20} />
+                {t.symbol}
+              </span>,
+              t.name,
+              t.address ? <Addr key="a" a={t.address} /> : "Native token",
+            ])}
             />
             <P>The app only lists tokens it can swap at a fair price. Always check the token address in your wallet against this table.</P>
           </>
@@ -923,7 +931,14 @@ export const DOCS: DocPage[] = [
         body: (
           <Table
             head={["Token", "Name", "Address"]}
-            rows={PAYMENT_TOKENS.map((t) => [t.symbol, t.name, t.address ? <Addr key="a" a={t.address} /> : "Native token"])}
+            rows={PAYMENT_TOKENS.map((t) => [
+              <span key="s" className="flex items-center gap-2">
+                <TokenLogo symbol={t.symbol} size={20} />
+                {t.symbol}
+              </span>,
+              t.name,
+              t.address ? <Addr key="a" a={t.address} /> : "Native token",
+            ])}
           />
         ),
       },

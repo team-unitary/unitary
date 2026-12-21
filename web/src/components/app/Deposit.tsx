@@ -8,6 +8,7 @@ import type { Address } from "viem";
 import { BRAND } from "@/lib/site";
 import { ABI, api, ensureAllowance, friendlyError, txUrl, type Session } from "@/lib/unitary";
 import { Badge, Btn, Field, Notice, Panel, Skeleton, inputCls } from "./kit";
+import { TokenLogo } from "./TokenLogo";
 
 type Asset = { symbol: string; name: string; address: Address; decimals: number; kind: "usdg" | "eth" | "stock"; balance: string };
 type Quote = {
@@ -171,8 +172,11 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                   sel?.symbol === a.symbol ? "border-cyan/60 bg-cyan/[0.07]" : "border-line bg-white/[0.02] hover:bg-white/[0.05]",
                 )}
               >
-                <div className="text-[14px] font-medium">{a.symbol}</div>
-                <div className="truncate text-[11px] text-dim">{Number(a.balance) > 0 ? num(a.balance, 4) : a.name}</div>
+                <div className="flex items-center gap-1.5">
+                  <TokenLogo symbol={a.symbol} size={20} />
+                  <span className="truncate text-[14px] font-medium">{a.symbol}</span>
+                </div>
+                <div className="mt-1 truncate text-[11px] text-dim">{Number(a.balance) > 0 ? num(a.balance, 4) : a.name}</div>
               </button>
             ))}
           </div>
@@ -248,7 +252,8 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                 </div>
   
                 <div className="mt-5 text-center">
-                  <div className="text-[13px] text-muted">
+                  <div className="flex items-center justify-center gap-2 text-[13px] text-muted">
+                    <TokenLogo symbol={quote.asset.symbol} size={20} />
                     You pay {num(quote.amountIn, 6)} {quote.asset.symbol}
                   </div>
                   <div className="mt-1 text-[40px] leading-none font-medium tracking-[-0.03em] text-cyan tabular-nums">{num(quote.credits)}</div>
@@ -265,7 +270,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                     </>
                   )}
                   <Line k="Guaranteed minimum" v={`${num(quote.minCredits)} ${BRAND.credit}`} />
-                  <Line k="Fees" v="Uniswap pool fee only" />
+                  <Line k="Fees" v={quote.asset.symbol === "USDG" ? "None" : "Uniswap pool fee only"} />
                 </dl>
   
                 {quote.spend.length > 0 && (
@@ -283,8 +288,14 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                 )}
   
                 <p className="mt-4 text-[12px] leading-relaxed text-dim">
+                  {quote.asset.symbol === "USDG" ? (
+                    <>Your USDG goes to the vault and credits are minted at the fixed price in one transaction. No swap, no slippage.</>
+                  ) : (
+                    <>
                   Your {quote.asset.symbol} is swapped to USDG on Uniswap and credits are minted in one transaction. If the price drops more than {quote.slippagePct}% before it
                   confirms, it cancels and you keep your tokens.
+                    </>
+                  )}
                 </p>
   
                 {err && (
