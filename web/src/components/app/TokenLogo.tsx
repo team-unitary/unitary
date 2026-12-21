@@ -14,10 +14,12 @@ export const MARKS: Record<string, { title: string; bg: string; fg: string; path
   ETH: { title: "Ethereum", bg: "#627EEA", fg: "#ffffff", path: "M11.944 17.97L4.58 13.62 11.943 24l7.37-10.38-7.372 4.35h.003zM12.056 0L4.69 12.223l7.365 4.354 7.365-4.35L12.056 0z" },
 };
 
-// Logos kept as image files: USDG is the issuer's token image (from CoinGecko), Microsoft and Amazon are the
+// Logos kept as image files: USDG is the issuer's token image (from CoinGecko), UNTR is the token's own image (the one
+// it was launched with on Pons, cropped to the mark), Microsoft and Amazon are the
 // public-domain marks on Wikimedia Commons. `scale` is how much of the badge the image fills.
 export const IMAGES: Record<string, { title: string; src: string; bg: string; scale: number }> = {
   USDG: { title: "Global Dollar", src: "/tokens/usdg.png", bg: "#2f3d12", scale: 1 },
+  UNTR: { title: "Unitary", src: "/tokens/untr.png", bg: "#05070f", scale: 1 },
   MSFT: { title: "Microsoft", src: "/tokens/msft.svg", bg: "#ffffff", scale: 0.54 },
   AMZN: { title: "Amazon", src: "/tokens/amzn.svg", bg: "#ffffff", scale: 0.62 },
 };
