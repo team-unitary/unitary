@@ -13,7 +13,7 @@
 import { formatUnits, keccak256, parseUnits, toHex, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { Ctx } from "../context.ts";
-import { aiEnabled } from "./ai.ts";
+import { aiEnabled, listAiModels } from "./ai.ts";
 
 export class TaskError extends Error {}
 
@@ -94,7 +94,8 @@ async function check(ctx: Ctx, id: TaskId, wallet: string, bought: bigint): Prom
 function offered(ctx: Ctx): Array<{ id: TaskId; reward: bigint }> {
   const rewards = parseRewards(ctx.cfg.TASK_REWARDS_USDG);
   return TASK_IDS.filter((id) => rewards.has(id))
-    .filter((id) => (id === "use-ai" ? aiEnabled(ctx) : id === "earn-gpu" ? ctx.cfg.COMMUNITY_ENABLED : true))
+    // Same test as the app's AI tab (/v1/config aiModels): a task must never point at a tab that is hidden.
+    .filter((id) => (id === "use-ai" ? aiEnabled(ctx) && listAiModels().length > 0 : id === "earn-gpu" ? ctx.cfg.COMMUNITY_ENABLED : true))
     .map((id) => ({ id, reward: rewards.get(id)! }));
 }
 
