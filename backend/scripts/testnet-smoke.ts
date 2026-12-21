@@ -136,7 +136,8 @@ try {
     assert.ok(s.status < 300, JSON.stringify(s.body));
     const j = await until("job closed", async () => {
       const r = await api<{ status: string; settledMinutes: number; closedTx: string | null }>(`/v1/jobs/${jobId}`, { token });
-      return r.body.status === "closed" && r.body;
+      // The orchestrator marks the job closed first; the indexer adds the receipt tx a moment later.
+      return r.body.status === "closed" && !!r.body.closedTx && r.body;
     }, 180_000);
     const refund = (await ccOf()) - before;
     assert.ok(refund > 0n, "expected a refund of unused minutes");

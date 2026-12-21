@@ -75,6 +75,7 @@ const Env = z.object({
   SETTLE_EVERY_MINUTES: z.coerce.number().default(15),
   ORCHESTRATOR_INTERVAL_MS: z.coerce.number().default(3_000),
   INDEXER_INTERVAL_MS: z.coerce.number().default(2_000),
+  MAX_LISTINGS_PER_PROVIDER: z.coerce.number().int().min(1).default(40), // one per GPU model (cheapest available), capped
   LISTING_SYNC_INTERVAL_MS: z.coerce.number().default(3_600_000),
   NODE_OFFLINE_AFTER_MS: z.coerce.number().default(180_000),
   LOW_BALANCE_AGENT_MINUTES: z.coerce.number().default(120),

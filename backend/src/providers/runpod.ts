@@ -4,20 +4,18 @@ import { ProviderError, type InstanceStatus, type LaunchSpec, type Offer, type P
  * Runpod adapter (Secure Cloud, on-demand only; never interruptible/spot).
  * - Offers: REST v2 catalog `GET https://api.runpod.io/v2/catalog/gpus` (list price per GPU-hour + stock level),
  *   falling back to the GraphQL `gpuTypes` query if the catalog call fails for a non-auth reason.
- * - Pods: REST v1 `https://rest.runpod.io/v1/pods` (create / get / delete).
+ * - Pods: REST v2 `https://api.runpod.io/v2/pods` (create / get / delete). The old v1 host rest.runpod.io no longer exists.
  * Auth everywhere: `Authorization: Bearer <api key>`.
  * Billing runs from the Runpod account's prepaid balance; keep it topped up (see admin balance check).
- * Docs: https://docs.runpod.io/api-reference/openapi.json (v1), https://docs.runpod.io/api-reference-v2/openapi.json (v2).
+ * Docs: https://docs.runpod.io/api-reference-v2/openapi.json
  */
 
+type RunPodSshEndpoint = { host?: string; port?: number; username?: string; command?: string };
 type RunPodPod = {
   id?: string;
-  desiredStatus?: string; // RUNNING | EXITED | TERMINATED
-  publicIp?: string | null;
-  portMappings?: Record<string, number> | null;
+  status?: string; // PROVISIONING | STARTING | RUNNING | EXITED | ERROR | TERMINATED
   ports?: string[] | null;
-  lastStartedAt?: string | null;
-  lastStatusChange?: string | null;
+  ssh?: { proxy?: RunPodSshEndpoint | null; direct?: RunPodSshEndpoint | null } | null;
 };
 
 const NO_CAPACITY_RE = /no (longer any )?(instances|machines|gpus?) (are )?available|not enough (free )?(gpus?|capacity)|insufficient capacity|no capacity|out of stock|could not (be )?placed/i;
@@ -25,7 +23,6 @@ const NO_CAPACITY_RE = /no (longer any )?(instances|machines|gpus?) (are )?avail
 export class RunPodProvider implements ProviderAdapter {
   readonly id = "runpod";
   private key: string;
-  private rest = "https://rest.runpod.io/v1";
   private api = "https://api.runpod.io";
   private gql = "https://api.runpod.io/graphql";
 
@@ -64,7 +61,8 @@ export class RunPodProvider implements ProviderAdapter {
     if (res.status === 404) throw new ProviderError(msg, false);
     if (NO_CAPACITY_RE.test(detail)) throw new ProviderError(`runpod ${init.op}: no capacity: ${detail.slice(0, 200)}`, false);
     if (res.status === 429 || res.status >= 500) throw new ProviderError(msg, true);
-    // 400 on create covers both "request breaks a rule" and "no capacity" (Runpod docs); neither is fixed by retrying the same request.
+    // 400 on create covers both "request breaks a rule" and "no capacity" (Runpod docs); 422 is a contract violation.
+    // Neither is fixed by retrying the same request.
     throw new ProviderError(msg, false);
   }
 
@@ -130,63 +128,56 @@ export class RunPodProvider implements ProviderAdapter {
       }));
   }
 
-  /** https://docs.runpod.io/api-reference/pods/POST/pods (schema PodCreateInput) */
+  /** POST /v2/pods (schema CreatePodRequest): https://docs.runpod.io/api-reference-v2/openapi.json */
   async create(spec: LaunchSpec) {
-    const env: Record<string, string> = { ...spec.env };
+    if (spec.providerRef === "cpu") throw new ProviderError("runpod: CPU pods are not offered through this adapter", false);
+    const env: Record<string, string> = Object.fromEntries(Object.entries(spec.env).map(([k, v]) => [k, String(v)]));
     const ports = normalizePorts(spec.ports);
     if (spec.sshPublicKey) {
-      // PUBLIC_KEY: read by Runpod images' start scripts for full SSH over the public IP.
+      // Runpod's official images start sshd from PUBLIC_KEY. We set it ourselves (the renter's key) and never use
+      // `startSsh`, which would inject the account's registered keys instead.
       // SSH_PUBLIC_KEY: overrides the account keys for Runpod's proxied "basic SSH".
-      // https://docs.runpod.io/pods/configuration/use-ssh
       env.PUBLIC_KEY = spec.sshPublicKey;
       env.SSH_PUBLIC_KEY = spec.sshPublicKey;
       if (!ports.some((p) => p.startsWith("22/"))) ports.push("22/tcp");
     }
-    const isCpu = spec.providerRef === "cpu";
-    const body: Record<string, unknown> = {
+    const body = {
       name: `unitary-job-${spec.jobId}`,
-      imageName: spec.image,
-      cloudType: "SECURE",
-      interruptible: false,
-      computeType: isCpu ? "CPU" : "GPU",
-      containerDiskInGb: 40,
-      volumeInGb: spec.kind === "agent" ? 20 : 50,
-      volumeMountPath: "/workspace",
+      image: spec.image,
+      cloud: "SECURE", // on-demand, Runpod-owned hardware
+      gpu: { id: spec.providerRef, count: 1 },
+      disk: 40,
+      mounts: { persistent: { size: spec.kind === "agent" ? 20 : 50, path: "/workspace" } },
       ports,
       env,
     };
-    if (!isCpu) {
-      body.gpuTypeIds = [spec.providerRef];
-      body.gpuCount = 1;
-    }
-    const { body: pod } = await this.call(`${this.rest}/pods`, { method: "POST", body: JSON.stringify(body), op: "create pod" });
+    const { body: pod } = await this.call(`${this.api}/v2/pods`, { method: "POST", body: JSON.stringify(body), op: "create pod" });
     const id = (pod as RunPodPod | null)?.id;
     if (!id) throw new ProviderError("runpod create pod: no pod id returned (likely no capacity for this GPU type)", false);
     return { instanceId: id };
   }
 
-  /** https://docs.runpod.io/api-reference/pods/GET/pods/podId (schema Pod) */
+  /** GET /v2/pods/{id} (schema Pod). Status: PROVISIONING | STARTING | RUNNING | EXITED | ERROR | TERMINATED. */
   async status(instanceId: string): Promise<InstanceStatus> {
     let pod: RunPodPod | null;
     try {
-      pod = (await this.call(`${this.rest}/pods/${encodeURIComponent(instanceId)}`, { method: "GET", op: "get pod" })).body as RunPodPod | null;
+      pod = (await this.call(`${this.api}/v2/pods/${encodeURIComponent(instanceId)}`, { method: "GET", op: "get pod" })).body as RunPodPod | null;
     } catch (e) {
       if (e instanceof ProviderError && / -> 404/.test(e.message)) return { state: "stopped" };
       throw e;
     }
     if (!pod || typeof pod !== "object" || !pod.id) return { state: "stopped" };
-    const s = (pod.desiredStatus ?? "").toUpperCase();
+    const s = (pod.status ?? "").toUpperCase();
     if (s === "TERMINATED") return { state: "stopped" };
-    if (s === "EXITED") return { state: "failed", error: `pod exited${pod.lastStatusChange ? `: ${pod.lastStatusChange}` : ""}` };
+    if (s === "EXITED") return { state: "failed", error: "pod exited" };
+    if (s === "ERROR") return { state: "failed", error: "pod is in an error state" };
     if (s !== "RUNNING") return { state: "provisioning" };
 
-    const mappings = pod.portMappings ?? {};
     const podPorts = pod.ports ?? [];
     const wantsSsh = podPorts.some((p) => p.startsWith("22/"));
-    const sshPort = mappings["22"];
-    // publicIp and portMappings are empty while the pod is still initializing.
-    if (wantsSsh && !(pod.publicIp && sshPort)) return { state: "provisioning" };
-    if (!wantsSsh && !pod.publicIp && Object.keys(mappings).length === 0) return { state: "provisioning" };
+    // ssh.direct (public IP + mapped port for 22/tcp) appears a little after the pod turns RUNNING.
+    const direct = pod.ssh?.direct;
+    if (wantsSsh && !(direct?.host && direct.port)) return { state: "provisioning" };
 
     const urls: Record<string, string> = {};
     for (const p of podPorts) {
@@ -196,16 +187,16 @@ export class RunPodProvider implements ProviderAdapter {
     return {
       state: "running",
       access: {
-        ssh: pod.publicIp && sshPort ? `ssh root@${pod.publicIp} -p ${sshPort}` : undefined,
+        ssh: direct?.host && direct.port ? `ssh ${direct.username || "root"}@${direct.host} -p ${direct.port}` : undefined,
         urls: Object.keys(urls).length ? urls : undefined,
       },
     };
   }
 
-  /** DELETE terminates the pod (stops billing). https://docs.runpod.io/api-reference/pods/DELETE/pods/podId */
+  /** DELETE /v2/pods/{id} terminates the pod for good (stops billing). */
   async stop(instanceId: string) {
     try {
-      await this.call(`${this.rest}/pods/${encodeURIComponent(instanceId)}`, { method: "DELETE", op: "delete pod" });
+      await this.call(`${this.api}/v2/pods/${encodeURIComponent(instanceId)}`, { method: "DELETE", op: "delete pod" });
     } catch (e) {
       if (!(e instanceof ProviderError && / -> 404/.test(e.message))) throw e;
     }

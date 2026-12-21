@@ -42,6 +42,21 @@ async function cancelOnchain(ctx: Ctx, j: JobRow, reason: string) {
   ctx.log("orchestrator", "job cancelled + refunded", { jobId: j.job_id, reason });
 }
 
+/**
+ * Delete the job's machine at the provider. Returns false if the provider did not confirm it, so the caller leaves
+ * the job as it is and the next tick tries again. A job must never be closed or cancelled while its machine may
+ * still exist: the user would be refunded and the provider would keep billing us.
+ */
+async function stopMachine(ctx: Ctx, j: JobRow): Promise<boolean> {
+  try {
+    await ctx.providers.get(j.provider!)!.stop(j.instance_id!);
+    return true;
+  } catch (e) {
+    ctx.log("orchestrator", "machine stop failed, will retry", { jobId: j.job_id, provider: j.provider, instanceId: j.instance_id, error: (e as Error).message });
+    return false;
+  }
+}
+
 async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; launch: LaunchSpec } | { error: string }> {
   const listing = await ctx.db.one<{ provider: string; provider_ref: string; region: string; available: boolean; source: string }>(
     "SELECT provider, provider_ref, region, available, source FROM listings WHERE listing_id = $1",
@@ -70,12 +85,13 @@ async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; lau
   const kind = spec?.kind ?? "gpu";
   const env: Record<string, string> = spec?.env_ciphertext ? JSON.parse(ctx.box.decrypt(spec.env_ciphertext)) : {};
   if (spec?.byok_key_id) Object.assign(env, await keyEnvFor(ctx, j.wallet, spec.byok_key_id));
-  env.UNITARY_JOB_ID = j.job_id;
+  // job_id comes back from Postgres as a number; providers reject non-string env values (Shadeform: 400 Bad Request).
+  env.UNITARY_JOB_ID = String(j.job_id);
 
   return {
     provider: listing.provider,
     launch: {
-      jobId: j.job_id,
+      jobId: String(j.job_id),
       kind,
       image: spec?.image ?? (kind === "agent" ? ctx.cfg.DEFAULT_AGENT_IMAGE : ctx.cfg.DEFAULT_GPU_IMAGE),
       env,
@@ -114,6 +130,8 @@ export async function orchestrateOnce(ctx: Ctx) {
       const retryable = e instanceof ProviderError && e.retryable;
       const attempts = j.provision_attempts + 1;
       await db.query("UPDATE jobs SET provision_attempts = $2, last_error = $3 WHERE job_id = $1", [j.job_id, attempts, (e as Error).message]);
+      // The user only sees a generic reason; the provider's own words must be in the log to debug a failed start.
+      ctx.log("orchestrator", "provision failed", { jobId: j.job_id, provider: plan.provider, attempt: attempts, retryable, error: (e as Error).message });
       if (!retryable || attempts >= MAX_PROVISION_ATTEMPTS) await cancelOnchain(ctx, j, "provider could not start the machine");
     }
   }
@@ -130,10 +148,10 @@ export async function orchestrateOnce(ctx: Ctx) {
       await notify(ctx, j.wallet, "job_running", `Job #${j.job_id} is running.`, j.job_id);
       ctx.log("orchestrator", "running", { jobId: j.job_id });
     } else if (st.state === "failed" || st.state === "stopped" || Date.now() - new Date(j.opened_at).getTime() > PROVISION_TIMEOUT_MS) {
-      await adapter.stop(j.instance_id!).catch(() => undefined);
+      if (!(await stopMachine(ctx, j))) continue;
       await cancelOnchain(ctx, j, st.error ?? "machine did not start in time");
     } else if (j.stop_requested) {
-      await adapter.stop(j.instance_id!).catch(() => undefined);
+      if (!(await stopMachine(ctx, j))) continue;
       await cancelOnchain(ctx, j, "stopped before start");
     }
   }
@@ -145,11 +163,9 @@ export async function orchestrateOnce(ctx: Ctx) {
 }
 
 async function finalize(ctx: Ctx, j: JobRow) {
-  const adapter = ctx.providers.get(j.provider!)!;
-  if (j.status === "running") {
-    await ctx.db.query("UPDATE jobs SET status = 'stopping' WHERE job_id = $1", [j.job_id]);
-    await adapter.stop(j.instance_id!);
-  }
+  if (j.status === "running") await ctx.db.query("UPDATE jobs SET status = 'stopping' WHERE job_id = $1", [j.job_id]);
+  // Also for a job already 'stopping': an earlier stop may have failed (stop is safe to repeat; "not found" counts as stopped).
+  if (!(await stopMachine(ctx, j))) return;
   const minutes = Math.min(j.used_minutes, j.max_minutes);
   const onchain = await ctx.chain.read<{ status: number }>("JobEscrow", "getJob", [BigInt(j.job_id)]);
   if (onchain.status !== 1) {

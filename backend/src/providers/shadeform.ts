@@ -157,7 +157,7 @@ export class ShadeformProvider implements ProviderAdapter {
         type: "docker",
         docker_configuration: {
           image: spec.image,
-          envs: Object.entries(spec.env).map(([name, value]) => ({ name, value })),
+          envs: Object.entries(spec.env).map(([name, value]) => ({ name, value: String(value) })),
           // Containers run with --network=host by default, so container ports are already the VM's ports.
         },
       },

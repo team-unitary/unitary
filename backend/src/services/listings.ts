@@ -1,5 +1,6 @@
 import { keccak256, toHex } from "viem";
 import type { Ctx } from "../context.ts";
+import type { Offer } from "../providers/types.ts";
 
 export const listingIdFor = (provider: string, ref: string) => keccak256(toHex(`provider:${provider}:${ref}`));
 export const communityListingId = (nodeId: bigint | string) => keccak256(toHex(`community:node:${nodeId}`));
@@ -31,6 +32,22 @@ function movedEnough(a: bigint, b: bigint | null, thresholdBps: number): boolean
   return diff * 10_000n > b * BigInt(thresholdBps);
 }
 
+/**
+ * One listing per GPU model per provider: the cheapest offer that is available now, at most `max` of them.
+ * Every listing costs an onchain price write, and marketplaces return one offer per cloud, machine type and region
+ * (hundreds), so the raw list must never go onchain as is. Ties go to the lower providerRef so the pick is stable.
+ */
+export function pickOffers(offers: Offer[], max: number): Offer[] {
+  const best = new Map<string, Offer>();
+  for (const o of offers) {
+    if (!o.available || !(o.costUsdPerHour > 0)) continue;
+    const key = o.gpuName.trim().toLowerCase();
+    const cur = best.get(key);
+    if (!cur || o.costUsdPerHour < cur.costUsdPerHour || (o.costUsdPerHour === cur.costUsdPerHour && o.providerRef < cur.providerRef)) best.set(key, o);
+  }
+  return [...best.values()].sort((a, b) => a.costUsdPerHour - b.costUsdPerHour || a.providerRef.localeCompare(b.providerRef)).slice(0, Math.max(0, max));
+}
+
 /** Pull offers from every provider, store them, and push changed prices onchain. */
 export async function syncListings(ctx: Ctx): Promise<{ updated: number; seen: number }> {
   const usdgPerCredit = await ctx.chain.read<bigint>("PricingConfig", "usdgPerCredit");
@@ -40,7 +57,9 @@ export async function syncListings(ctx: Ctx): Promise<{ updated: number; seen: n
     if (pid === "community") continue;
     let offers;
     try {
-      offers = await adapter.listOffers();
+      const all = await adapter.listOffers();
+      offers = pickOffers(all, ctx.cfg.MAX_LISTINGS_PER_PROVIDER);
+      if (offers.length < all.length) ctx.log("listings", "offers filtered", { provider: pid, offered: all.length, listed: offers.length });
     } catch (e) {
       ctx.log("listings", "offer fetch failed", { provider: pid, error: (e as Error).message });
       continue;
