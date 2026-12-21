@@ -31,6 +31,7 @@ import {
 import { Badge, Btn, Field, Notice, Panel, Skeleton, Stat, inputCls, useAction } from "./kit";
 import { AiModelsTab } from "./AiModels";
 import { Deposit } from "./Deposit";
+import { EarnGuide, RentGuide } from "./Guides";
 import type { WalletCtl } from "./PrivyWallet";
 
 type Tab = "credits" | "rent" | "ai" | "jobs" | "keys" | "earn";
@@ -613,6 +614,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
   const [keys, setKeys] = useState<Array<{ id: string; provider: string; last4: string; status: string }>>([]);
   const [quote, setQuote] = useState<{ cost: string; fromBonus: string; fromCredits: string; costWei: string }>();
   const [filter, setFilter] = useState<"all" | "provider" | "community">("all");
+  const [guideOpen, setGuideOpen] = useState(false);
   const a = useAction();
   const configRef = useRef<HTMLDivElement>(null);
   const configSeen = useInView(configRef, { margin: "0px 0px -35% 0px" });
@@ -818,6 +820,8 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
         </div>
       </Panel>
       </div>
+
+      <RentGuide className="lg:col-span-2" open={guideOpen} onToggle={() => setGuideOpen((o) => !o)} />
     </div>
   );
 }
@@ -849,6 +853,7 @@ const STATUS_TONE: Record<string, "ok" | "warn" | "bad" | "info" | "dim"> = {
 function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> }) {
   const [jobs, setJobs] = useState<Job[]>();
   const [access, setAccess] = useState<Record<string, { ssh?: string; urls?: Record<string, string> }>>({});
+  const [guideOpen, setGuideOpen] = useState<boolean>();
   const a = useAction();
 
   const load = useCallback(() => api<Job[]>("/v1/jobs").then(setJobs).catch(() => undefined), []);
@@ -872,7 +877,15 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
     });
 
   if (!jobs) return <Panel><Skeleton rows={2} /></Panel>;
-  if (jobs.length === 0) return <Panel title="No jobs yet" sub="Rent a GPU or start an agent and it shows up here." ><span /></Panel>;
+  // New renters see the guide open; once a job has been through its whole life it folds away.
+  const guide = <RentGuide open={guideOpen ?? !jobs.some((j) => j.status === "closed")} onToggle={() => setGuideOpen((o) => !(o ?? !jobs.some((j) => j.status === "closed")))} />;
+  if (jobs.length === 0)
+    return (
+      <div className="space-y-3">
+        <Panel title="No jobs yet" sub="Rent a GPU or start an agent and it shows up here."><span /></Panel>
+        {guide}
+      </div>
+    );
 
   return (
     <div className="space-y-3">
@@ -937,6 +950,7 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           </Panel>
         );
       })}
+      {guide}
     </div>
   );
 }
@@ -1045,6 +1059,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
   const [data, setData] = useState<{ nodes: NodeRow[]; earnings: { unclaimedCC: string; claimableAsUsdgCC: string } }>();
   const [gpu, setGpu] = useState("RTX 4090 24GB");
   const [token, setToken] = useState<{ nodeId: string; token: string }>();
+  const [guideOpen, setGuideOpen] = useState<boolean>();
   const a = useAction();
   const c = s.cfg.contracts;
   const [now, setNow] = useState(0);
@@ -1120,6 +1135,9 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
   const matured = Number(data?.earnings.claimableAsUsdgCC ?? 0);
   const asCC = unclaimed * (1 + eco.ccPayoutBonusBps / 10_000);
 
+  // Open until this wallet has a node that is live; after that it folds away.
+  const guideIsOpen = guideOpen ?? !data?.nodes.some((n) => n.onchain_status === 2);
+
   const apiUrl = typeof window !== "undefined" ? (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787") : "";
 
   return (
@@ -1186,12 +1204,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           <Btn onClick={register} busy={a.busy === "reg"} className="w-full">
             Register node
           </Btn>
-          <ol className="space-y-1 text-[12px] leading-relaxed text-dim">
-            <li>1. Register the machine onchain with this wallet.</li>
-            <li>2. Run the one-line agent command we give you on the GPU box.</li>
-            <li>3. It passes a short benchmark and goes live in the Rent list.</li>
-            <li>4. Renters pay {BRAND.credit} into escrow and your share lands in Earnings.</li>
-          </ol>
+          <p className="text-[12px] leading-relaxed text-dim">First time? The step-by-step guide is right below.</p>
         </div>
       </Panel>
 
@@ -1210,6 +1223,8 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           </div>
         </Panel>
       )}
+
+      <EarnGuide className="lg:col-span-2" open={guideIsOpen} onToggle={() => setGuideOpen(!guideIsOpen)} sharePct={sharePct} bonusPct={bonusPct} holdLabel={holdLabel} />
 
       <Panel className="lg:col-span-2" title="Your nodes">
         {!data ? (
