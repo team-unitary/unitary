@@ -157,7 +157,7 @@ export const DOCS: DocPage[] = [
                 title: "Connect to it",
                 body: (
                   <>
-                    Your job appears in <B>My jobs</B>. When its status turns <Mono>running</Mono>, press <B>Connect</B> to get the SSH command and the links to any web
+                    Your machine appears in <B>My GPUs</B>. When its status turns <Mono>running</Mono>, press <B>Connect</B> to get the SSH command and the links to any web
                     ports, such as Jupyter.
                   </>
                 ),
@@ -632,7 +632,7 @@ export const DOCS: DocPage[] = [
         title: "Connecting to your machine",
         body: (
           <P>
-            Open <B>My jobs</B>. A job moves through <Mono>opened</Mono>, <Mono>provisioning</Mono> and <Mono>running</Mono>. Once it is running, press <B>Connect</B> to
+            Open <B>My GPUs</B>. A machine moves through <Mono>opened</Mono>, <Mono>provisioning</Mono> and <Mono>running</Mono>. Once it is running, press <B>Connect</B> to
             see the SSH command and a link for each open web port, such as Jupyter. Access details are shown only to the wallet that owns the job.
           </P>
         ),

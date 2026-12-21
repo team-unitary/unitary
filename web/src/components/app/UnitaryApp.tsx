@@ -31,15 +31,17 @@ import {
 import { Badge, Btn, Field, Notice, Panel, Select, Skeleton, Stat, inputCls, useAction } from "./kit";
 import { AiModelsTab } from "./AiModels";
 import { Deposit } from "./Deposit";
+import { MyGpusTab } from "./MyGpus";
 import { EarnGuide, RentGuide } from "./Guides";
 import type { WalletCtl } from "./PrivyWallet";
 
-type Tab = "credits" | "rent" | "ai" | "jobs" | "keys" | "earn";
+type Tab = "credits" | "rent" | "gpus" | "ai" | "jobs" | "keys" | "earn";
 const ic = { stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 // `short` and `icon` are for the phone tab bar.
 const TABS: Array<{ id: Tab; label: string; short: string; icon: ReactNode }> = [
   { id: "credits", label: "Credits", short: "Credits", icon: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM14.6 9.4a3 3 0 100 5.2" {...ic} /> },
   { id: "rent", label: "Rent", short: "Rent", icon: <path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" {...ic} /> },
+  { id: "gpus", label: "My GPUs", short: "GPUs", icon: <path d="M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01M11 8h6M11 16h6" {...ic} /> },
   { id: "ai", label: "AI models", short: "AI", icon: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" {...ic} /> },
   { id: "jobs", label: "My jobs", short: "Jobs", icon: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...ic} /> },
   { id: "keys", label: "API keys", short: "Keys", icon: <path d="M8 11a4 4 0 100 8 4 4 0 000-8zM11 12.5L20 4M16.5 7.5l2.5 2.5" {...ic} /> },
@@ -286,7 +288,8 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
           <AnimatePresence mode="wait">
             <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }} className="mt-4 md:mt-6">
               {tab === "credits" && <CreditsTab s={s} bal={bal} onChange={refresh} focusSend={sendFocus} onSendFocused={() => setSendFocus(false)} />}
-              {tab === "rent" && <RentTab s={s} listings={listings} spendable={spendable} onRented={() => { void refresh(); setTab("jobs"); }} />}
+              {tab === "rent" && <RentTab s={s} listings={listings} spendable={spendable} onRented={() => { void refresh(); setTab("gpus"); }} />}
+              {tab === "gpus" && <MyGpusTab s={s} onChange={refresh} onRent={() => pick("rent")} />}
               {tab === "ai" && <AiModelsTab s={s} onChange={refresh} />}
               {tab === "jobs" && <JobsTab s={s} onChange={refresh} />}
               {tab === "keys" && <KeysTab s={s} onChange={refresh} />}
@@ -974,9 +977,9 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
   // Machines the user is renting right now get their own section, so they are never lost among budgets and old jobs.
   const active = (j: Job) => ["opened", "provisioning", "running", "stopping"].includes(j.status);
-  const rented = jobs.filter((j) => j.kind !== "ai" && active(j));
   const budgets = jobs.filter((j) => j.kind === "ai" && active(j));
   const past = jobs.filter((j) => !active(j));
+  const rented = jobs.filter((j) => j.kind !== "ai" && active(j));
   const heading = (title: string, count: number, sub?: string) => (
     <div className="flex flex-wrap items-baseline justify-between gap-2 px-1 pt-2">
       <h3 className="text-[15px] font-medium">

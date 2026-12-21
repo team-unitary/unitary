@@ -98,7 +98,7 @@ Why it is different: one prepaid credit that works across providers, can be boug
 | 4 | Send CC | Enter an address and amount | Plain token transfer. |
 | 5 | Rent a GPU | Pick a GPU, minutes, and optionally an image, SSH key, ports | Credits are locked; the machine starts; the app shows SSH and Jupyter links. Per-minute billing, settled onchain every 15 minutes, unused minutes refunded on stop. |
 | 6 | Run an AI agent 24/7 | Same flow, kind "AI agent 24/7", own Docker image optional | The container runs nonstop with the user's LLM key injected. Auto-renew and low-balance alerts keep it alive. |
-| 7 | Stop, top up, auto-renew | Buttons in My jobs | Stop gives back the unused minutes. Top-up adds minutes. Auto-renew adds 1440 minutes when credits run low. |
+| 7 | Stop, top up, auto-renew | Buttons in My GPUs and My jobs | Stop gives back the unused minutes. Top-up adds minutes. Auto-renew adds 1440 minutes when credits run low. |
 | 8 | Get money back even if Unitary disappears | `requestClose`, then after 30 min `forceClose` (via the SDK or directly on the contract) | Works even when contracts are paused. The user gets everything not yet settled. |
 | 9 | Connect an LLM key | Paste the key in the API keys tab | Validated live, encrypted, never shown again. The first valid key earns 500 bonus credits. On testnet this waits for a $10 purchase. |
 | 10 | List a GPU and earn | Earn tab: register the node, copy the docker command, run it on the GPU box | The machine is benchmarked, listed, rented by others, and spot-checked. Earnings go to `PayoutVault`. |
@@ -389,7 +389,8 @@ Next.js 16, Tailwind 4, Motion, viem (no wagmi). Folder: `web/`.
 | Credits | Balances, the deposit panel (`Deposit.tsx`: token grid with balances, amount + MAX, Review modal with countdown, faucet button), send CC |
 | Rent | GPU machine or AI agent 24/7, listing, minutes, image, SSH key, LLM key, auto-renew |
 | AI models | Shown when the backend has AI models on (`AiModels.tsx`): lock or top up a budget, close and refund, API keys, playground with streaming, model prices, recent usage |
-| My jobs | Status, access (SSH/Jupyter), stop, top up, auto-renew |
+| My GPUs | `MyGpus.tsx`: every machine the wallet is renting now (status, price, time used and left, spent so far, Connect, Stop, auto-renew switch) and the machines it rented before with their receipts |
+| My jobs | All jobs including AI budgets: status, access (SSH/Jupyter), stop, history |
 | API keys | Connect, list and delete LLM keys; bonus status |
 | Earn | Register a node, enroll command, earnings, claim as CC or USDG |
 

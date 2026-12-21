@@ -305,7 +305,7 @@ export function Assets() {
 
 const FILTERS = ["All", "Datacenter", "Community"] as const;
 const MINUTES = [60, 120, 240, 480];
-const MENU = ["Credits", "Rent", "My jobs", "API keys", "Earn"];
+const MENU = ["Credits", "Rent", "My GPUs", "API keys", "Earn"];
 
 export function AppWindow() {
   const reduce = useReducedMotion();

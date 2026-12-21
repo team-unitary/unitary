@@ -1,5 +1,5 @@
 "use client";
-// Step-by-step guides shown inside the app: listing your own GPU (Earn) and using a rented one (Rent, My jobs).
+// Step-by-step guides shown inside the app: listing your own GPU (Earn) and using a rented one (Rent, My jobs, My GPUs).
 import clsx from "clsx";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -283,7 +283,7 @@ export function RentGuide({ open, onToggle, className }: { open: boolean; onTogg
 
         <Step n={3} title="Wait until it is running">
           <p>
-            Open <B>My jobs</B>. The job goes from <M>opened</M> to <M>provisioning</M> to <M>running</M>, usually in a few minutes. Startup time is not billed. If the
+            Open <B>My GPUs</B>. The machine goes from <M>opened</M> to <M>provisioning</M> to <M>running</M>, usually in a few minutes. Startup time is not billed. If the
             machine never starts, the job is cancelled and all your credits come back.
           </p>
         </Step>
@@ -322,7 +322,7 @@ export function RentGuide({ open, onToggle, className }: { open: boolean; onTogg
 
         <Step n={6} title="Stop when you are done">
           <p>
-            <B>Copy out everything you need first.</B> Stopping destroys the machine and its disk. Then press <B>Stop</B> in My jobs. Unused minutes are returned to your
+            <B>Copy out everything you need first.</B> Stopping destroys the machine and its disk. Then press <B>Stop</B> in My GPUs. Unused minutes are returned to your
             wallet, and the job shows a receipt link with exactly what was burned.
           </p>
           <p>A job also stops by itself when its prepaid time runs out, unless auto-renew is on.</p>

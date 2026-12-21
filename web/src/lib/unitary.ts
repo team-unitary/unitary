@@ -89,6 +89,8 @@ export type Job = {
   ccRefunded: string | null;
   openedTx: string | null;
   closedTx: string | null;
+  openedAt?: string | null;
+  closedAt?: string | null;
 };
 export type Me = { wallet: string; credits: string; bonusAvailable: string; bonusLocked: string; unreadNotifications: number };
 
