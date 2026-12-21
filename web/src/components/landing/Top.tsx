@@ -4,11 +4,11 @@ import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScro
 import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BRAND, GPUS, NAV } from "@/lib/site";
+import { BRAND, GPUS, NAV, TOKEN } from "@/lib/site";
 import { haptic } from "@/components/ui/Button";
 import { LogoMark } from "@/components/ui/LogoMark";
 import { useActiveSection } from "@/components/ui/hooks";
-import { Arrow, Btn, Icon, Pill, Reveal, Section, Toggle, Words, ease, soft } from "./kit";
+import { Arrow, Btn, Icon, Pill, Reveal, Section, Toggle, TokenBar, Words, ease, soft } from "./kit";
 import { HeroScene } from "./Iso";
 import { TokenLogo } from "@/components/app/TokenLogo";
 
@@ -79,6 +79,14 @@ export function Nav() {
             <Link href="/docs" className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg lg:block">
               Docs
             </Link>
+            <a
+              href={TOKEN.buyUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-sky transition-colors hover:text-lp-fg lg:block"
+            >
+              Buy {TOKEN.symbol}
+            </a>
             <Btn href="/app" className="max-md:h-9 max-md:px-3.5 max-md:text-[13.5px]">
               Launch app
             </Btn>
@@ -155,10 +163,13 @@ export function Nav() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.32, duration: 0.6, ease }}
-              className="mt-8 grid px-5"
+              className="mt-8 grid gap-2.5 px-5"
             >
               <Btn href="/app" size="lg" onClick={() => setOpen(false)}>
                 Launch app
+              </Btn>
+              <Btn href={TOKEN.buyUrl} external variant="line" size="lg" onClick={() => setOpen(false)}>
+                Buy {TOKEN.symbol} on {TOKEN.venue} <Arrow />
               </Btn>
             </motion.div>
           </motion.div>
@@ -215,6 +226,15 @@ export function Hero() {
             <Btn href="/docs" variant="line" size="lg">
               Read the docs
             </Btn>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.9, delay: 0.72, ease }}
+            className="mt-4 flex justify-center"
+          >
+            <TokenBar className="justify-center" />
           </motion.div>
 
           <motion.ul

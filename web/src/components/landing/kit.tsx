@@ -2,8 +2,9 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { haptic } from "@/components/ui/Button";
+import { TOKEN } from "@/lib/site";
 
 export const ease = [0.22, 1, 0.36, 1] as const;
 export const soft = { type: "spring" as const, stiffness: 320, damping: 30, mass: 0.8 };
@@ -144,6 +145,8 @@ type BtnProps = {
   size?: "md" | "lg";
   className?: string;
   ariaLabel?: string;
+  /** Opens in a new tab. */
+  external?: boolean;
 };
 
 const BTN = {
@@ -154,7 +157,7 @@ const BTN = {
 };
 
 /** The page's button: a soft press, a small lift on hover, nothing louder. */
-export function Btn({ children, href, onClick, variant = "solid", size = "md", className, ariaLabel }: BtnProps) {
+export function Btn({ children, href, onClick, variant = "solid", size = "md", className, ariaLabel, external }: BtnProps) {
   const reduce = useReducedMotion();
   const cls = clsx(
     "group relative inline-flex select-none items-center justify-center gap-2 rounded-[10px] text-[14px] font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-300",
@@ -172,7 +175,7 @@ export function Btn({ children, href, onClick, variant = "solid", size = "md", c
   };
   if (href)
     return (
-      <motion.a href={href} onClick={onClick} {...common}>
+      <motion.a href={href} onClick={onClick} {...(external ? { target: "_blank", rel: "noreferrer" } : {})} {...common}>
         {children}
       </motion.a>
     );
@@ -281,5 +284,37 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
         className="size-4 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.4)]"
       />
     </button>
+  );
+}
+
+/** The token's contract address with a copy button, and the link to buy it. */
+export function TokenBar({ className }: { className?: string }) {
+  const [copied, setCopied] = useState(false);
+  const short = `${TOKEN.address.slice(0, 6)}…${TOKEN.address.slice(-4)}`;
+  return (
+    <div className={clsx("flex flex-wrap items-center gap-2", className)}>
+      <button
+        type="button"
+        title="Copy contract address"
+        aria-label={`Copy the ${TOKEN.symbol} contract address ${TOKEN.address}`}
+        onClick={() => {
+          haptic(6);
+          void navigator.clipboard?.writeText(TOKEN.address);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1400);
+        }}
+        className="group inline-flex h-10 max-w-full items-center gap-2.5 rounded-[10px] bg-white/[0.04] pr-3 pl-1.5 text-[13px] text-lp-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] transition-colors duration-300 hover:bg-white/[0.08] hover:text-lp-fg"
+      >
+        <span className="rounded-md bg-white/[0.08] px-2 py-1 text-[11.5px] font-medium tracking-[0.02em] text-lp-fg">{TOKEN.symbol} CA</span>
+        <span className="truncate font-mono text-[12.5px] sm:hidden">{short}</span>
+        <span className="hidden truncate font-mono text-[12.5px] sm:block">{TOKEN.address}</span>
+        <span aria-live="polite" className={clsx("shrink-0 text-[12px]", copied ? "text-lp-sky" : "text-lp-dim group-hover:text-lp-muted")}>
+          {copied ? "Copied" : "Copy"}
+        </span>
+      </button>
+      <Btn href={TOKEN.buyUrl} external variant="blue">
+        Buy on {TOKEN.venue} <Arrow />
+      </Btn>
+    </div>
   );
 }

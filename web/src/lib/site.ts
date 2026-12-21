@@ -7,6 +7,14 @@ export const BRAND = {
   usdPerCredit: 0.01,
 };
 
+// The Unitary token. It trades on the Pons launchpad; CC stays the fixed-price compute credit.
+export const TOKEN = {
+  symbol: "UNTR",
+  address: "0x638d22df6f049a1c56abe9ab0e72a561a14a8680",
+  buyUrl: "https://ponsfamily.com/launchpad/0x638d22df6f049a1c56abe9ab0e72a561a14a8680",
+  venue: "Pons",
+};
+
 export const NAV = [
   { id: "product", label: "Product" },
   { id: "pricing", label: "Pricing" },
