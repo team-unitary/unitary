@@ -22,6 +22,8 @@ export async function indexOnce(ctx: Ctx): Promise<number> {
   for (const n of INDEXED) byAddr.set(chain.addr(n).toLowerCase(), n);
   // UNTR deposits exist only where UntrVault is deployed.
   if (chain.deployment.contracts.UntrVault) byAddr.set(chain.deployment.contracts.UntrVault.toLowerCase(), "UntrVault");
+  // Earnings paid in UNTR exist only where UntrPayout is deployed.
+  if (chain.deployment.contracts.UntrPayout) byAddr.set(chain.deployment.contracts.UntrPayout.toLowerCase(), "UntrPayout");
 
   let handled = 0;
   while (from <= safeHead) {
@@ -134,6 +136,14 @@ async function handle(ctx: Ctx, contract: ContractName, ev: Decoded) {
       break;
     case "SupplierRegistry.NodeReputationUpdated":
       await db.query("UPDATE nodes SET reputation = $2 WHERE node_id = $1", [s(a.nodeId), Number(a.reputation)]);
+      break;
+    case "UntrPayout.PaidInUntr":
+      await db.query(
+        `INSERT INTO untr_payouts (tx_hash, log_index, wallet, usdg_amount, untr_amount, block_number)
+         VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+        [ev.transactionHash, ev.logIndex, lc(a.supplier), s(a.usdgAmount), s(a.untrAmount), s(ev.blockNumber)],
+      );
+      ctx.log("indexer", "earnings paid in UNTR", { supplier: lc(a.supplier), usdg: s(a.usdgAmount), untr: s(a.untrAmount) });
       break;
     case "PayoutVault.EarningsAccrued":
       await db.query(

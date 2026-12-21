@@ -43,7 +43,7 @@ export function untrEnabled(ctx: Ctx): boolean {
 type Pool = { sqrtPriceX96: bigint; liquidity: bigint };
 
 /** Current price and in-range liquidity of the UNTR/ETH pool, read straight from the PoolManager's storage. */
-async function readPool(ctx: Ctx): Promise<Pool> {
+export async function readPool(ctx: Ctx): Promise<Pool> {
   const u = ctx.chain.deployment.untr!;
   const state = BigInt(keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [u.poolId, POOLS_SLOT])));
   const [slot0, liq] = await Promise.all(
@@ -57,11 +57,17 @@ async function readPool(ctx: Ctx): Promise<Pool> {
 
 // The pool is ETH (currency0) / UNTR (currency1), so its price is UNTR per ETH.
 /** Wei of ETH one whole UNTR is worth at the pool's spot price. */
-const spotWeiPerUntr = (p: Pool) => (ONE * Q96 * Q96) / (p.sqrtPriceX96 * p.sqrtPriceX96);
+export const spotWeiPerUntr = (p: Pool) => (ONE * Q96 * Q96) / (p.sqrtPriceX96 * p.sqrtPriceX96);
 /** Wei of ETH that selling `amount` UNTR into the pool would return, with its price impact (in-range liquidity). */
 function sellOutWei(p: Pool, amount: bigint): bigint {
   const after = p.sqrtPriceX96 + (amount * Q96) / p.liquidity;
   return (p.liquidity * Q96 * (after - p.sqrtPriceX96)) / (after * p.sqrtPriceX96);
+}
+
+/** UNTR that `ethWei` of ETH would buy from the pool right now, with its price impact (in-range liquidity). */
+export function buyOutUntr(p: Pool, ethWei: bigint): bigint {
+  const after = (p.liquidity * Q96 * p.sqrtPriceX96) / (p.liquidity * Q96 + ethWei * p.sqrtPriceX96);
+  return (p.liquidity * (p.sqrtPriceX96 - after)) / Q96;
 }
 
 type Sample = [timeMs: number, weiPerUntr: string];
@@ -87,7 +93,7 @@ function median(values: bigint[]): bigint {
   return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2n;
 }
 
-async function medianWeiPerUntr(ctx: Ctx): Promise<{ median: bigint; samples: number } | undefined> {
+export async function medianWeiPerUntr(ctx: Ctx): Promise<{ median: bigint; samples: number } | undefined> {
   const samples = await loadSamples(ctx);
   if (samples.length < ctx.cfg.UNTR_MIN_SAMPLES) return undefined;
   return { median: median(samples.map((s) => BigInt(s[1]))), samples: samples.length };

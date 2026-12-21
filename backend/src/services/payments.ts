@@ -68,6 +68,15 @@ async function bestQuote(ctx: Ctx, tokenIn: Address, amountIn: bigint) {
   return results.filter((r) => r !== undefined).sort((a, b) => (b.out > a.out ? 1 : -1))[0];
 }
 
+/** ETH (wei) worth `usdg` USDG base units, from the price a small ETH -> USDG trade gets right now. */
+export async function ethWeiForUsdg(ctx: Ctx, usdg: bigint): Promise<bigint | undefined> {
+  const p = ctx.chain.deployment.payments;
+  if (!p) return undefined;
+  const ref = 10n ** 16n;
+  const q = await bestQuote(ctx, p.weth, ref);
+  return q?.out ? (usdg * ref) / q.out : undefined;
+}
+
 export class QuoteError extends Error {}
 
 /** True when the node did not answer (rate limit, timeout, network), as opposed to the call reverting. */

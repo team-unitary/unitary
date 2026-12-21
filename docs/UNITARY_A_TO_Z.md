@@ -272,6 +272,13 @@ Solidity 0.8.28, OpenZeppelin 5, in `contracts/contracts/`. Access control is ro
   - `maturedOf`.
   - Admin `withdrawUSDG`.
 
+### UntrPayout (built 2026-12-21, **not deployed yet**)
+- **What:** supplier earnings paid in UNTR. `PayoutVault` is fixed and only pays CC or USDG, so UNTR is a second step: the supplier claims USDG, hands it to `UntrPayout.convert(...)` and receives UNTR from this contract's own balance. The USDG goes to the treasury. It mints nothing.
+- **Price:** a quote signed by the backend (`backend/src/services/untr-payout.ts`): the lower of what the USDG buys from the UNTR pool right now and its value at the 30-minute median price, minus the haircut. Same signer key as `UntrVault` (`UNTR_QUOTE_SIGNER_PRIVATE_KEY`).
+- **Onchain bounds:** a price floor (most UNTR one USDG may buy), a cap per payout, a cap per day, and its own UNTR balance. Admin: `setLimits`, `setTreasury`, `withdraw`, pause.
+- **Who can use it:** the backend only signs for USDG a wallet really claimed from `PayoutVault` (`supplier_earnings`), minus what it already converted (`untr_payouts`).
+- **To switch it on:** set the `UNTR_PAYOUT_*` values in `contracts/.env.mainnet`, run `CONFIRM_MAINNET=yes npm run deploy:untr-payout` in `contracts/`, send UNTR to the contract from the treasury, then redeploy the backend. Until then the Earn tab shows the UNTR choice as "Opening soon". Rehearse on a mainnet fork first, the way `backend/scripts/untr-fork-check.ts` does for deposits.
+
 ### Mocks (testnet and local only), `contracts/contracts/mocks/`
 - `MockToken`: mock USDG and the 8 mock stocks.
 - `MockWETH`.
@@ -392,7 +399,7 @@ Next.js 16, Tailwind 4, Motion, viem (no wagmi). Folder: `web/`.
 | My GPUs | `MyGpus.tsx`: every machine the wallet is renting now (status, price, time used and left, spent so far, Connect, Stop, auto-renew switch) and the machines it rented before with their receipts |
 | My jobs | All jobs including AI budgets: status, access (SSH/Jupyter), stop, history |
 | API keys | Connect, list and delete LLM keys; bonus status |
-| Earn | Register a node, enroll command, earnings, claim as CC or USDG |
+| Earn | Earnings with three payout choices (CC +10%, USDG, UNTR once `UntrPayout` is deployed); "Check my GPU" reads the GPU of the computer in the browser (`web/src/lib/gpu-detect.ts`), matches it to an accepted family, shows what it would earn and offers "List this GPU"; manual model list; enroll command; nodes |
 
 All chain and API logic is in `src/lib/unitary.ts`: connect, switch or add the chain, sign-in, send transactions, allowances, balances, friendly errors.
 

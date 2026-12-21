@@ -46,6 +46,19 @@ CREATE TABLE IF NOT EXISTS untr_deposits (
 );
 CREATE INDEX IF NOT EXISTS untr_deposits_wallet ON untr_deposits (wallet);
 
+-- Supplier earnings paid in UNTR (UntrPayout.PaidInUntr). usdg_amount is what the supplier handed in.
+CREATE TABLE IF NOT EXISTS untr_payouts (
+  tx_hash TEXT NOT NULL,
+  log_index INTEGER NOT NULL,
+  wallet TEXT NOT NULL,
+  usdg_amount NUMERIC NOT NULL,
+  untr_amount NUMERIC NOT NULL,
+  block_number BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tx_hash, log_index)
+);
+CREATE INDEX IF NOT EXISTS untr_payouts_wallet ON untr_payouts (wallet);
+
 CREATE TABLE IF NOT EXISTS listings (
   listing_id TEXT PRIMARY KEY,          -- bytes32 hex, as onchain
   source TEXT NOT NULL,                 -- provider | community

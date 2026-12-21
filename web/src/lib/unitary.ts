@@ -46,6 +46,7 @@ export const ABI = {
     "function unclaimed(address) view returns (uint256)",
     "function maturedOf(address) view returns (uint256)",
   ]),
+  untrPayout: parseAbi(["function convert(uint256 usdgAmount, uint256 untrAmount, uint256 deadline, bytes32 nonce, bytes signature)"]),
 };
 
 export type AppConfig = {
@@ -61,6 +62,8 @@ export type AppConfig = {
   faucet?: boolean;
   /** AI models (LLM inference paid with credits) are on for this deployment. */
   aiModels?: boolean;
+  /** Supplier earnings can be paid in UNTR on this deployment (the UntrPayout contract is deployed). */
+  untrPayout?: boolean;
 };
 export type Listing = {
   listingId: Hex;

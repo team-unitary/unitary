@@ -877,6 +877,7 @@ export const DOCS: DocPage[] = [
               rows={[
                 [`Get paid in ${CC}`, "Instantly", `Your earnings plus a 10% bonus, as ${CC} you can spend or send`],
                 ["Get paid in USDG", "Instantly", "Your earnings as stable dollars, at $0.01 per credit earned"],
+                ["Get paid in UNTR", "Opening soon", "Your earnings as UNTR, the Unitary token, at the live market price shown before you sign"],
               ]}
             />
             <P>

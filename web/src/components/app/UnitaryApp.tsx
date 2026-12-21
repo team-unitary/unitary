@@ -30,6 +30,7 @@ import {
 } from "@/lib/unitary";
 import { Badge, Btn, Field, Notice, Panel, Select, Skeleton, Stat, inputCls, useAction } from "./kit";
 import { AiModelsTab } from "./AiModels";
+import { detectGpu, matchGpu, type DetectedGpu } from "@/lib/gpu-detect";
 import { Deposit } from "./Deposit";
 import { MyGpusTab } from "./MyGpus";
 import { EarnGuide, RentGuide } from "./Guides";
@@ -1094,12 +1095,16 @@ function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
 // ------------------------------------------------------------------ earn (suppliers)
 
+type UntrPayoutStatus = { available: boolean; open: boolean; convertibleUsdg: string; minUsdg: string; maxUsdg: string; untrPerUsd: string | null };
 type NodeRow = { node_id: string; gpu_model: string | null; vram_gb: number | null; onchain_status: number; reputation: number; spot_failures?: number; last_heartbeat: string | null };
 const NODE_STATUS = ["None", "Pending", "Active", "Paused", "Banned"];
 
 function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> }) {
-  const [data, setData] = useState<{ nodes: NodeRow[]; earnings: { unclaimedCC: string; claimableAsUsdgCC: string } }>();
+  const [data, setData] = useState<{ nodes: NodeRow[]; earnings: { unclaimedCC: string; claimableAsUsdgCC: string; untr?: UntrPayoutStatus } }>();
   const [gpu, setGpu] = useState("RTX 4090 24GB");
+  // The GPU check: what this computer has, once the user asks. `manual` shows the model list instead.
+  const [found, setFound] = useState<DetectedGpu>();
+  const [manual, setManual] = useState(false);
   const [token, setToken] = useState<{ nodeId: string; token: string }>();
   const [guideOpen, setGuideOpen] = useState<boolean>();
   const a = useAction();
@@ -1121,9 +1126,9 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
     return () => clearInterval(t);
   }, [load]);
 
-  const register = () =>
+  const register = (model = gpu) =>
     a.run("reg", async () => {
-      const r = await send(s, c.SupplierRegistry, ABI.registry, "registerNode", [keccak256(toHex(gpu))]);
+      const r = await send(s, c.SupplierRegistry, ABI.registry, "registerNode", [keccak256(toHex(model))]);
       const nodeId = nodeIdFrom(r.logs);
       if (!nodeId) throw new Error("Registered, but could not read the node id. Refresh in a minute.");
       // The backend needs to have indexed the node before it can enroll it.
@@ -1166,6 +1171,48 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       );
     });
 
+  // UNTR is a second step after USDG: claim the USDG that is ready, then swap it for UNTR at the signed price.
+  const claimUntr = () =>
+    a.run("untr", async () => {
+      let st = data?.earnings.untr;
+      const before = Number(st?.convertibleUsdg ?? 0);
+      if (Number(data?.earnings.claimableAsUsdgCC ?? 0) > 0) {
+        await send(s, c.PayoutVault, ABI.payouts, "claimUSDG", [200n]);
+        // The backend has to see the claim onchain before it prices the UNTR for it.
+        for (let i = 0; i < 30 && Number(st?.convertibleUsdg ?? 0) <= before; i++) {
+          await new Promise((res) => setTimeout(res, 2000));
+          const d = await api<NonNullable<typeof data>>("/v1/nodes").catch(() => undefined);
+          if (d) {
+            setData(d);
+            st = d.earnings.untr;
+          }
+        }
+        if (Number(st?.convertibleUsdg ?? 0) <= before) throw new Error("Your USDG is in your wallet. The UNTR step is still syncing: press Claim UNTR again in a minute.");
+      }
+      if (!st || Number(st.convertibleUsdg) <= 0) throw new Error("There is nothing to pay out in UNTR yet.");
+      // One payout has a size limit; anything above it stays claimable in the next one.
+      const usdg = Number(st.convertibleUsdg) > Number(st.maxUsdg) ? st.maxUsdg : st.convertibleUsdg;
+      await ensureAllowance(s, c.USDG, c.UntrPayout, parseUnits(usdg, 6));
+      const q = await api<{ usdg: string; untr: string; tx: { to: Address; args: string[] } }>("/v1/payouts/untr/quote", { body: { usdg } });
+      const [usdgIn, untrOut, deadline, nonce, signature] = q.tx.args;
+      const r = await send(s, q.tx.to, ABI.untrPayout, "convert", [BigInt(usdgIn), BigInt(untrOut), BigInt(deadline), nonce as Hex, signature as Hex]);
+      await load();
+      await onChange();
+      return (
+        <>
+          Paid out {num(q.untr, 0)} UNTR for ${num(q.usdg)} of earnings. It is in your wallet now. <TxLink cfg={s.cfg} hash={r.transactionHash} />
+        </>
+      );
+    });
+  const checkGpu = () =>
+    a.run("check", async () => {
+      const d = await detectGpu();
+      const hit = d.nvidia ? matchGpu(d.name, gpus) : undefined;
+      if (hit) setGpu(hit.name);
+      setFound(d);
+      setManual(!hit);
+    });
+
   const eco = economics(s.cfg);
   const sharePct = num(eco.supplierShareBps / 100);
   const gpus: Array<{ name: string; usdPerHour?: number }> = s.cfg.communityGpus?.length
@@ -1178,6 +1225,14 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
   const unclaimed = Number(data?.earnings.unclaimedCC ?? 0);
   const matured = Number(data?.earnings.claimableAsUsdgCC ?? 0);
   const asCC = unclaimed * (1 + eco.ccPayoutBonusBps / 10_000);
+  const untr = data?.earnings.untr;
+  const untrLive = !!untr?.open;
+  // What can go out as UNTR now: USDG that is ready to claim, plus USDG already claimed and not yet swapped.
+  const untrUsd = matured * BRAND.usdPerCredit + Number(untr?.convertibleUsdg ?? 0);
+  const untrEst = untr?.untrPerUsd ? untrUsd * Number(untr.untrPerUsd) : undefined;
+  const earnPerHour = (g?: { usdPerHour?: number }) => (g?.usdPerHour ? (g.usdPerHour * eco.supplierShareBps) / 10_000 : undefined);
+  const match = found?.nvidia ? matchGpu(found.name, gpus) : undefined;
+  const matchEarn = earnPerHour(match);
 
   // Open until this wallet has a node that is live; after that it folds away.
   const guideIsOpen = guideOpen ?? !data?.nodes.some((n) => n.onchain_status === 2);
@@ -1186,7 +1241,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
   return (
     <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-      <Panel title="Earnings" sub={`You earn ${sharePct}% of what renters pay for your GPU. Choose how to be paid each time you claim.`}>
+      <Panel className="lg:col-span-2" title="Earnings" sub={`You earn ${sharePct}% of what renters pay for your GPU. Choose how to be paid each time you claim: ${BRAND.credit}, USDG or UNTR.`}>
         <Stat
           label="Unclaimed"
           value={data ? num(unclaimed) : "…"}
@@ -1194,7 +1249,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           accent="mint"
           sub={data && <>≈ {usd(unclaimed)}</>}
         />
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
           <div className="flex flex-col rounded-[14px] border border-cyan/40 bg-lp-blue/[0.12] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[14px] font-medium">Get paid in {BRAND.credit} (+{bonusPct}%)</span>
@@ -1228,29 +1283,123 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
               Claim USDG
             </Btn>
           </div>
+          <div className="flex flex-col rounded-[14px] border border-transparent bg-white/[0.04] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[14px] font-medium">Get paid in UNTR</span>
+              <Badge tone={untrLive ? "ok" : "info"}>{untrLive ? "Market price" : "Opening soon"}</Badge>
+            </div>
+            <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
+              {!data ? "…" : untrEst !== undefined ? `≈ ${num(untrEst, 0)}` : usd(untrUsd / BRAND.usdPerCredit)} <span className="text-[13px] text-muted">{untrEst !== undefined ? "UNTR" : "in UNTR"}</span>
+            </div>
+            <p className="mt-1 flex-1 text-[12px] leading-relaxed text-dim">
+              {untrLive
+                ? `${untrUsd > 0 ? `${usd(untrUsd / BRAND.usdPerCredit)} of earnings, swapped at the live UNTR price. ` : ""}The Unitary token, sent to your wallet. You see the exact amount before you sign.`
+                : "Take your earnings in UNTR, the Unitary token, at the live market price. Not switched on yet."}
+            </p>
+            <Btn variant="glass" className="mt-3 w-full" onClick={claimUntr} busy={a.busy === "untr"} disabled={!data || !untrLive || untrUsd < Number(untr?.minUsdg ?? 0) || untrUsd === 0}>
+              Claim UNTR
+            </Btn>
+          </div>
         </div>
         {!noHold && <p className="mt-3 text-[12px] text-dim">Claiming as {BRAND.credit} pays out everything unclaimed, including the part still in the USDG hold.</p>}
       </Panel>
 
-      <Panel title="List your GPU" sub="Your GPU shows up in the Rent list next to the datacenter GPUs, and other users pay for it in credits. Needs Linux with an NVIDIA GPU and Docker.">
+      <Panel
+        className="lg:col-span-2"
+        title="List your GPU"
+        sub="Your GPU shows up in the Rent list next to the datacenter GPUs, and other users pay for it in credits. Needs Linux with an NVIDIA GPU and Docker."
+      >
         <div className="space-y-4">
-          <Field label="GPU model">
-            <Select
-              value={gpu}
-              onChange={setGpu}
-              options={gpus.map((g) => ({
-                value: g.name,
-                label: g.usdPerHour ? `${g.name} · earn $${((g.usdPerHour * eco.supplierShareBps) / 10_000).toFixed(g.usdPerHour < 0.2 ? 3 : 2)}/h` : g.name,
-              }))}
-            />
-          </Field>
-          <p className="text-[12px] text-dim">
-            Pick the closest match. The agent reads the real model from the machine, and that is what gets listed and priced.
+          {!found && (
+            <div className="flex flex-col items-start gap-3 rounded-[14px] bg-white/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="max-w-[520px] text-[13.5px] leading-relaxed text-muted">
+                Open this page on the computer that has the GPU. One click checks which GPU it has, whether it can be listed and what it would earn.
+              </p>
+              <Btn onClick={checkGpu} busy={a.busy === "check"} className="max-sm:w-full">
+                Check my GPU
+              </Btn>
+            </div>
+          )}
+
+          {found && (
+            <div className={clsx("rounded-[14px] border p-4", match ? "border-mint/30 bg-mint/[0.06]" : "border-amber-300/25 bg-amber-300/[0.05]")}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="text-[15.5px] font-medium tracking-[-0.02em]">{found.name || "GPU model hidden by the browser"}</span>
+                  <Badge tone={match ? "ok" : "warn"}>{match ? "Can be listed" : found.nvidia ? "Not on the list yet" : "Cannot be listed"}</Badge>
+                </div>
+                <button className="text-[13px] text-cyan disabled:opacity-50" onClick={checkGpu} disabled={a.busy === "check"}>
+                  Check again
+                </button>
+              </div>
+              {match ? (
+                <>
+                  <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
+                    It lists as <span className="text-fg">{match.name}</span>.
+                    {matchEarn !== undefined && (
+                      <>
+                        {" "}Renters pay ${num(match.usdPerHour ?? 0, 3)}/h and you earn <span className="text-fg">${matchEarn.toFixed(matchEarn < 0.2 ? 3 : 2)}/h</span>, up to{" "}
+                        <span className="text-fg">${num(matchEarn * 720, 0)} a month</span> if it is rented nonstop.
+                      </>
+                    )}
+                  </p>
+                  {found.os !== "linux" && (
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-amber-200">
+                      The agent that runs rentals needs Linux with Docker. This computer runs {found.os === "windows" ? "Windows" : found.os === "mac" ? "macOS" : "another system"}, so it needs Linux before it can go live.
+                    </p>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <Btn onClick={() => register(match.name)} busy={a.busy === "reg"} className="max-sm:w-full">
+                      List this GPU
+                    </Btn>
+                    {!manual && (
+                      <button className="text-[13px] text-cyan" onClick={() => setManual(true)}>
+                        Listing a different machine? Pick the model
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
+                  {!found.name
+                    ? "Your browser does not share the GPU model, so pick it from the list below."
+                    : found.nvidia
+                      ? "This NVIDIA model is not accepted yet. If you have another GPU, pick it from the list below."
+                      : found.os === "phone"
+                        ? "This is a phone or tablet. Open this page on the computer that has the NVIDIA GPU, or pick its model below."
+                        : "Only NVIDIA GPUs can be listed. If your GPU is in another machine, open this page there or pick its model below."}
+                </p>
+              )}
+            </div>
+          )}
+
+          {!found && !manual && (
+            <button className="text-[13px] text-cyan" onClick={() => setManual(true)}>
+              The GPU is on another machine? Pick the model yourself
+            </button>
+          )}
+
+          {manual && (
+            <>
+              <Field label="GPU model">
+                <Select
+                  value={gpu}
+                  onChange={setGpu}
+                  options={gpus.map((g) => ({
+                    value: g.name,
+                    label: g.usdPerHour ? `${g.name} · earn $${((g.usdPerHour * eco.supplierShareBps) / 10_000).toFixed(g.usdPerHour < 0.2 ? 3 : 2)}/h` : g.name,
+                  }))}
+                />
+              </Field>
+              <Btn variant={match ? "glass" : "primary"} onClick={() => register()} busy={a.busy === "reg"} className="w-full">
+                Register node
+              </Btn>
+            </>
+          )}
+          <p className="text-[12px] leading-relaxed text-dim">
+            This check is a first look. The agent reads the real model on the machine and tests it, and that is what gets listed and priced. First time? The
+            step-by-step guide is right below.
           </p>
-          <Btn onClick={register} busy={a.busy === "reg"} className="w-full">
-            Register node
-          </Btn>
-          <p className="text-[12px] leading-relaxed text-dim">First time? The step-by-step guide is right below.</p>
         </div>
       </Panel>
 

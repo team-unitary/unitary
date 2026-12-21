@@ -32,6 +32,7 @@ export const ABI = {
   PayoutVault: loadAbi("PayoutVault"),
   JobEscrow: loadAbi("JobEscrow"),
   UntrVault: loadAbi("UntrVault"),
+  UntrPayout: loadAbi("UntrPayout"),
   ERC20: loadAbi("ERC20"),
 };
 

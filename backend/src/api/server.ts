@@ -12,7 +12,8 @@ import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment
 import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
-import { untrOverview, untrStats } from "../services/untr.ts";
+import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
+import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
 import { publicJobError, publicNotification } from "../services/public-errors.ts";
 import { rpcFailed, assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
 
@@ -120,6 +121,7 @@ export async function buildServer(ctx: Ctx) {
     creditDecimals: 18,
     usdgDecimals: 6,
     aiModels: aiEnabled(ctx) && listAiModels().length > 0,
+    untrPayout: untrPayoutConfigured(ctx),
     llmProviders: Object.entries(LLM_PROVIDERS).map(([id, p]) => ({ id, label: p.label })),
     };
   });
@@ -537,7 +539,19 @@ export async function buildServer(ctx: Ctx) {
       chain.read<bigint>("PayoutVault", "unclaimed", [w]),
       chain.read<bigint>("PayoutVault", "maturedOf", [w]),
     ]);
-    return { nodes, earnings: { unclaimedCC: formatUnits(unclaimed, 18), claimableAsUsdgCC: formatUnits(matured, 18) } };
+    return { nodes, earnings: { unclaimedCC: formatUnits(unclaimed, 18), claimableAsUsdgCC: formatUnits(matured, 18), untr: await untrPayoutStatus(ctx, w) } };
+  });
+
+  // Earnings paid in UNTR: a signed quote to turn USDG the supplier claimed into UNTR (UntrPayout.convert).
+  app.post("/v1/payouts/untr/quote", { preHandler: requireUser }, async (req) => {
+    const { usdg } = parse(z.object({ usdg: z.string().max(24) }), req.body);
+    try {
+      return await quoteUntrPayout(ctx, req.wallet as `0x${string}`, usdg);
+    } catch (e) {
+      if (e instanceof UntrError) throw new HttpError(400, e.message);
+      if (rpcFailed(e)) throw new HttpError(503, "The chain is busy. Try again in a moment.");
+      throw e;
+    }
   });
 
   // ------------------------------------------------------------------ node agent
@@ -600,7 +614,7 @@ export async function buildServer(ctx: Ctx) {
     const treasuryUsdg = treasury
       ? formatUnits((await chain.pub.readContract({ address: chain.addr("USDG"), abi: ABI.ERC20, functionName: "balanceOf", args: [treasury] })) as bigint, 6)
       : null;
-    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
+    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), untrPayout: await untrPayoutOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
   });
 
   app.addHook("onSend", async (_req, reply) => {
