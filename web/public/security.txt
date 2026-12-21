@@ -36,16 +36,19 @@ Renting
 - When a job is closed, all unused credits return to the user and a public JobReceipt event is emitted.
 - Exit without the platform: the user calls requestClose, and after closeTimeout (30 minutes) calls
   forceClose to take back everything that has not been billed. This works while the contract is paused.
+  The admin can change closeTimeout, but the contract refuses any value above 7 days.
 
 Bonus credits and suppliers
 - Bonus credits are not transferable and can only be spent on compute.
 - Bonus grants are limited by a daily cap stored in the contract.
 - Supplier earnings can be claimed once, either as CC or as USDG after a hold period.
+- A community GPU node paused by the oracle after a failed check can be resumed only by the oracle.
 
 General
 - Solidity 0.8.28 with checked arithmetic, OpenZeppelin 5 access control, and reentrancy guards on
   every user-facing function that moves value.
 - No upgradeable proxies. The deployed code cannot be replaced.
+- The source of all eight contracts is verified on Sourcify (exact match) for chain id 4663.
 
 
 3. WHO HOLDS WHICH POWER
@@ -70,16 +73,12 @@ None of these four keys can mint CC or withdraw user funds.
 - No external audit has been completed. The contracts have had an internal review and automated tests,
   including tests that attempt theft, double refunds and unauthorised calls. An internal review is not
   a substitute for an independent audit.
-- The admin role and the treasury are currently held by a single externally owned account, not a
-  multisig. Moving both to a multisig is planned. Until then, the admin key is a single point of failure.
+- The admin role and the treasury are each held by a plain externally owned account, not a multisig.
+  Moving both to a multisig is planned. Until then, the admin key is a single point of failure.
 - Usage is metered off-chain by the backend and reported onchain by the settler. Users trust that
   metering to be honest. The contract limits the damage (section 2) but does not prove usage.
 - forceClose returns only what has not been billed yet.
 - Supplier USDG payouts depend on the treasury funding the payout contract.
-- On the deployed version the admin can change closeTimeout with no upper bound, and the owner of a
-  community node can resume a node that the oracle paused. Both are fixed in the repository (a 7-day
-  ceiling on closeTimeout, a ceiling on the supplier hold period, and oracle pauses that only the oracle
-  can lift). The fixes take effect only after a new deployment.
 - Launch limits are deliberately low while the above items are open.
 
 
@@ -94,17 +93,18 @@ None of these four keys can mint CC or withdraw user funds.
 6. HOW TO VERIFY
 
 Mainnet, chain id 4663
-- ComputeCredit (CC)   0xad0dec421fb1d92f8cd4261f8ca9cd963a1e00b3
-- CreditVault          0x635be545177a580fa98442c3e1cf46b92db87dc8
-- PaymentRouter        0x3e72c12c1bf65f160a89f39f1aefca053c27d0ec
-- JobEscrow            0xf9c05bd562d398497d2fecb6326dbe53a4c0525d
-- PricingConfig        0x9fa34a14cadfa0582e33e194175d959b13dc1e26
-- BonusLedger          0x5100634fa6c9e415a9dd377f72283dbf36c8926f
-- SupplierRegistry     0x4d04e97da2c00e3451651d458e461907068ed35b
-- PayoutVault          0x417defeeeeac73b928b24279bbfdee13dc01cc8c
+- ComputeCredit (CC)   0xea54f58c35ee4524a6e72154ec12557967bc8996
+- CreditVault          0x1c19261bcd8f1978e743f173e3839f5d905c5246
+- PaymentRouter        0x46092c5a377cb7db0e5e029f462b282c98c9f6d0
+- JobEscrow            0xf245dab9a6c16ef5f0e879e46371b3eeb91ad808
+- PricingConfig        0x155489d514a2a303aaf8319c4ddb78092918518f
+- BonusLedger          0x3b33550f000a9c09a3db60886e31191dc4dbfd57
+- SupplierRegistry     0x94cc6e8ba48f8f4d97b051ca76b5232c357c7ade
+- PayoutVault          0x23ba1389c03037cef7895438f1fcc06b032d4728
 
+Source: https://repo.sourcify.dev/4663/<address>
 Useful reads: hasRole(role, account) on each contract; CreditVault.depositCap(), maxPurchase(),
-totalDeposited(), treasury(); JobEscrow.closeTimeout(), getJob(id); BonusLedger.dailyGrantCap().
+totalDeposited(), treasury(); JobEscrow.closeTimeout(), MAX_CLOSE_TIMEOUT(), getJob(id); BonusLedger.dailyGrantCap().
 Public API: https://api.unitary.cloud/v1/stats and /v1/receipts. Documentation: https://unitary.cloud/docs
 
 

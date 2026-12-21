@@ -1,18 +1,18 @@
 {
   "network": "robinhoodMainnet",
   "chainId": 4663,
-  "deployedAt": "2026-12-21T03:33:40.189Z",
-  "startBlock": "143056791",
+  "deployedAt": "2026-12-21T06:24:34.460Z",
+  "startBlock": "143139428",
   "contracts": {
     "USDG": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
-    "ComputeCredit": "0xad0dec421fb1d92f8cd4261f8ca9cd963a1e00b3",
-    "PricingConfig": "0x9fa34a14cadfa0582e33e194175d959b13dc1e26",
-    "BonusLedger": "0x5100634fa6c9e415a9dd377f72283dbf36c8926f",
-    "SupplierRegistry": "0x4d04e97da2c00e3451651d458e461907068ed35b",
-    "CreditVault": "0x635be545177a580fa98442c3e1cf46b92db87dc8",
-    "PaymentRouter": "0x3e72c12c1bf65f160a89f39f1aefca053c27d0ec",
-    "PayoutVault": "0x417defeeeeac73b928b24279bbfdee13dc01cc8c",
-    "JobEscrow": "0xf9c05bd562d398497d2fecb6326dbe53a4c0525d"
+    "ComputeCredit": "0xea54f58c35ee4524a6e72154ec12557967bc8996",
+    "PricingConfig": "0x155489d514a2a303aaf8319c4ddb78092918518f",
+    "BonusLedger": "0x3b33550f000a9c09a3db60886e31191dc4dbfd57",
+    "SupplierRegistry": "0x94cc6e8ba48f8f4d97b051ca76b5232c357c7ade",
+    "CreditVault": "0x1c19261bcd8f1978e743f173e3839f5d905c5246",
+    "PaymentRouter": "0x46092c5a377cb7db0e5e029f462b282c98c9f6d0",
+    "PayoutVault": "0x23ba1389c03037cef7895438f1fcc06b032d4728",
+    "JobEscrow": "0xf245dab9a6c16ef5f0e879e46371b3eeb91ad808"
   },
   "payments": {
     "swapRouter": "0xcaf681a66d020601342297493863e78c959e5cb2",
@@ -77,7 +77,8 @@
   },
   "caps": {
     "depositCapUsdg": "5000",
-    "maxPurchaseUsdg": "100"
+    "maxPurchaseUsdg": "100",
+    "minPurchaseUsdg": "2"
   },
   "roles": {
     "admin": "0x89c2a012392f09dbaf9cf03eda5d17994d4214f9",

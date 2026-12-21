@@ -22,7 +22,17 @@ audit and does not replace one.
 No way was found for an outsider to mint credits, take another wallet's tokens or credits, get paid twice,
 or stop a user from exiting.
 
-## Mainnet state when reviewed
+## Redeployed the same day
+
+The four fixes below went live on mainnet on 2026-12-21 (06:24 UTC). The eight contracts were redeployed while
+mainnet was still empty: the first deployment had seen no purchase, job, bonus or node, only role and cap setup.
+The first deployment's addresses are abandoned. Current addresses are in
+`contracts/deployments/robinhoodMainnet.json`, and all eight are verified on Sourcify with an exact match.
+After the redeploy the admin of every contract is the deployer wallet
+`0x89C2a012392F09dBAF9cf03Eda5d17994D4214f9`; the treasury is `0x0791591E2Dac15fA9c41970e4fC05CBb80Ba6749`.
+Both are plain wallets, so finding 5 is still open.
+
+## Mainnet state when reviewed (first deployment)
 
 - Admin (`DEFAULT_ADMIN_ROLE` on all contracts), pauser, a rate setter and the treasury are the same
   externally owned account, `0x0791591E2Dac15fA9c41970e4fC05CBb80Ba6749`. It is not a multisig.
@@ -34,7 +44,7 @@ or stop a user from exiting.
 
 ## Findings
 
-### Fixed in the source (not yet on mainnet)
+### Fixed (live on mainnet since the redeploy)
 
 1. **A node owner could undo a pause set by the oracle** (medium). `SupplierRegistry` used one `Paused`
    status for both "the owner paused it" and "the oracle paused it after a failed check", and the backend
@@ -46,9 +56,6 @@ or stop a user from exiting.
    every claim revert. `setEconomics` now rejects holds over 365 days.
 4. **Unchecked narrowing in `PayoutVault.accrue`** (low). An amount above `uint128` would have been stored
    truncated. It now reverts.
-
-These change contract code, so they reach mainnet only through a new deployment. Mainnet is empty, so a
-redeploy costs little now and gets more expensive once users hold credits.
 
 ### Open: needs a decision
 

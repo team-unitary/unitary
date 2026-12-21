@@ -11,14 +11,14 @@ export const NETWORK = {
 };
 
 export const CONTRACTS: Array<{ name: string; address: string; role: string }> = [
-  { name: "ComputeCredit (CC)", address: "0xad0dec421fb1d92f8cd4261f8ca9cd963a1e00b3", role: "The CC token. ERC-20, 18 decimals." },
-  { name: "CreditVault", address: "0x635be545177a580fa98442c3e1cf46b92db87dc8", role: "Takes USDG and mints CC at the fixed price." },
-  { name: "PaymentRouter", address: "0x3e72c12c1bf65f160a89f39f1aefca053c27d0ec", role: "Swaps ETH or a stock token to USDG and mints CC in one transaction." },
-  { name: "PricingConfig", address: "0x9fa34a14cadfa0582e33e194175d959b13dc1e26", role: "Holds every listing's CC-per-minute price and the supplier payout terms." },
-  { name: "JobEscrow", address: "0xf9c05bd562d398497d2fecb6326dbe53a4c0525d", role: "Locks credits for a job, settles used minutes, refunds the rest." },
-  { name: "BonusLedger", address: "0x5100634fa6c9e415a9dd377f72283dbf36c8926f", role: "Tracks non-transferable bonus credits." },
-  { name: "SupplierRegistry", address: "0x4d04e97da2c00e3451651d458e461907068ed35b", role: "Community GPU nodes, their status and reputation." },
-  { name: "PayoutVault", address: "0x417defeeeeac73b928b24279bbfdee13dc01cc8c", role: "Supplier earnings and payouts in CC or USDG." },
+  { name: "ComputeCredit (CC)", address: "0xea54f58c35ee4524a6e72154ec12557967bc8996", role: "The CC token. ERC-20, 18 decimals." },
+  { name: "CreditVault", address: "0x1c19261bcd8f1978e743f173e3839f5d905c5246", role: "Takes USDG and mints CC at the fixed price." },
+  { name: "PaymentRouter", address: "0x46092c5a377cb7db0e5e029f462b282c98c9f6d0", role: "Swaps ETH or a stock token to USDG and mints CC in one transaction." },
+  { name: "PricingConfig", address: "0x155489d514a2a303aaf8319c4ddb78092918518f", role: "Holds every listing's CC-per-minute price and the supplier payout terms." },
+  { name: "JobEscrow", address: "0xf245dab9a6c16ef5f0e879e46371b3eeb91ad808", role: "Locks credits for a job, settles used minutes, refunds the rest." },
+  { name: "BonusLedger", address: "0x3b33550f000a9c09a3db60886e31191dc4dbfd57", role: "Tracks non-transferable bonus credits." },
+  { name: "SupplierRegistry", address: "0x94cc6e8ba48f8f4d97b051ca76b5232c357c7ade", role: "Community GPU nodes, their status and reputation." },
+  { name: "PayoutVault", address: "0x23ba1389c03037cef7895438f1fcc06b032d4728", role: "Supplier earnings and payouts in CC or USDG." },
 ];
 
 export const PAYMENT_TOKENS: Array<{ symbol: string; name: string; address?: string }> = [

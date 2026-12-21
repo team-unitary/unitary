@@ -1,5 +1,5 @@
 import { loadConfig, type Config } from "./config.ts";
-import { openDb } from "./db.ts";
+import { kvGet, kvSet, openDb } from "./db.ts";
 import { connectChain } from "./chain.ts";
 import { SecretBox } from "./crypto.ts";
 import { buildProviders, every, makeLogger, type Ctx } from "./context.ts";
@@ -14,6 +14,25 @@ import { mirrorMainnetPrices } from "./services/payments.ts";
 import { checkProviderFunding } from "./services/treasury.ts";
 import { aiAllowed, aiEnabled, ensureAiListing, syncAiModels } from "./services/ai.ts";
 import { MAINNET_CHAIN_ID, productionChecks } from "./preflight.ts";
+
+/**
+ * The database mirrors one set of contracts. When the backend is pointed at a new deployment (a redeploy), what it
+ * remembers about the chain is no longer true: the new PricingConfig has no listings and its events start at a
+ * different block. Forget both, so prices are pushed again and indexing starts from the new deployment.
+ */
+async function adoptDeployment(ctx: Ctx): Promise<void> {
+  const { db, chain, log } = ctx;
+  const now = chain.addr("JobEscrow").toLowerCase();
+  const before = await kvGet(db, "deployment.escrow");
+  if (before === now) return;
+  const indexed = await kvGet(db, "indexer.cursor");
+  if (before || indexed) {
+    await db.query("DELETE FROM kv WHERE k = 'indexer.cursor'");
+    await db.query("UPDATE listings SET onchain_cc_per_minute = NULL");
+    log("app", "new contract deployment: index and listing prices reset", { from: before ?? "unknown", to: now });
+  }
+  await kvSet(db, "deployment.escrow", now);
+}
 
 export type App = { ctx: Ctx; url: string; stop: () => Promise<void> };
 
@@ -31,6 +50,7 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     if (errors.length) throw new Error(`Refusing to start on mainnet:\n${errors.map((e) => `  - ${e}`).join("\n")}`);
   }
   const ctx: Ctx = { cfg, db, chain, box: new SecretBox(cfg.KEY_ENCRYPTION_KEY), providers: buildProviders(cfg, db), log };
+  await adoptDeployment(ctx);
 
   // Listen first: on a fresh database the first index can take minutes, and hosts (Cloudflare Containers)
   // treat a server that doesn't answer /health in time as failed. Workers still start only after it.
