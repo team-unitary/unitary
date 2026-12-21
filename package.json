@@ -6,7 +6,8 @@
     "contracts",
     "backend",
     "node-agent",
-    "sdk"
+    "sdk",
+    "mcp"
   ],
   "scripts": {
     "contracts:test": "npm -w contracts run test",
