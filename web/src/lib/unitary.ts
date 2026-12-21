@@ -1,11 +1,12 @@
 "use client";
-// Browser client for the Unitary app: talks to the backend API and the user's injected wallet.
+// Browser client for the Unitary app: talks to the backend API and the wallet the user connected.
 import {
   createPublicClient,
   createWalletClient,
   custom,
   defineChain,
   formatUnits,
+  getAddress,
   http,
   parseAbi,
   parseEventLogs,
@@ -118,19 +119,19 @@ export function chainFrom(cfg: AppConfig): Chain {
   });
 }
 
-function injected(): EIP1193Provider {
-  const eth = (globalThis as { ethereum?: EIP1193Provider }).ethereum;
-  if (!eth) throw new Error("No wallet found. Install MetaMask, Rabby or Robinhood Wallet, then reload.");
-  return eth;
-}
-
 export type Session = { address: Address; wallet: WalletClient; pub: PublicClient; cfg: AppConfig; chain: Chain };
 
-/** Connect the browser wallet, switch it to the right chain, and sign in (one signature, no gas). */
-export async function connect(cfg: AppConfig): Promise<Session> {
-  const provider = injected();
+/** Public Privy app id (safe in the browser). Override per deployment with NEXT_PUBLIC_PRIVY_APP_ID. */
+export const PRIVY_APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmxwqxog5008s0hl28a2r8zbt";
+
+/**
+ * Sign in with the wallet the user picked (its EIP-1193 provider comes from the Privy wallet picker):
+ * switch it to the right chain, then one free signature for the Unitary session.
+ */
+export async function connect(cfg: AppConfig, provider: EIP1193Provider, picked?: Address): Promise<Session> {
   const chain = chainFrom(cfg);
-  const [address] = (await provider.request({ method: "eth_requestAccounts" })) as Address[];
+  const accounts = (await provider.request({ method: "eth_requestAccounts" })) as Address[];
+  const address = getAddress(accounts.find((a) => a.toLowerCase() === picked?.toLowerCase()) ?? accounts[0]);
   const wallet = createWalletClient({ account: address, chain, transport: custom(provider) });
   const current = await wallet.getChainId();
   if (current !== chain.id) {

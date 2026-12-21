@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import clsx from "clsx";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isAddress, keccak256, parseUnits, toHex, type Address, type Hex } from "viem";
@@ -10,14 +11,12 @@ import {
   ABI,
   api,
   balances,
-  connect,
   ensureAllowance,
   fmt,
   friendlyError,
   jobIdFrom,
   nodeIdFrom,
   send,
-  signOut,
   txUrl,
   type AppConfig,
   type Job,
@@ -27,6 +26,7 @@ import {
 } from "@/lib/unitary";
 import { Badge, Btn, Field, Notice, Panel, Stat, inputCls } from "./kit";
 import { Deposit } from "./Deposit";
+import type { WalletCtl } from "./PrivyWallet";
 
 type Tab = "credits" | "rent" | "jobs" | "keys" | "earn";
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -39,21 +39,31 @@ const TABS: Array<{ id: Tab; label: string }> = [
 
 type Bal = { usdg: bigint; cc: bigint; eth: bigint };
 
+// The wallet picker (Privy) is loaded in the browser only, once the chain config is known.
+const PrivyWallet = dynamic(() => import("./PrivyWallet"), { ssr: false, loading: () => <AppBody /> });
+
 export function UnitaryApp() {
   const [cfg, setCfg] = useState<AppConfig>();
   const [cfgErr, setCfgErr] = useState<string>();
-  const [s, setS] = useState<Session>();
-  const [connecting, setConnecting] = useState(false);
-  const [err, setErr] = useState<string>();
-  const [tab, setTab] = useState<Tab>("credits");
-  const [me, setMe] = useState<Me>();
-  const [bal, setBal] = useState<Bal>();
 
   useEffect(() => {
     api<AppConfig>("/v1/config")
       .then(setCfg)
       .catch(() => setCfgErr("Can't reach the Unitary API right now. Try again in a minute."));
   }, []);
+
+  if (!cfg) return <AppBody cfgErr={cfgErr} />;
+  return <PrivyWallet cfg={cfg}>{(w) => <AppBody cfg={cfg} w={w} />}</PrivyWallet>;
+}
+
+function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: WalletCtl }) {
+  const s = w?.s;
+  const connecting = !!w?.connecting;
+  const err = w?.err;
+  const doConnect = () => w?.connect();
+  const [tab, setTab] = useState<Tab>("credits");
+  const [me, setMe] = useState<Me>();
+  const [bal, setBal] = useState<Bal>();
 
   const refresh = useCallback(async () => {
     if (!s) return;
@@ -72,19 +82,6 @@ export function UnitaryApp() {
     };
   }, [s, refresh]);
 
-  const doConnect = async () => {
-    if (!cfg) return;
-    setErr(undefined);
-    setConnecting(true);
-    try {
-      setS(await connect(cfg));
-    } catch (e) {
-      setErr(friendlyError(e));
-    } finally {
-      setConnecting(false);
-    }
-  };
-
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-24 sm:px-6">
       <header className="flex items-center justify-between gap-3">
@@ -101,8 +98,7 @@ export function UnitaryApp() {
             <Btn
               variant="glass"
               onClick={() => {
-                signOut();
-                setS(undefined);
+                w?.disconnect();
                 setMe(undefined);
                 setBal(undefined);
               }}
@@ -111,7 +107,7 @@ export function UnitaryApp() {
             </Btn>
           </div>
         ) : (
-          <Btn onClick={doConnect} busy={connecting} disabled={!cfg}>
+          <Btn onClick={doConnect} busy={connecting} disabled={!w}>
             Connect wallet
           </Btn>
         )}
@@ -121,7 +117,7 @@ export function UnitaryApp() {
       {err && <div className="mt-6"><Notice kind="error">{err}</Notice></div>}
 
       {!s ? (
-        <Hero onConnect={doConnect} busy={connecting} ready={!!cfg} />
+        <Hero onConnect={doConnect} busy={connecting} ready={!!w} />
       ) : (
         <>
           <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4 [&>*]:min-w-0">
