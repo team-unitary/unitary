@@ -23,7 +23,7 @@ const PLANS = [
   },
   {
     name: "Datacenter GPUs",
-    text: "Provider hardware from RunPod and Shadeform for work that has to stay up.",
+    text: "Unitary datacenter hardware for work that has to stay up.",
     cc: 48,
     from: "RTX 4090",
     tag: "Most popular",

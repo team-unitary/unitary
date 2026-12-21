@@ -1420,7 +1420,7 @@ asyncio.run(main())`}</Code>
       "gpu": "A6000 48GB",
       "vramGb": 48,
       "source": "provider",
-      "provider": "shadeform",
+      "provider": "unitary",
       "region": "montreal-canada-2",
       "available": true,
       "ccPerMinute": 1,

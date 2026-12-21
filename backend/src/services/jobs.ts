@@ -1,4 +1,5 @@
 import { zeroHash } from "viem";
+import { publicJobError } from "./public-errors.ts";
 import type { Ctx } from "../context.ts";
 import { ProviderError, type LaunchSpec } from "../providers/types.ts";
 import { keyEnvFor } from "./byok.ts";
@@ -39,7 +40,8 @@ async function cancelOnchain(ctx: Ctx, j: JobRow, reason: string) {
     return;
   }
   await ctx.db.query("UPDATE jobs SET status = 'cancelled', last_error = $2, closed_at = now() WHERE job_id = $1", [j.job_id, reason]);
-  await notify(ctx, j.wallet, "job_cancelled", `Job #${j.job_id} could not start (${reason}). All credits were refunded.`, j.job_id);
+  // `reason` can be the upstream cloud's own words: it goes to last_error and the log, never to the user.
+  await notify(ctx, j.wallet, "job_cancelled", `Job #${j.job_id} could not start. ${publicJobError(reason, "cancelled")}`, j.job_id);
   ctx.log("orchestrator", "job cancelled + refunded", { jobId: j.job_id, reason });
 }
 
@@ -169,7 +171,7 @@ export async function orchestrateOnce(ctx: Ctx) {
     const adapter = ctx.providers.get(plan.provider)!;
     if (j.provision_attempts >= MAX_PROVISION_ATTEMPTS) {
       // Out of attempts, but the last tick could not confirm that no machine was left behind.
-      if (await sweepMachines(ctx, plan.provider, j)) await cancelOnchain(ctx, j, "provider could not start the machine");
+      if (await sweepMachines(ctx, plan.provider, j)) await cancelOnchain(ctx, j, "the machine could not be started");
       continue;
     }
     try {
@@ -192,7 +194,7 @@ export async function orchestrateOnce(ctx: Ctx) {
       ctx.log("orchestrator", "provision failed", { jobId: j.job_id, provider: plan.provider, attempt: attempts, retryable, error: (e as Error).message });
       if (!retryable || attempts >= MAX_PROVISION_ATTEMPTS) {
         // Not retryable still has to end in a cancel: park the job at the attempt limit until the sweep confirms.
-        if (await sweepMachines(ctx, plan.provider, j)) await cancelOnchain(ctx, j, "provider could not start the machine");
+        if (await sweepMachines(ctx, plan.provider, j)) await cancelOnchain(ctx, j, "the machine could not be started");
         else await db.query("UPDATE jobs SET provision_attempts = $2 WHERE job_id = $1", [j.job_id, MAX_PROVISION_ATTEMPTS]);
       }
     }

@@ -744,7 +744,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-[15px] font-medium">{l.gpu}</span>
-                    <Badge tone={l.source === "community" ? "info" : "dim"}>{l.source === "community" ? "Community" : l.provider}</Badge>
+                    <Badge tone={l.source === "community" ? "info" : "dim"}>{l.source === "community" ? "Community" : "Unitary"}</Badge>
                   </div>
                   <div className="mt-2 flex items-baseline justify-between gap-2 text-[13px] text-muted">
                     <span className="truncate">

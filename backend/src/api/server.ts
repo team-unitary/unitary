@@ -13,6 +13,7 @@ import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
 import { untrOverview, untrStats } from "../services/untr.ts";
+import { publicJobError, publicNotification } from "../services/public-errors.ts";
 import { rpcFailed, assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
 
 declare module "fastify" {
@@ -133,7 +134,8 @@ export async function buildServer(ctx: Ctx) {
       return {
         listingId: r.listing_id,
         source: r.source,
-        provider: r.source === "community" ? "community" : r.provider,
+        // The upstream cloud is an operator detail: users rent from Unitary.
+        provider: r.source === "community" ? "community" : "unitary",
         gpu: r.gpu_name,
         vramGb: r.vram_gb,
         region: r.region,
@@ -278,7 +280,7 @@ export async function buildServer(ctx: Ctx) {
   app.get("/v1/notifications", { preHandler: requireUser }, async (req) => {
     const rows = await db.query("SELECT id, kind, message, job_id, read, created_at FROM notifications WHERE wallet = $1 ORDER BY id DESC LIMIT 50", [req.wallet]);
     await db.query("UPDATE notifications SET read = true WHERE wallet = $1 AND read = false", [req.wallet]);
-    return rows;
+    return rows.map((n) => ({ ...n, message: publicNotification(String((n as { message: unknown }).message)) }));
   });
 
   /** Register a job spec before opening the job onchain. Pass the returned specRef to JobEscrow.openJob. */
@@ -335,7 +337,7 @@ export async function buildServer(ctx: Ctx) {
     ccPerHour: ccFmt((BigInt(String(r.rate_cc_per_minute).split(".")[0]) * 60n).toString()),
     autoRenew: Boolean(r.auto_renew),
     stopRequested: r.stop_requested,
-    lastError: r.last_error ?? null,
+    lastError: publicJobError(r.last_error, r.status),
     ccBurned: ccFmt(r.cc_burned as string),
     bonusUsed: ccFmt(r.bonus_used as string),
     ccRefunded: ccFmt(r.cc_refunded as string),

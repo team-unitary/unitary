@@ -591,7 +591,7 @@ export function Pay() {
         eyebrow="Payments and supply"
         a="Pay with what you hold,"
         b="run where it is cheapest"
-        sub="Stock tokens are swapped to USDG and turned into credits inside your own transaction, so the platform never holds them. GPUs come from RunPod, Shadeform and community machines."
+        sub="Stock tokens are swapped to USDG and turned into credits inside your own transaction, so the platform never holds them. GPUs come from Unitary datacenters and community machines."
         className="max-w-[820px] px-2"
       />
       <Reveal delay={0.1} y={30} className="mx-auto mt-4 max-w-[940px]">

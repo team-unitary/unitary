@@ -384,7 +384,7 @@ export function HubScene({ step }: { step: number }) {
 /* --------------------------------------------- */
 
 const IN = ["USDG", "ETH", "Stocks"];
-const OUT = ["RunPod", "Shadeform", "Community"];
+const OUT = ["GPUs", "AI agents", "Community"];
 
 function Cube({ x, y, label, face }: { x: number; y: number; label: string; face: string }) {
   const tag = P(x + 30, y + 78, 0);
@@ -405,7 +405,7 @@ function Cube({ x, y, label, face }: { x: number; y: number; label: string; face
 export function PayScene() {
   const reduce = useReducedMotion();
   const xs = [-150, -30, 90];
-  const faces = { USDG: "$", ETH: "Ξ", Stocks: "St", RunPod: "R", Shadeform: "S", Community: "C" } as Record<string, string>;
+  const faces = { USDG: "$", ETH: "Ξ", Stocks: "St", GPUs: "G", "AI agents": "AI", Community: "C" } as Record<string, string>;
   const dot = (from: Pt, to: Pt, i: number) =>
     reduce ? null : (
       <motion.circle
