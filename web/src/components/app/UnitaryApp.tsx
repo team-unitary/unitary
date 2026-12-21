@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isAddress, keccak256, parseUnits, toHex, type Address, type Hex } from "viem";
 import { BRAND } from "@/lib/site";
+import { LogoMark } from "@/components/ui/LogoMark";
 import {
   ABI,
   api,
@@ -86,7 +87,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
     <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-24 sm:px-6">
       <header className="flex items-center justify-between gap-3">
         <Link href="/" className="flex items-center gap-2.5" aria-label={`${BRAND.name} home`}>
-          <span className="grid size-8 place-items-center rounded-xl bg-[linear-gradient(135deg,#67e8f9,#a78bfa)] text-[13px] font-semibold text-ink">U</span>
+          <LogoMark className="h-[22px] w-auto text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.35)]" />
           <span className="text-[16px] font-medium tracking-[-0.02em]">{BRAND.name}</span>
           {cfg && <Badge tone="info">{cfg.chain.name}</Badge>}
         </Link>

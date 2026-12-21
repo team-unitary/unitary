@@ -5,15 +5,12 @@ import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { BRAND, NAV } from "@/lib/site";
 import { Arrow, Button, haptic } from "@/components/ui/Button";
+import { LogoMark } from "@/components/ui/LogoMark";
 
 export function Logo({ className }: { className?: string }) {
   return (
     <a href="#top" className={clsx("group flex items-center gap-2.5", className)} aria-label={`${BRAND.name} home`}>
-      <span className="relative grid size-8 place-items-center">
-        <span className="absolute inset-0 rounded-[10px] bg-[conic-gradient(from_200deg,#67e8f9,#a78bfa,#f0abfc,#67e8f9)] opacity-90 blur-[0.5px] transition-transform duration-700 group-hover:rotate-180" />
-        <span className="absolute inset-[1.5px] rounded-[8.5px] bg-ink" />
-        <span className="relative size-2.5 rounded-full bg-[radial-gradient(circle_at_30%_30%,#fff,#67e8f9_60%,#a78bfa)] shadow-[0_0_12px_rgba(103,232,249,0.8)]" />
-      </span>
+      <LogoMark className="h-[22px] w-auto text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.35)] transition-[filter] duration-500 group-hover:drop-shadow-[0_0_12px_rgba(255,255,255,0.6)]" />
       <span className="text-[17px] font-semibold tracking-[-0.03em]">{BRAND.name}</span>
     </a>
   );
