@@ -191,7 +191,7 @@ export function EarnGuide({
             <B>{sharePct}%</B> of what renters pay, added to <B>Earnings</B> every time a rental is settled (about every 15 minutes while it runs).
           </p>
           <p>
-            Claim whenever you like: as <B>{CC} with a +{bonusPct}% bonus</B>, instantly, or as <B>USDG</B> after a {holdLabel} hold.
+            Claim whenever you like: as <B>{CC} with a +{bonusPct}% bonus</B>, instantly, or as <B>USDG</B>{holdLabel ? ` after a ${holdLabel} hold` : ", also instantly"}.
           </p>
         </Step>
       </Steps>

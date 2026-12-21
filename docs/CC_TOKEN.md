@@ -78,7 +78,7 @@ Anyone with a GPU can supply compute to the network, not only use it. Their mach
 
 - On each settlement, **80% of what the renter paid** (`supplierShareBps`) is credited to the supplier in `PayoutVault`. The platform keeps 20%.
 - **The supplier chooses how to be paid: USDG or CC.**
-  - **USDG (cash out):** stable dollars, claimable after a **7-day hold** (`usdgHoldPeriod`).
+  - **USDG (cash out):** stable dollars, claimable at once. The hold (`usdgHoldPeriod`) is set to zero on mainnet since 2026-12-21; it was 7 days before.
   - **CC (keep it in the network):** instant, with a **+10% bonus** (`ccPayoutBonusBps`). CC is worth more than cash here because it has many uses (next section).
 - All three numbers can be changed by the admin multisig in `PricingConfig.setEconomics`.
 

@@ -353,7 +353,7 @@ export function Earn() {
             </div>
             <p className="mt-3 px-2 text-[11.5px] leading-[1.5] text-white/55 sm:mt-5 sm:px-0">
               Estimate only. Assumes {UTIL * 100}% utilization and an {SHARE * 100}% supplier share. Real earnings depend on demand,
-              uptime and spot-check results. USDG payouts are released after a 7-day hold.
+              uptime and spot-check results.
             </p>
           </div>
         </Reveal>

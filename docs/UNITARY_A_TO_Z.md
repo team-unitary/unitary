@@ -102,7 +102,7 @@ Why it is different: one prepaid credit that works across providers, can be boug
 | 8 | Get money back even if Unitary disappears | `requestClose`, then after 30 min `forceClose` (via the SDK or directly on the contract) | Works even when contracts are paused. The user gets everything not yet settled. |
 | 9 | Connect an LLM key | Paste the key in the API keys tab | Validated live, encrypted, never shown again. The first valid key earns 500 bonus credits. On testnet this waits for a $10 purchase. |
 | 10 | List a GPU and earn | Earn tab: register the node, copy the docker command, run it on the GPU box | The machine is benchmarked, listed, rented by others, and spot-checked. Earnings go to `PayoutVault`. |
-| 11 | Claim earnings | Earn tab | As CC instantly with +10%, or as USDG after a 7-day hold. |
+| 11 | Claim earnings | Earn tab | As CC instantly with +10%, or as USDG, also instantly (the USDG hold is set to zero). |
 | 12 | Notifications | In app | Job started, low balance, renewed, stopped, refunded, node paused. |
 | 13 | Get test tokens (testnet) | Button in the deposit panel | 1000 USDG + 2 of each stock token, once a day. |
 | 14 | Use it from code / AI agents | `@unitary/sdk` | Sign in, buy, send, rent, wait for access, top up, stop, force-close. |
@@ -208,7 +208,7 @@ Solidity 0.8.28, OpenZeppelin 5, in `contracts/contracts/`. Access control is ro
   - `usdgPerCredit` = 10,000, which makes 1 CC = $0.01
   - `supplierShareBps` = 8,000: suppliers get 80% of a community job's cost
   - `ccPayoutBonusBps` = 1,000: +10% when claiming as CC
-  - `usdgHoldPeriod` = 7 days
+  - `usdgHoldPeriod` = 0 on mainnet (no hold; the contract's default for a fresh deploy is still 7 days)
 - **Functions:**
   - `setListing(listingId, ccPerMinute, nodeId, active)`, `RATE_SETTER_ROLE` only.
   - `setEconomics(...)`, admin only.
@@ -268,7 +268,7 @@ Solidity 0.8.28, OpenZeppelin 5, in `contracts/contracts/`. Access control is ro
 - **Functions:**
   - `accrue(...)`: escrow only.
   - `claimCC()`: instant, +10% minted as CC.
-  - `claimUSDG(maxItems)`: earnings older than the 7-day hold, paid from this contract's USDG, which the treasury must fund.
+  - `claimUSDG(maxItems)`: earnings older than the hold (zero on mainnet, so all of them), paid from this contract's USDG, which the treasury must fund.
   - `maturedOf`.
   - Admin `withdrawUSDG`.
 
@@ -438,7 +438,7 @@ PAYING GPU PROVIDERS (off-chain)
 
 PAYING COMMUNITY SUPPLIERS (onchain)
   JobEscrow ──► 80% of the job cost accrued in PayoutVault
-  Supplier ──► claimCC (instant, +10% minted)  or  claimUSDG (after 7 days, from PayoutVault's USDG, funded by treasury)
+  Supplier ──► claimCC (instant, +10% minted)  or  claimUSDG (instant while the hold is zero, from PayoutVault's USDG, funded by treasury)
 ```
 
 **Treasury rules of thumb** (from the spec):
@@ -465,7 +465,7 @@ PAYING COMMUNITY SUPPLIERS (onchain)
 | Bonus daily cap | 200,000 | `BonusLedger.dailyGrantCap` |
 | Supplier share | 80% of job cost | `supplierShareBps` |
 | Supplier CC payout bonus | +10% | `ccPayoutBonusBps` |
-| Supplier USDG hold | 7 days | `usdgHoldPeriod` |
+| Supplier USDG hold | none (0) | `usdgHoldPeriod` |
 | Auto-renew block | 1440 min | `RENEW_BLOCK_MINUTES` |
 | Low-balance alert | GPU 10 min, agent 120 min | `LOW_BALANCE_*` |
 | Provider runway alerts | 72 h warning, 12 h critical | `PROVIDER_*_HOURS` |

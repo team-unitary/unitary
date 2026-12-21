@@ -771,7 +771,7 @@ export const DOCS: DocPage[] = [
               head={["Option", "When", "What you receive"]}
               rows={[
                 [`Get paid in ${CC}`, "Instantly", `Your earnings plus a 10% bonus, as ${CC} you can spend or send`],
-                ["Get paid in USDG", "After a 7-day hold", "Your earnings as stable dollars, at $0.01 per credit earned"],
+                ["Get paid in USDG", "Instantly", "Your earnings as stable dollars, at $0.01 per credit earned"],
               ]}
             />
             <P>
