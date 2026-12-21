@@ -1273,6 +1273,10 @@ url = "${MCP_URL}"`}</Code>
     }
   }
 }`}</Code>
+            <P>
+              The server&apos;s source is public on GitHub at <A href="https://github.com/team-unitary/unitary-mcp">team-unitary/unitary-mcp</A>. You can also run it
+              yourself from there: use <Mono>github:team-unitary/unitary-mcp</Mono> in place of <Mono>mcp-remote</Mono> and the URL.
+            </P>
           </>
         ),
       },
