@@ -1,6 +1,5 @@
 "use client";
 
-import { Stars } from "@/components/landing/Stars";
 import { nodeAgentCommand } from "@/lib/network";
 import { AnimatePresence, motion, useInView } from "motion/react";
 import clsx from "clsx";
@@ -150,8 +149,6 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
 
   return (
     <div className="app-theme app-shell">
-      {/* The landing page's night sky behind the whole connect screen, for the full height of the window. */}
-      {!s && <Stars className="fixed inset-0 z-0" />}
       <header className="sticky top-0 z-30 border-b border-line bg-ink/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
         <div className="mx-auto flex h-16 max-w-[1224px] items-center justify-between gap-3 px-4 md:h-[72px] md:w-[calc(100%-48px)]">
         <Link href="/" className="flex items-center gap-2.5" aria-label={`${BRAND.name} home`}>
