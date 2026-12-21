@@ -5,6 +5,9 @@
  *   (backend) npm run testnet
  *   PROVIDER=shadeform node --env-file=../contracts/.env.testnet scripts/provider-live-test.ts
  * Optional: GPU=A4000 (name filter), MINUTES=15 (prepaid), RUN_SECONDS=90 (how long to keep it after it is running).
+ * TEMPLATE=jupyter|comfyui|llm rents through a one-click template and checks that what it promises really answers
+ * (the Jupyter page, the ComfyUI page, or a chat completion from the model). MODEL=<hf repo> picks the LLM model,
+ * MIN_VRAM=24 keeps to GPUs with at least that much memory, READY_MINUTES=20 is how long the service may take.
  * Always check the provider's console afterwards that no machine is left running.
  */
 import assert from "node:assert/strict";
@@ -21,6 +24,10 @@ if (!PROVIDER || PROVIDER === "mock") throw new Error("Set PROVIDER=runpod or PR
 const GPU = process.env.GPU;
 const MINUTES = BigInt(process.env.MINUTES ?? "15");
 const RUN_SECONDS = Number(process.env.RUN_SECONDS ?? "90");
+const TEMPLATE = process.env.TEMPLATE;
+const MODEL = process.env.MODEL;
+const MIN_VRAM = Number(process.env.MIN_VRAM ?? "0");
+const READY_MS = Number(process.env.READY_MINUTES ?? "20") * 60_000;
 const API = process.env.API_URL ?? "http://127.0.0.1:8787";
 const rpcUrl = process.env.RH_TESTNET_RPC_URL ?? "https://rpc.testnet.chain.robinhood.com";
 const chain = defineChain({ id: 46630, name: "Robinhood Chain Testnet", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
@@ -28,7 +35,9 @@ const pub = createPublicClient({ chain, transport: http(rpcUrl) });
 assert.equal(await pub.getChainId(), 46630, "not testnet");
 const C = JSON.parse(readFileSync(new URL("../../contracts/deployments/robinhoodTestnet.json", import.meta.url), "utf8")).contracts as Record<string, Address>;
 
-const deployer = createWalletClient({ chain, transport: http(rpcUrl), account: privateKeyToAccount(process.env.DEPLOYER_PRIVATE_KEY as `0x${string}`) });
+const deployer = createWalletClient({ chain, transport: http(rpcUrl), // Pays the throwaway user's gas. FUNDER_PRIVATE_KEY lets another testnet wallet do it when the deployer is dry.
+  account: privateKeyToAccount((process.env.FUNDER_PRIVATE_KEY ?? process.env.DEPLOYER_PRIVATE_KEY) as `0x${string}`),
+});
 const user = createWalletClient({ chain, transport: http(rpcUrl), account: privateKeyToAccount(generatePrivateKey()) });
 const U = user.account.address;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -69,13 +78,22 @@ const keyFile = join(keyDir, "id_ed25519");
 execFileSync("ssh-keygen", ["-t", "ed25519", "-N", "", "-q", "-C", "unitary-live-test", "-f", keyFile]);
 const sshPublicKey = readFileSync(`${keyFile}.pub`, "utf8").trim();
 
-type Listing = { listingId: string; provider: string | null; gpu: string; region: string; available: boolean; ccPerMinute: string };
+type Listing = { listingId: string; provider: string | null; gpu: string; vramGb?: number; region: string; available: boolean; ccPerMinute: string };
 type Job = { jobId: string; status: string; settledMinutes: number; closedTx: string | null; error?: string | null };
 
 console.log(`\nUnitary live provider test: ${PROVIDER}. API ${API}, test user ${U}\n`);
+// The public API no longer names the upstream cloud, so it is told apart by the region each adapter reports:
+// Runpod "global", Shadeform "<city>-<country>-<n>", mock "us-east" and the like.
+const MOCK_REGIONS = new Set(["us-east", "us-west", "eu-west"]);
+const isProvider = (x: Listing) =>
+  x.provider === PROVIDER ||
+  (x.provider === "unitary" && (PROVIDER === "runpod" ? x.region === "global" : PROVIDER === "shadeform" ? x.region !== "global" && !MOCK_REGIONS.has(x.region) : false));
 let token = "";
 let jobId = "";
 let stopped = false;
+type TemplateAccess = { id: string; url?: string; jupyterUrl?: string; baseUrl?: string; apiKey?: string; model?: string };
+let tplAccess: TemplateAccess | undefined;
+let templateOk = !TEMPLATE;
 try {
   await step("throwaway user gets gas, signs in, gets test USDG", async () => {
     const hash = await deployer.sendTransaction({ to: U, value: parseEther("0.00005"), chain, account: deployer.account });
@@ -109,7 +127,7 @@ try {
   await step(`pick the cheapest available ${PROVIDER} GPU${GPU ? ` matching "${GPU}"` : ""}`, async () => {
     const l = await api<Listing[]>("/v1/listings");
     const mine = l.body
-      .filter((x) => x.provider === PROVIDER && x.available && (!GPU || x.gpu.toLowerCase().includes(GPU.toLowerCase())))
+      .filter((x) => isProvider(x) && x.available && (x.vramGb ?? 0) >= MIN_VRAM && (!GPU || x.gpu.toLowerCase().includes(GPU.toLowerCase())))
       .sort((a, b) => Number(a.ccPerMinute) - Number(b.ccPerMinute));
     assert.ok(mine.length, `no available ${PROVIDER} listing (is the provider enabled and has the listing sync run?)`);
     listing = mine[0]!;
@@ -117,7 +135,10 @@ try {
   });
 
   await step("openJob -> real machine is provisioned -> running", async () => {
-    const spec = await api<{ specRef: string }>("/v1/specs", { token, body: { kind: "gpu", listingId: listing.listingId, sshPublicKey } });
+    const spec = await api<{ specRef: string }>("/v1/specs", {
+      token,
+      body: { kind: "gpu", listingId: listing.listingId, sshPublicKey, ...(TEMPLATE ? { template: TEMPLATE, templateParams: MODEL ? { model: MODEL } : undefined } : {}) },
+    });
     assert.equal(spec.status, 200, JSON.stringify(spec.body));
     await send(C.ComputeCredit, ABI.ComputeCredit, "approve", [C.JobEscrow, parseUnits("5000", 18)]);
     await send(C.JobEscrow, ABI.JobEscrow, "openJob", [listing.listingId, MINUTES, spec.body.specRef]);
@@ -134,16 +155,65 @@ try {
   const ranFrom = Date.now();
   let ssh = "";
   await step("access info", async () => {
-    const access = await api<{ ssh?: string; urls?: Record<string, string>; note?: string }>(`/v1/jobs/${jobId}/access`, { token });
-    assert.ok(access.body.ssh?.startsWith("ssh "), JSON.stringify(access.body));
-    ssh = access.body.ssh!;
-    console.log(`      ${ssh}${access.body.urls ? `  urls: ${JSON.stringify(access.body.urls)}` : ""}`);
+    const access = await api<{ ssh?: string; urls?: Record<string, string>; note?: string; template?: TemplateAccess }>(`/v1/jobs/${jobId}/access`, { token });
+    tplAccess = access.body.template;
+    // The LLM image has no SSH server, so that template promises none.
+    if (TEMPLATE !== "llm") assert.ok(access.body.ssh?.startsWith("ssh "), JSON.stringify(access.body));
+    if (TEMPLATE) assert.equal(tplAccess?.id, TEMPLATE, JSON.stringify(access.body));
+    ssh = access.body.ssh ?? "";
+    console.log(`      ${ssh || "(no ssh)"}${access.body.urls ? `  urls: ${JSON.stringify(access.body.urls)}` : ""}`);
   });
+
+  // The template's own promise, reported like SSH: the rental must still be stopped and refunded if it fails.
+  if (TEMPLATE) {
+    try {
+      await step(`template ${TEMPLATE}: the service answers`, async () => {
+        const get = (url: string, headers: Record<string, string> = {}) => fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
+        const a = tplAccess!;
+        if (a.id === "jupyter" || a.id === "comfyui") {
+          assert.ok(a.url, "no link in access");
+          const res = await until(`${a.id} page`, async () => {
+            const r = await get(a.url!);
+            return r?.status === 200 && r;
+          }, READY_MS, 10_000);
+          const html = await res.text();
+          assert.match(html, a.id === "jupyter" ? /JupyterLab|jupyter/i : /ComfyUI/i, "page is not the expected app");
+          if (a.id === "jupyter") {
+            // Signed in by the link alone, and closed to anyone without the token.
+            const origin = new URL(a.url!).origin;
+            const tokenQ = new URL(a.url!).search;
+            assert.equal((await get(`${origin}/api/contents${tokenQ}`))?.status, 200, "token in the link does not sign in");
+            assert.notEqual((await get(`${origin}/api/contents`))?.status, 200, "Jupyter answers without the token");
+          }
+          if (a.id === "comfyui" && a.jupyterUrl) console.log(`      files link: ${(await get(a.jupyterUrl))?.status}`);
+          console.log(`      ${a.id} page is up`);
+        } else {
+          assert.ok(a.baseUrl && a.apiKey && a.model, JSON.stringify({ ...a, apiKey: a.apiKey ? "<set>" : undefined }));
+          const auth = { authorization: `Bearer ${a.apiKey}` };
+          await until("model loaded", async () => (await get(`${a.baseUrl}/models`, auth))?.status === 200, READY_MS, 15_000);
+          assert.equal((await get(`${a.baseUrl}/models`))?.status, 401, "the API answers without its key");
+          const r = await fetch(`${a.baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: { ...auth, "content-type": "application/json" },
+            body: JSON.stringify({ model: a.model, max_tokens: 20, messages: [{ role: "user", content: "Reply with the single word: ready" }] }),
+            signal: AbortSignal.timeout(120_000),
+          });
+          const body = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
+          assert.equal(r.status, 200, JSON.stringify(body).slice(0, 300));
+          console.log(`      ${a.model} answered: ${JSON.stringify(body.choices?.[0]?.message?.content?.slice(0, 80))}`);
+        }
+      });
+      templateOk = true;
+    } catch (e) {
+      console.log(`  ✖ template ${TEMPLATE} FAILED: ${(e as Error).message}`);
+    }
+  }
 
   // SSH is reported, not asserted: the rental must still be stopped and refunded if the login fails.
   const m = /^ssh (\S+)@(\S+) -p (\d+)$/.exec(ssh);
   let sshOk = false;
-  if (m) {
+  if (!ssh && TEMPLATE === "llm") sshOk = true;
+  else if (m) {
     const remote = "echo USER=$(whoami); (nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>&1 | head -2); (docker ps --format '{{.Image}} {{.Status}}' 2>&1 | head -3)";
     for (let i = 0; i < 12 && !sshOk; i++) {
       try {
@@ -179,8 +249,8 @@ try {
     console.log(`      job ${jobId}: billed ${j.settledMinutes} min, refunded ${formatUnits(refund, 18)} CC, receipt tx ${j.closedTx}`);
   });
 
-  console.log(`\nLive test done (${PROVIDER}). SSH ${sshOk ? "worked" : "did NOT work"}. Check the provider console: no machine may be left.`);
-  if (!sshOk) process.exitCode = 2;
+  console.log(`\nLive test done (${PROVIDER}${TEMPLATE ? `, template ${TEMPLATE}: ${templateOk ? "worked" : "did NOT work"}` : ""}). SSH ${sshOk ? "worked" : "did NOT work"}. Check the provider console: no machine may be left.`);
+  if (!sshOk || !templateOk) process.exitCode = 2;
 } catch (e) {
   console.error(`\n✖ ${(e as Error).message}`);
   process.exitCode = 1;

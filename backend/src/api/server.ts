@@ -407,6 +407,8 @@ export async function buildServer(ctx: Ctx) {
     const access = r.access_json ? JSON.parse(r.access_json) : {};
     // A template job also gets its ready-made links and the secrets generated for it (owner only).
     const template = templateById(r.template) ? templateAccess(r.template, r.env_ciphertext ? JSON.parse(ctx.box.decrypt(r.env_ciphertext)) : {}, access) : undefined;
+    // Some providers report the host's SSH address even when the template's image takes no key: nobody could log in.
+    if (template && !templateById(r.template)!.ssh) delete access.ssh;
     return template ? { ...access, template } : access;
   });
 

@@ -29,7 +29,7 @@ const COPY: Record<TemplateChoice, { name: Loc; what: Loc; ready: Loc; icon: str
   comfyui: {
     name: L("ComfyUI", "ComfyUI"),
     what: L("Make images and video with node workflows. ComfyUI and its manager come installed; add your models.", "用节点工作流生成图片和视频。ComfyUI 及其管理器已装好，添加你的模型即可。"),
-    ready: L("Ready in about 5 min", "约 5 分钟就绪"),
+    ready: L("Ready in about 10 min", "约 10 分钟就绪"),
     icon: "M4 5h7v6H4zM13 13h7v6h-7zM11 8h4v5M9 11v5h4",
   },
   llm: {
@@ -172,8 +172,8 @@ export function TemplateNote({ id }: { id: TemplateChoice }) {
       "运行后，在「我的任务」中点击「连接」，一个链接即可打开 Jupyter。/workspace 中的文件会保留到你停止任务为止。",
     ),
     comfyui: t(
-      "When it is running, press Connect in My jobs and open ComfyUI. The first start takes a few minutes. Anyone who has the link can use it, so do not share it, and stop the job when you are done.",
-      "运行后，在「我的任务」中点击「连接」打开 ComfyUI。首次启动需要几分钟。任何拿到链接的人都能使用，请不要分享链接，用完记得停止任务。",
+      "When it is running, press Connect in My jobs and open ComfyUI. The first start takes about 10 minutes. Anyone who has the link can use it, so do not share it, and stop the job when you are done.",
+      "运行后，在「我的任务」中点击「连接」打开 ComfyUI。首次启动大约需要 10 分钟。任何拿到链接的人都能使用，请不要分享链接，用完记得停止任务。",
     ),
     llm: t(
       "When it is running, press Connect in My jobs for your API address and key. The model downloads on first start, so the API answers a few minutes after the machine turns running. You pay for the GPU by the minute, not per token.",
