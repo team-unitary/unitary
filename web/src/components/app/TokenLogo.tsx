@@ -1,5 +1,5 @@
 // Small logo badge for a payment token, so each stock is recognisable at a glance.
-// Glyphs are from Simple Icons (CC0). Tokens without one get an initial badge.
+// Glyphs are from Simple Icons (CC0); three logos are image files (see IMAGES). Unknown tokens get an initial badge.
 // ETH carries the chain's own mark as a small corner badge (the image the chain registry publishes), approved by the founder:
 // it tells users this is ETH on Robinhood Chain. Stock tokens keep their company logo.
 import clsx from "clsx";
@@ -14,11 +14,12 @@ const MARKS: Record<string, { title: string; bg: string; fg: string; path: strin
   ETH: { title: "Ethereum", bg: "#627EEA", fg: "#ffffff", path: "M11.944 17.97L4.58 13.62 11.943 24l7.37-10.38-7.372 4.35h.003zM12.056 0L4.69 12.223l7.365 4.354 7.365-4.35L12.056 0z" },
 };
 
-// Tokens with no glyph in the set: a clean initial on a neutral badge.
-const INITIALS: Record<string, { text: string; bg: string; fg: string }> = {
-  USDG: { text: "$", bg: "#1f8f5f", fg: "#ffffff" },
-  MSFT: { text: "M", bg: "#2b3345", fg: "#ffffff" },
-  AMZN: { text: "A", bg: "#2b3345", fg: "#ffffff" },
+// Logos kept as image files: USDG is the issuer's token image (from CoinGecko), Microsoft and Amazon are the
+// public-domain marks on Wikimedia Commons. `scale` is how much of the badge the image fills.
+const IMAGES: Record<string, { title: string; src: string; bg: string; scale: number }> = {
+  USDG: { title: "Global Dollar", src: "/tokens/usdg.png", bg: "#2f3d12", scale: 1 },
+  MSFT: { title: "Microsoft", src: "/tokens/msft.svg", bg: "#ffffff", scale: 0.54 },
+  AMZN: { title: "Amazon", src: "/tokens/amzn.svg", bg: "#ffffff", scale: 0.62 },
 };
 
 export function TokenLogo({ symbol, size = 24, className }: { symbol: string; size?: number; className?: string }) {
@@ -50,7 +51,17 @@ export function TokenLogo({ symbol, size = 24, className }: { symbol: string; si
       </span>
     );
   }
-  const i = INITIALS[symbol] ?? { text: symbol.slice(0, 1), bg: "#2b3345", fg: "#ffffff" };
+  const img = IMAGES[symbol];
+  if (img) {
+    const px = Math.round(size * img.scale);
+    return (
+      <span className={clsx(box, "overflow-hidden")} style={{ width: size, height: size, background: img.bg }} role="img" aria-label={`${img.title} logo`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={img.src} alt="" width={px} height={px} style={{ width: px, height: px }} />
+      </span>
+    );
+  }
+  const i = { text: symbol.slice(0, 1), bg: "#2b3345", fg: "#ffffff" };
   return (
     <span className={box} style={{ width: size, height: size, background: i.bg, color: i.fg, fontSize: size * 0.5, fontWeight: 600, lineHeight: 1 }} aria-hidden>
       {i.text}
