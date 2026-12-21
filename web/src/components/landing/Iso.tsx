@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import type { CSSProperties, ReactNode } from "react";
+import { IMAGES, MARKS } from "@/components/app/TokenLogo";
 
 /*
  * A tiny isometric drawing kit. Everything is placed in (x, y, z) space and projected to the screen:
@@ -142,9 +143,34 @@ const BELT_FROM = -560;
 const BELT_RUN = 520;
 const TILES = ["USDG", "ETH", "TSLA", "NVDA", "MSFT"];
 
+/** A token's logo as a round badge on a face that looks down-left, centred on (x, y, z). `d` is its diameter. */
+function FaceLogo({ symbol, x, y, z, d }: { symbol: string; x: number; y: number; z: number; d: number }) {
+  const [ex, ey] = P(x, y, z);
+  const mark = MARKS[symbol];
+  const img = IMAGES[symbol];
+  if (!mark && !img) return null;
+  const clip = `tile-logo-${symbol}`;
+  const px = img ? d * img.scale : 0;
+  return (
+    <g transform={`matrix(${C},${S},0,1,${ex},${ey})`}>
+      <clipPath id={clip}>
+        <circle r={d / 2} />
+      </clipPath>
+      <circle r={d / 2} fill={(mark ?? img).bg} />
+      {mark ? (
+        <path d={mark.path} fill={mark.fg} transform={`scale(${(d * 0.58) / 24}) translate(-12,-12)`} />
+      ) : (
+        <image href={img.src} x={-px / 2} y={-px / 2} width={px} height={px} clipPath={`url(#${clip})`} />
+      )}
+      <circle r={d / 2} fill="none" stroke="rgba(255,255,255,0.18)" />
+    </g>
+  );
+}
+
 function Tile({ label }: { label: string }) {
-  // A thin slab standing on the belt, its face turned to the viewer.
+  // A thin slab standing on the belt, its face turned to the viewer: the token's logo, with its ticker under it.
   const x = BELT_FROM;
+  const [tx, ty] = P(x + 32, 26, 25);
   return (
     <>
       <Box x={x} y={14} z={14} w={64} d={12} h={64} tone="plate" />
@@ -153,9 +179,18 @@ function Tile({ label }: { label: string }) {
         fill="#060607"
         stroke="rgba(255,255,255,0.16)"
       />
-      <LeftText x={x + (label.length > 3 ? 11 : 16)} y={26} z={39} size={label.length > 3 ? 14 : 16} fill="#fff">
+      <FaceLogo symbol={label} x={x + 32} y={26} z={52} d={30} />
+      <text
+        transform={`matrix(${C},${S},0,1,${tx},${ty})`}
+        textAnchor="middle"
+        fontSize={10.5}
+        fontWeight={600}
+        fill="#fff"
+        className="font-display"
+        style={{ letterSpacing: "0.02em" }}
+      >
         {label}
-      </LeftText>
+      </text>
     </>
   );
 }
