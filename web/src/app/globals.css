@@ -371,44 +371,12 @@ input[type="range"]::-moz-range-thumb {
   0%, 100% { opacity: var(--lo, 0.2); transform: scale(0.85); }
   50% { opacity: var(--hi, 0.8); transform: scale(1.15); }
 }
-.lp-shot {
-  position: absolute;
-  height: 1.5px;
-  border-radius: 999px;
-  opacity: 0;
-  transform-origin: 100% 50%;
-  background: linear-gradient(90deg, transparent, rgb(150 180 255 / 0.5) 55%, #fff);
-  filter: drop-shadow(0 0 5px rgb(150 180 255 / 0.9));
-  animation: lp-shoot 9s linear infinite;
-  will-change: transform, opacity;
-}
-.lp-shot::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: -1px;
-  width: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background: #fff;
-  transform: translateY(-50%);
-  box-shadow: 0 0 10px 2px rgb(190 210 255 / 0.9);
-}
-/* The streak crosses in the first tenth of its cycle, then waits out of sight. */
-@keyframes lp-shoot {
-  0% { opacity: 0; transform: rotate(var(--angle, 150deg)) translateX(0); }
-  1.5% { opacity: 1; }
-  8% { opacity: 1; }
-  11% { opacity: 0; transform: rotate(var(--angle, 150deg)) translateX(var(--travel, 560px)); }
-  100% { opacity: 0; transform: rotate(var(--angle, 150deg)) translateX(var(--travel, 560px)); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .lp-marquee, .lp-belt, .lp-dash, .lp-bob, .lp-caret, .lp-star, .lp-shot {
+  .lp-marquee, .lp-belt, .lp-dash, .lp-bob, .lp-caret, .lp-star {
     animation: none;
   }
   .lp-belt { opacity: 1; }
   .lp-star { opacity: var(--hi, 0.7); }
-  .lp-shot { display: none; }
 }
 .lp input[type="range"]::-webkit-slider-runnable-track {
   background: linear-gradient(90deg, var(--color-lp-blue) var(--fill, 50%), rgb(255 255 255 / 0.1) var(--fill, 50%));

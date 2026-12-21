@@ -445,7 +445,7 @@ export function BigMark() {
   const view = { once: true, margin: "-80px" };
   return (
     <div className="relative w-full max-w-[110px] md:max-w-[300px] lg:max-w-[360px]">
-      <svg viewBox="-6 -6 544 406" className={reduce ? "relative h-auto w-full" : "lp-bob relative h-auto w-full"} aria-hidden>
+      <svg viewBox="-6 -6 544 406" className="relative h-auto w-full" aria-hidden>
         <defs>
           <linearGradient id="bigmark-fill" x1="0" y1="0" x2="0.35" y2="1">
             <stop offset="0" stopColor="#ffffff" stopOpacity="0.96" />

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-// A night sky for a card: small stars that twinkle, and a shooting star every few seconds.
+// A night sky for a card or a page: small stars that twinkle. Nothing moves across it.
 // Positions come from a fixed seed, so the server and the browser draw the same sky.
 function seeded(seed: number) {
   let s = seed;
@@ -25,14 +25,6 @@ const STARS = Array.from({ length: 90 }, () => {
   };
 });
 
-// Each streak sleeps for most of its cycle; the cycles differ so they never fall into a rhythm.
-const SHOTS = [
-  { left: "38%", top: "6%", angle: 152, len: 150, travel: 560, dur: "7s", delay: "1.2s" },
-  { left: "86%", top: "-2%", angle: 146, len: 190, travel: 720, dur: "11s", delay: "4.5s" },
-  { left: "62%", top: "22%", angle: 158, len: 120, travel: 460, dur: "13s", delay: "8s" },
-  { left: "104%", top: "30%", angle: 150, len: 170, travel: 640, dur: "17s", delay: "11.5s" },
-];
-
 export function Stars({ className }: { className?: string }) {
   return (
     <div aria-hidden className={`lp-stars ${className ?? ""}`}>
@@ -41,13 +33,6 @@ export function Stars({ className }: { className?: string }) {
           key={i}
           className={s.glow ? "lp-star lp-star-glow" : "lp-star"}
           style={{ left: s.left, top: s.top, width: s.size, height: s.size, animationDuration: s.dur, animationDelay: s.delay, "--lo": s.min, "--hi": s.max } as CSSProperties}
-        />
-      ))}
-      {SHOTS.map((s, i) => (
-        <span
-          key={`s${i}`}
-          className="lp-shot"
-          style={{ left: s.left, top: s.top, width: s.len, animationDuration: s.dur, animationDelay: s.delay, "--angle": `${s.angle}deg`, "--travel": `${s.travel}px` } as CSSProperties}
         />
       ))}
     </div>
