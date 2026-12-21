@@ -12,8 +12,9 @@ export const communityListingId = (nodeId: bigint | string) => keccak256(toHex(`
  *  - `usdPerHour` is what the renter pays; the supplier's share comes out of it.
  *  - `tflops` is the expected score of the agent's FP16 matmul benchmark. Only the first seven families have
  *    been set from known scores; the rest are estimates from relative GPU speed and want tuning on real nodes.
+ *  - `tflopsRange` replaces the usual 0.5x..1.6x window where the real score is not known yet.
  */
-export const COMMUNITY_GPUS: Array<{ name: string; re: RegExp; vramGb: number; usdPerHour: number; tflops: number }> = [
+export const COMMUNITY_GPUS: Array<{ name: string; re: RegExp; vramGb: number; usdPerHour: number; tflops: number; tflopsRange?: [number, number] }> = [
   { name: "H200 141GB", re: /H200/i, vramGb: 141, usdPerHour: 2.6, tflops: 640 },
   { name: "H100 80GB", re: /H100/i, vramGb: 80, usdPerHour: 2.0, tflops: 600 },
   { name: "A100 80GB", re: /A100/i, vramGb: 80, usdPerHour: 1.2, tflops: 250 },
@@ -46,6 +47,9 @@ export const COMMUNITY_GPUS: Array<{ name: string; re: RegExp; vramGb: number; u
   { name: "RTX 3060 Ti 8GB", re: /3060 Ti/i, vramGb: 8, usdPerHour: 0.07, tflops: 33 },
   { name: "RTX 4060 8GB", re: /4060/i, vramGb: 8, usdPerHour: 0.06, tflops: 30 },
   { name: "RTX 3060 12GB", re: /3060/i, vramGb: 12, usdPerHour: 0.06, tflops: 25 },
+  // Entry-level card, accepted on the founder's request (2026-12-21). Its FP16 score is not known: this generation
+  // has no fast half-precision path, so anything from a crawl up to its FP32 speed is taken until a real node reports.
+  { name: "GTX 1050 Ti 4GB", re: /1050 Ti/i, vramGb: 4, usdPerHour: 0.02, tflops: 1, tflopsRange: [0.005, 4] },
 ];
 
 /** The family a reported GPU name belongs to. The most specific match wins: "4070 Ti" is not a "4070". */

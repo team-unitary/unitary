@@ -1379,7 +1379,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
                   {!found.name
                     ? "Your browser does not share the GPU model, so pick it from the list below."
                     : found.nvidia
-                      ? "This NVIDIA model is not accepted: it is older or smaller than what renters need. The list starts at RTX 20-series and 30-series cards and datacenter GPUs. If you have another GPU, pick it below."
+                      ? "This NVIDIA model is not accepted yet. If you have another GPU, pick it from the list below."
                       : found.os === "phone"
                         ? "This is a phone or tablet. Open this page on the computer that has the NVIDIA GPU, or pick its model below."
                         : "Only NVIDIA GPUs can be listed. If your GPU is in another machine, open this page there or pick its model below."}

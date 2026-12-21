@@ -8,10 +8,12 @@ export function expectedTflops(model: string): number | undefined {
   return communityGpu(model)?.tflops;
 }
 
-/** Accept a benchmark within 0.5x..1.6x of the expected score for that GPU family. */
+/** Accept a benchmark within 0.5x..1.6x of the expected score for that GPU family (or the family's own range). */
 export function benchmarkPasses(model: string, tflops: number): boolean {
-  const e = expectedTflops(model);
-  return !!e && tflops >= e * 0.5 && tflops <= e * 1.6;
+  const g = communityGpu(model);
+  if (!g) return false;
+  const [min, max] = g.tflopsRange ?? [g.tflops * 0.5, g.tflops * 1.6];
+  return tflops >= min && tflops <= max;
 }
 
 const SPOT_CHECK_EVERY_MS = 6 * 3600_000;

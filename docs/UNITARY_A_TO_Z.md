@@ -272,6 +272,10 @@ Solidity 0.8.28, OpenZeppelin 5, in `contracts/contracts/`. Access control is ro
   - `maturedOf`.
   - Admin `withdrawUSDG`.
 
+### Accepted community GPUs
+- The list is `COMMUNITY_GPUS` in `backend/src/services/listings.ts` (name, match, price, expected benchmark score). The app reads it from `/v1/config`, so "Check my GPU" and the model list follow it.
+- **GTX 1050 Ti 4GB** was added on 2026-12-21 at the founder's request, at $0.02/h. Its benchmark score is not known, so it has its own wide pass range (`tflopsRange`); tighten it once a real node has reported. The agent benchmark (v0.1.1) now uses smaller matrices on cards under 6 GB and stops after 60 seconds, so slow cards finish.
+
 ### UntrPayout (deployed on mainnet 2026-12-21 at `0x0496c5f6eeae21a87f49d68678b27f18a71daf55`, verified on Sourcify, **holds no UNTR yet**)
 - **What:** supplier earnings paid in UNTR. `PayoutVault` is fixed and only pays CC or USDG, so UNTR is a second step: the supplier claims USDG, hands it to `UntrPayout.convert(...)` and receives UNTR from this contract's own balance. The USDG goes to the treasury. It mints nothing.
 - **Price:** a quote signed by the backend (`backend/src/services/untr-payout.ts`): the lower of what the USDG buys from the UNTR pool right now and its value at the 30-minute median price, minus the haircut. Same signer key as `UntrVault` (`UNTR_QUOTE_SIGNER_PRIVATE_KEY`).
