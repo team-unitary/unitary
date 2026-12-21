@@ -27,6 +27,8 @@ const PASS_THROUGH = [
 
 interface Env {
   BACKEND: DurableObjectNamespace<Backend>;
+  /** Id of the deployed Worker version: changes on every deploy, so new backend code is picked up. */
+  CF_VERSION_METADATA?: { id: string };
   [key: string]: unknown;
 }
 
@@ -69,12 +71,14 @@ export class Backend extends DurableObject<Env> {
       const v = this.env[k];
       if (typeof v === "string" && v !== "") env[k] = v;
     }
-    // A container keeps the settings it was started with. After a deploy that changed any setting, restart it
-    // once so the new values apply (this object is recreated on every deploy, so the check runs then).
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(env)));
+    // A container keeps the image and the settings it was started with. After a deploy, restart it once so the
+    // new backend code and any changed setting apply (this object is recreated on every deploy, so the check
+    // runs then). The backend resumes its jobs from the database.
+    const version = this.env.CF_VERSION_METADATA?.id ?? "";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([version, env])));
     const envHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
     if (c.running && (await this.ctx.storage.get<string>("envHash")) !== envHash) {
-      console.log("settings changed: restarting the backend container");
+      console.log("new deploy or changed settings: restarting the backend container");
       await c.destroy();
     }
     if (!c.running) {
