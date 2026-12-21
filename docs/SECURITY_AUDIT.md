@@ -28,9 +28,10 @@ The four fixes below went live on mainnet on 2026-12-21 (06:24 UTC). The eight c
 mainnet was still empty: the first deployment had seen no purchase, job, bonus or node, only role and cap setup.
 The first deployment's addresses are abandoned. Current addresses are in
 `contracts/deployments/robinhoodMainnet.json`, and all eight are verified on Sourcify with an exact match.
-After the redeploy the admin of every contract is the deployer wallet
-`0x89C2a012392F09dBAF9cf03Eda5d17994D4214f9`; the treasury is `0x0791591E2Dac15fA9c41970e4fC05CBb80Ba6749`.
-Both are plain wallets, so finding 5 is still open.
+Later the same day every admin and pauser role was handed to `0x0791591E2Dac15fA9c41970e4fC05CBb80Ba6749`,
+which is also the treasury, and the deployer `0x89C2a012392F09dBAF9cf03Eda5d17994D4214f9` was left with no role
+on any contract (the `roles.admin` field in the deployment file still names the deployer, as it did at deploy
+time). The admin is still one plain wallet, so finding 5 stays open until a multisig takes over.
 
 ## Mainnet state when reviewed (first deployment)
 
