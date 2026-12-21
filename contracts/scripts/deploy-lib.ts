@@ -26,6 +26,11 @@ export type DeployParams = {
   devMocks?: boolean;
   /** Mainnet: real Uniswap + stock token addresses to allowlist. */
   payments?: PaymentsConfig;
+  /** Launch safety: most USDG the vault takes in total, and per purchase (whole dollars). Unset = no cap. */
+  depositCapUsdg?: bigint;
+  maxPurchaseUsdg?: bigint;
+  /** Smallest deposit in whole USDG. Unset = the contract default ($1). */
+  minPurchaseUsdg?: bigint;
 };
 
 export type Deployment = {
@@ -35,6 +40,7 @@ export type Deployment = {
   contracts: Record<string, Address>;
   payments?: PaymentsConfig;
   roles: Record<string, Address>;
+  caps?: { depositCapUsdg: string | null; maxPurchaseUsdg: string | null; minPurchaseUsdg?: string | null };
 };
 
 /**
@@ -96,6 +102,11 @@ export async function deployAll(viem: any, p: DeployParams): Promise<Deployment>
     await wait(await pricing.write.grantRole([ROLES.RATE_SETTER, p.rateSetter]));
   }
 
+  // Caps go on before any token is allowlisted, so there is no uncapped moment.
+  if (p.depositCapUsdg !== undefined) await wait(await vault.write.setDepositCap([parseUnits(p.depositCapUsdg.toString(), 6)]));
+  if (p.maxPurchaseUsdg !== undefined) await wait(await vault.write.setMaxPurchase([parseUnits(p.maxPurchaseUsdg.toString(), 6)]));
+  if (p.minPurchaseUsdg !== undefined) await wait(await vault.write.setMinPurchase([parseUnits(p.minPurchaseUsdg.toString(), 6)]));
+
   let payments: PaymentsConfig | undefined = p.payments;
   if (p.devMocks) {
     const usdg = await viem.getContractAt("MockToken", usdgAddr);
@@ -130,6 +141,7 @@ export async function deployAll(viem: any, p: DeployParams): Promise<Deployment>
     startBlock: startBlock.toString(),
     contracts,
     payments,
+    caps: { depositCapUsdg: p.depositCapUsdg?.toString() ?? null, maxPurchaseUsdg: p.maxPurchaseUsdg?.toString() ?? null, minPurchaseUsdg: p.minPurchaseUsdg?.toString() ?? null },
     roles: {
       admin: p.admin,
       treasury: p.treasury,

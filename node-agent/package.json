@@ -3,9 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": { "unitary-node": "src/agent.ts" },
+  "bin": {
+    "unitary-node": "src/agent.ts"
+  },
   "scripts": {
     "start": "node src/agent.ts",
     "typecheck": "tsc --noEmit"
-  }
+  },
+  "license": "UNLICENSED"
 }

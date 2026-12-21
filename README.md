@@ -8,7 +8,7 @@ Full product spec: [COMPUTE_CREDIT_PLATFORM_SPEC.md](COMPUTE_CREDIT_PLATFORM_SPE
 
 | Folder | What it is |
 |---|---|
-| `contracts/` | Solidity (Hardhat 3): ComputeCredit, CreditVault, PaymentRouter, PricingConfig, BonusLedger, JobEscrow, SupplierRegistry, PayoutVault. 16 tests. |
+| `contracts/` | Solidity (Hardhat 3): ComputeCredit, CreditVault, PaymentRouter, PricingConfig, BonusLedger, JobEscrow, SupplierRegistry, PayoutVault. 17 tests. |
 | `backend/` | Node 24 + TypeScript (no build step). REST API, chain indexer, job orchestrator, per-minute metering + onchain settlement, BYOK key vault, bonus grants, community node verification. Postgres in production, embedded Postgres (PGlite) in dev. |
 | `node-agent/` | Runs on a supplier's GPU box: heartbeat, benchmark, runs rented jobs in Docker. |
 | `sdk/` | `@unitary/sdk` for apps and AI agents: sign in, list GPUs, rent, wait, access, stop, trustless force-close. |
@@ -19,7 +19,7 @@ Full product spec: [COMPUTE_CREDIT_PLATFORM_SPEC.md](COMPUTE_CREDIT_PLATFORM_SPE
 
 1. The client registers a job spec with the API (`POST /v1/specs`) and gets a `specRef`.
 2. The user calls `JobEscrow.openJob(listingId, minutes, specRef)`. Bonus credits are locked first, then CC.
-3. The indexer sees `JobOpened`; the orchestrator starts the machine on the provider (RunPod, Shadeform, or a community node).
+3. The indexer sees `JobOpened`; the orchestrator starts the machine on a cloud GPU provider or a community node.
 4. Every started minute while the machine is running is metered. Every 15 minutes the settler calls `settle`, which burns the used credits.
 5. On stop (user, out of credits, or the machine died) the backend stops the machine and calls `closeJob`. Unused credits return to the wallet, and a `JobReceipt` event is the public receipt.
 6. If the machine never starts, `cancelJob` refunds everything. If the platform ever goes silent, the user can `requestClose` and then `forceClose` after 30 minutes, even while contracts are paused.
@@ -41,7 +41,7 @@ On testnet there are no stock tokens or Uniswap pools. The testnet deploy create
 
 ## Paying the GPU providers
 
-Users pay us onchain; RunPod and Shadeform bill a prepaid USD balance on our account.
+Users pay us onchain; the GPU cloud providers bill a prepaid USD balance on our account.
 
 1. **Treasury:** USDG from every deposit lands in the treasury (multisig).
 2. **Margin:** the price users pay is provider cost + 20% (`MARGIN_BPS`). The 20% covers bonus credits, gas and profit.
@@ -94,7 +94,7 @@ Every setting is documented in [backend/.env.example](backend/.env.example). Thi
 - **Hot wallets.** The backend holds four keys, each with exactly one onchain role: settler (settle/close/cancel jobs), bonus granter (capped by `dailyGrantCap` onchain), oracle (activate or pause community nodes), rate setter (push prices). None of them can mint CC or move user funds. Keep only gas money in them.
 - **Admin** roles (pause, set economics, grant roles) go to a multisig with `contracts/scripts/handover.ts`, which also removes the deployer.
 - **LLM keys** are encrypted with AES-256-GCM (`KEY_ENCRYPTION_KEY`), never returned by the API, and only decrypted into the owner's own container.
-- **GPU providers:** set `PROVIDERS=runpod,shadeform,community` plus their API keys. The RunPod and Shadeform adapters follow their public API docs but have not been run against the live APIs yet: test them on testnet with a small balance first.
+- **GPU providers:** set `PROVIDERS` and the provider API keys as listed in `backend/.env.example`. Both cloud provider adapters have passed a real rental on testnet (start, SSH, stop, refund).
 - `WORKERS=0` runs the API without background workers, so you can scale API replicas separately from the single worker process.
 
 ## Testnet, then mainnet
@@ -133,12 +133,22 @@ Step-by-step guide: [docs/DEPLOY_CLOUDFLARE.md](docs/DEPLOY_CLOUDFLARE.md). Web 
 
 ### Mainnet
 
+Before anything is deployed, two checks that send nothing to the real chain and need no key:
+
+```bash
+cd backend && node scripts/mainnet-preflight.ts                                   # addresses, pools and live liquidity for every accepted token
+cd contracts && npx hardhat run scripts/rehearse-mainnet.ts --network mainnetFork  # full launch path on an in-memory copy of mainnet
+```
+
+The rehearsal deploys with the real USDG, stock tokens and Uniswap, deposits every asset through the real pools, hits the deposit caps, rents and refunds, hands admin to a multisig and checks the deployer is left with no role.
+
 1. Generate the deployer and the four hot-wallet keys on the team's own hardware wallet / KMS (never reuse testnet keys). Store the deployer key in Hardhat's keystore: `cd contracts && npx hardhat keystore set DEPLOYER_PRIVATE_KEY`.
-2. Copy `contracts/.env.mainnet.example` to `contracts/.env.mainnet`, fill the role addresses, review, set `CONFIRM_MAINNET=yes`, then `npm run deploy:mainnet`.
-3. Point the backend at it (`.env.mainnet.example`): Postgres `DATABASE_URL`, real provider keys, `FAUCET_ENABLED=false`.
+2. Copy `contracts/.env.mainnet.example` to `contracts/.env.mainnet`. Fill the role addresses (six different addresses: treasury, settler, bonus granter, oracle, rate setter, and the deployer) and the launch deposit caps `DEPOSIT_CAP_USDG` and `MAX_PURCHASE_USDG` (required). Review, set `CONFIRM_MAINNET=yes`, then `npm run deploy:mainnet`.
+3. Point the backend at it (`.env.mainnet.example`): Postgres `DATABASE_URL`, real provider keys, `FAUCET_ENABLED` off, `COMMUNITY_ENABLED=false` at launch, an alert webhook. On mainnet the backend refuses to start with unsafe settings (mock provider, faucet, wrong or shared hot keys, no database, no alert webhook) and says which.
 4. Run real rentals with small amounts. Check `GET /v1/admin/overview` (`x-admin-token`) for stuck jobs, hot-wallet gas and provider balances.
-5. Hand admin roles to the multisig: `MULTISIG_ADDRESS=... npx hardhat run scripts/handover.ts --network robinhoodMainnet`.
-6. **Get an external audit of the contracts before taking real money**, and launch with deposit caps.
+5. Hand admin roles to the multisig: `MULTISIG_ADDRESS=... npx hardhat run scripts/handover.ts --network robinhoodMainnet`. The script verifies onchain that the multisig holds every admin role and the deployer none, and refuses an address that is not a deployed contract.
+6. Raise the caps from the multisig as confidence grows: `CreditVault.setDepositCap` / `setMaxPurchase`.
+7. **Get an external audit of the contracts before taking real money.**
 
 ## Status
 
@@ -146,4 +156,10 @@ Working and tested locally: contracts (16 tests), full backend loop (15 e2e chec
 
 Live on Robinhood Chain testnet: all contracts deployed; smoke test passes 7 checks on real blocks (sign-in, faucet, 2 TSLA deposit credited exactly at the Review price, USDG and ETH deposits, H100 rent, stop, refund).
 
-Not yet done: live provider API runs (RunPod/Shadeform), the node agent on a real GPU, hosting, mainnet deploy and a contract audit.
+Mainnet (chain 4663): contracts deployed on 2026-12-21 with launch limits (total deposits $5,000, $100 per deposit, minimum $2). Addresses: `contracts/deployments/robinhoodMainnet.json`. The mainnet backend is not live yet.
+
+Not yet done: the node agent on a real GPU, hosting, the mainnet backend, admin and treasury on a multisig, and a contract audit.
+
+## License and security
+
+Proprietary, all rights reserved: see [LICENSE](LICENSE). To report a vulnerability, see [SECURITY.md](SECURITY.md).

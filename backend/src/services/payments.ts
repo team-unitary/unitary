@@ -142,6 +142,16 @@ export async function quoteDeposit(ctx: Ctx, symbolOrAddress: string, amount: st
           };
   }
   if (minOut < minPurchase) throw new QuoteError(`Minimum deposit is $${formatUnits(minPurchase, 6)}.`);
+  // Launch caps (CreditVault). Refuse here so the user is told why, instead of signing a transaction that reverts.
+  // A vault deployed before caps existed has no such functions: treat it as uncapped.
+  const caps = await Promise.all([ctx.chain.read<bigint>("CreditVault", "maxPurchase"), ctx.chain.read<bigint>("CreditVault", "remainingCap")]).catch(() => undefined);
+  if (caps) {
+    const [maxPurchase, remaining] = caps;
+    const usd = (v: bigint) => Number(formatUnits(v, 6)).toLocaleString("en-US", { maximumFractionDigits: 2 });
+    if (remaining < minPurchase) throw new QuoteError("Deposits are paused: the launch deposit limit has been reached. It will be raised soon.");
+    if (usdgOut > maxPurchase) throw new QuoteError(`The most you can deposit at once is $${usd(maxPurchase)} for now.`);
+    if (usdgOut > remaining) throw new QuoteError(`Only $${usd(remaining)} can be deposited right now (launch deposit limit). Try a smaller amount.`);
+  }
 
   const credits = toCredits(usdgOut);
   const perToken = (usdgOut * 10n ** BigInt(asset.decimals)) / amountIn;

@@ -29,6 +29,7 @@ const MAX_SPOT_FAILURES = 3;
 
 /** Supplier enrolls an onchain-registered node and gets a one-time token for the node agent. */
 export async function enrollNode(ctx: Ctx, wallet: string, nodeId: string): Promise<{ token: string } | { error: string }> {
+  if (!ctx.cfg.COMMUNITY_ENABLED) return { error: "Listing your own GPU is not open yet." };
   const owner = (await ctx.chain.read<string>("SupplierRegistry", "ownerOf", [BigInt(nodeId)])).toLowerCase();
   if (owner !== wallet) return { error: "this wallet does not own that node" };
   const token = `utn_${randomToken(24)}`;
@@ -84,6 +85,7 @@ export async function reportBenchmark(ctx: Ctx, nodeId: string, assignmentId: st
 
   const usdPerHour = communityUsdPerHour(r.gpuModel);
   if (n.onchain_status === 1 /* Pending */) {
+    if (!ctx.cfg.COMMUNITY_ENABLED) return { ok: false, reason: "community GPUs are not open yet" };
     if (!pass || !usdPerHour) return { ok: false, reason: pass ? "GPU model not supported yet" : "benchmark outside expected range" };
     await ctx.chain.write("oracle", "SupplierRegistry", "setStatus", [BigInt(nodeId), 2]);
     const usdgPerCredit = await ctx.chain.read<bigint>("PricingConfig", "usdgPerCredit");

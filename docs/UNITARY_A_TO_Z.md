@@ -3,7 +3,6 @@
 The complete picture of Unitary in one document: the product, the CC token, where GPUs come from, every smart contract, the backend, the AI parts, the web app, money flows, security, what is built, what is not, and how to take it to mainnet. Written from the code as of 2026-12-20 (git `main`). Marketing videos are handled separately by the founder and are not covered here.
 
 Related docs:
-- [GPU_PROVIDERS.md](GPU_PROVIDERS.md): provider accounts and API keys, step by step.
 - [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md): hosting.
 - [HANDOVER.md](HANDOVER.md).
 - [README.md](../README.md): run commands.
@@ -41,7 +40,7 @@ Unitary is **one universal credit for AI compute**, on **Robinhood Chain**.
 - The credit is **CC** (Compute Credit). **1 CC = $0.01**, a fixed price.
 - **Buy CC** with USDG (a dollar stablecoin), ETH, or Robinhood stock tokens: TSLA, AMZN, MSFT, NVDA, ANT (Anthropic), GOOGL, META, INTC.
 - **Spend CC per minute** on:
-  - GPU machines from real cloud providers (RunPod, Shadeform)
+  - GPU machines from real cloud providers 
   - GPU machines listed by community owners
   - 24/7 AI agent hosting
 - **Earn**: GPU owners list their machines and earn CC (+10% bonus) or USDG.
@@ -68,7 +67,7 @@ Why it is different: one prepaid credit that works across providers, can be boug
 | Chain | Robinhood Chain mainnet (4663) at launch. Testnet (46630) has its own valueless CC. |
 
 **What CC does on mainnet:**
-1. **It pays for every GPU.** RunPod, Shadeform and community machines are all priced in CC per minute.
+1. **It pays for every GPU.** Cloud and community machines are all priced in CC per minute.
 2. **It pays for 24/7 AI agents.** Same per-minute billing, with auto-renew.
 3. **It moves value between people and agents.** Gift it, fund a team, or fund an AI agent's own wallet so it can rent compute by itself through the SDK.
 4. **It pays suppliers.** Community GPU owners can take earnings as CC with +10%.
@@ -113,8 +112,8 @@ Why it is different: one prepaid credit that works across providers, can be boug
 
 | Source | What it is | Code | Status |
 |---|---|---|---|
-| **RunPod** | GPU cloud. We rent pods through their API on our company account, which has a prepaid balance. Secure Cloud, on-demand (not spot). | `backend/src/providers/runpod.ts` | **Verified live on 2026-12-21** (real rental through the backend: SSH, stop, refund) |
-| **Shadeform** | One API over many GPU clouds (Lambda, Nebius and others) at the clouds' own price. On-demand only. | `backend/src/providers/shadeform.ts` | **Verified live on 2026-12-21** (real rental through the backend: SSH, stop, refund) |
+| **Provider A** | GPU cloud. We rent pods through their API on our company account, which has a prepaid balance. Secure Cloud, on-demand (not spot). | `backend/src/providers/` | **Verified live on 2026-12-21** (real rental through the backend: SSH, stop, refund) |
+| **Provider B** | One API over many GPU clouds at the clouds' own price. On-demand only. | `backend/src/providers/` | **Verified live on 2026-12-21** (real rental through the backend: SSH, stop, refund) |
 | **Community** | GPU owners running the Unitary node agent | `backend/src/providers/community.ts`, `node-agent/` | Working end to end on a local chain; the agent is dry-run only so far |
 | **mock** | Fake provider for tests | `backend/src/providers/mock.ts` | Used on testnet now |
 
@@ -143,9 +142,9 @@ Every provider implements the same interface (`backend/src/providers/types.ts`):
 - It waits until the provider reports the machine running, then shows the access info.
 - If it can't start after 3 attempts or 15 minutes, it cancels and refunds everything onchain.
 - Every machine gets a unique name (`unitary-<chain id>-<escrow prefix>-job-<id>`). Before starting one, and before cancelling after a failed start, the orchestrator looks that name up at the provider. So a machine whose create answer was lost is taken over or deleted, never left running and billing.
-- `REAL_PROVIDER_WALLETS` (optional) limits RunPod and Shadeform rentals to a list of wallets. **Set it on any public testnet backend:** test tokens are free there, so otherwise anyone could rent real GPUs for nothing. Leave it empty on mainnet.
+- `REAL_PROVIDER_WALLETS` (optional) limits paid-provider rentals to a list of wallets. **Set it on any public testnet backend:** test tokens are free there, so otherwise anyone could rent real GPUs for nothing. Leave it empty on mainnet.
 
-Accounts, API keys and paying providers: [GPU_PROVIDERS.md](GPU_PROVIDERS.md).
+Accounts, API keys and paying providers: see the provider guide, kept outside the repo.
 
 ---
 
@@ -422,7 +421,7 @@ SPENDING
                                          └──► on stop: unused refunded to user, JobReceipt event
 
 PAYING GPU PROVIDERS (off-chain)
-  Treasury USDG ──► off-ramp to USD ──► top up RunPod / Shadeform prepaid balance
+  Treasury USDG ──► off-ramp to USD ──► top up the providers' prepaid balances
   Provider bills that balance per second while the machine runs
 
 PAYING COMMUNITY SUPPLIERS (onchain)
@@ -444,7 +443,7 @@ PAYING COMMUNITY SUPPLIERS (onchain)
 | CC price | $0.01 fixed | `PricingConfig.usdgPerCredit` |
 | Margin on provider GPUs | 20% | `MARGIN_BPS=2000` |
 | Price update threshold | 3% | `RATE_CHANGE_THRESHOLD_BPS` |
-| Minimum deposit | $1 | `CreditVault.minPurchase` |
+| Minimum deposit | $1 on testnet, $2 on mainnet (`MIN_PURCHASE_USDG` at deploy) | `CreditVault.minPurchase` |
 | Deposit slippage | 0.5% | `DEPOSIT_SLIPPAGE_BPS=50` |
 | Quote validity | 120 s | `QUOTE_TTL_SEC` |
 | Settlement | every 15 min | `SETTLE_EVERY_MINUTES` |
@@ -497,7 +496,7 @@ Example GPU prices at a 20% margin:
 **Ops rules:**
 - Never commit secrets; `.env*` files are gitignored.
 - Never paste keys in chat.
-- Never put personal SSH keys on the company RunPod account: RunPod injects them into every pod.
+- Never put personal SSH keys on the company provider accounts: one provider injects them into every pod.
 
 **The shared project zip includes testnet secrets** (`backend/.env.testnet`, `contracts/.env.testnet`):
 - Testnet only and low value, but never post the zip publicly.
@@ -570,8 +569,8 @@ Rough cost: Workers Paid $5/month + container ~$7–15/month + Neon free plan. F
 - Cloudflare deploy code: tested locally, not yet deployed.
 
 **Verified live with real provider keys (2026-12-21, testnet):**
-- RunPod: v2 catalog, pod start in about 30 s, SSH as `root`, Jupyter URL, delete on stop, refund, the "no capacity" error, balance.
-- Shadeform: instance types, VM start in about 3 min, SSH as `shadeform`, delete on stop, refund, a failed launch at the underlying cloud (cancelled and fully refunded), balance.
+- Provider A: catalog, pod start in about 30 s, SSH as `root`, Jupyter URL, delete on stop, refund, the "no capacity" error, balance.
+- Provider B: instance types, VM start in about 3 min, SSH as the provider's default user, delete on stop, refund, a failed launch at the underlying cloud (cancelled and fully refunded), balance.
 - Provider balances in admin overview for both.
 
 **Built but not verified live:**
@@ -601,7 +600,7 @@ Rough cost: Workers Paid $5/month + container ~$7–15/month + Neon free plan. F
 ## 16. Road to mainnet, step by step
 
 1. **Web restyle and UI polish** (reference site from the founder; style only; dark, premium, soft blue; logo not final).
-2. **Real providers on testnet: done** (2026-12-21). Accounts, keys and a real rental on each, with SSH, stop and refund checked ([GPU_PROVIDERS.md](GPU_PROVIDERS.md)). Still to do there: auto top-up on both accounts, and a balance above the $100 alert line before real users.
+2. **Real providers on testnet: done** (2026-12-21). Accounts, keys and a real rental on each, with SSH, stop and refund checked. Still to do there: auto top-up on both accounts, and a balance above the $100 alert line before real users.
 3. **Cloudflare deploy on testnet** ([DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md)). Tick the feature checklist and confirm the keep-alive in the logs. Before it is public, set `REAL_PROVIDER_WALLETS` or run it with `PROVIDERS=mock,community`. Never run the local backend and the hosted one against the same contracts at the same time.
 4. **One real community GPU** with the node agent: list, rent, payout.
 5. **Audit** the contracts. Decide deposit caps.
@@ -662,4 +661,4 @@ After a contract change, run `cd contracts && npm run abi`.
 | **Node** | A community GPU machine running the node agent. |
 | **Hot wallet** | A backend key with one narrow onchain role. |
 | **Multisig** | A wallet needing several signers; holds admin and treasury. |
-| **Provider** | A GPU source: RunPod, Shadeform, community, mock. |
+| **Provider** | A GPU source: a cloud provider, community, or mock. |

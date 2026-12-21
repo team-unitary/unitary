@@ -21,14 +21,35 @@ const isDev = networkName === "localhost" || networkName === "hardhatLocal";
 // Testnet has no stock tokens or Uniswap: it gets mock USDG/stocks/DEX (prices mirrored from mainnet by the backend).
 const isTestnet = networkName === "robinhoodTestnet";
 
+function isMainnetNetwork() {
+  return networkName === "robinhoodMainnet";
+}
+
 function env(name: string): Address {
   const v = process.env[name];
   if (!v || !/^0x[0-9a-fA-F]{40}$/.test(v)) throw new Error(`Missing or invalid ${name}`);
   return v as Address;
 }
 
-if (networkName === "robinhoodMainnet" && process.env.CONFIRM_MAINNET !== "yes") {
+if (isMainnetNetwork() && process.env.CONFIRM_MAINNET !== "yes") {
   throw new Error("Refusing to deploy to mainnet without CONFIRM_MAINNET=yes");
+}
+
+const isMainnet = networkName === "robinhoodMainnet";
+/** Whole-dollar cap from the environment. Mainnet must set both: launching uncapped is a decision, not a default. */
+function cap(name: string, required = true): bigint | undefined {
+  const v = process.env[name];
+  if (v === undefined || v === "") {
+    if (isMainnet && required) throw new Error(`Set ${name} (whole USDG) for mainnet: the launch deposit caps are required`);
+    return undefined;
+  }
+  if (!/^[1-9]\d*$/.test(v)) throw new Error(`${name} must be a whole number of USDG`);
+  return BigInt(v);
+}
+if (isMainnet) {
+  const roles = ["TREASURY_ADDRESS", "SETTLER_ADDRESS", "BONUS_GRANTER_ADDRESS", "ORACLE_ADDRESS", "RATE_SETTER_ADDRESS"].map((n) => env(n).toLowerCase());
+  // One key per role, and none of them the deployer: a single leaked key must only ever hold one power.
+  if (new Set([...roles, deployer.toLowerCase()]).size !== roles.length + 1) throw new Error("Mainnet: treasury, settler, bonus granter, oracle, rate setter and deployer must be six different addresses");
 }
 
 const params = isDev
@@ -52,7 +73,10 @@ const params = isDev
       rateSetter: env("RATE_SETTER_ADDRESS"),
       bonusDailyCapCC: BigInt(process.env.BONUS_DAILY_CAP_CC ?? "200000"),
       devMocks: isTestnet,
-      payments: networkName === "robinhoodMainnet" ? MAINNET_PAYMENTS : undefined,
+      payments: isMainnet ? MAINNET_PAYMENTS : undefined,
+      depositCapUsdg: cap("DEPOSIT_CAP_USDG"),
+      maxPurchaseUsdg: cap("MAX_PURCHASE_USDG"),
+      minPurchaseUsdg: cap("MIN_PURCHASE_USDG", false),
     };
 
 console.log(`Deploying to ${networkName} from ${deployer}`);

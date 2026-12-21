@@ -12,6 +12,7 @@ import { revalidateKeys } from "./services/byok.ts";
 import { nodeMaintenance } from "./services/nodes.ts";
 import { mirrorMainnetPrices } from "./services/payments.ts";
 import { checkProviderFunding } from "./services/treasury.ts";
+import { MAINNET_CHAIN_ID, productionChecks } from "./preflight.ts";
 
 export type App = { ctx: Ctx; url: string; stop: () => Promise<void> };
 
@@ -21,6 +22,13 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
   const log = makeLogger();
   const db = await openDb(cfg);
   const chain = connectChain(cfg);
+  if (chain.deployment.chainId === MAINNET_CHAIN_ID) {
+    const { errors, warnings } = productionChecks(cfg, chain.deployment);
+    for (const w of warnings) log("preflight", "warning", { warning: w });
+    const rpcChain = await chain.pub.getChainId();
+    if (rpcChain !== MAINNET_CHAIN_ID) errors.push(`RPC_URL answers for chain ${rpcChain}, not mainnet (${MAINNET_CHAIN_ID})`);
+    if (errors.length) throw new Error(`Refusing to start on mainnet:\n${errors.map((e) => `  - ${e}`).join("\n")}`);
+  }
   const ctx: Ctx = { cfg, db, chain, box: new SecretBox(cfg.KEY_ENCRYPTION_KEY), providers: buildProviders(cfg, db), log };
 
   // Listen first: on a fresh database the first index can take minutes, and hosts (Cloudflare Containers)

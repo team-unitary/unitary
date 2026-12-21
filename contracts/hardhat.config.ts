@@ -12,6 +12,13 @@ export default defineConfig({
   networks: {
     hardhatLocal: { type: "edr-simulated", chainType: "generic" },
     localhost: { type: "http", chainType: "generic", url: "http://127.0.0.1:8545" },
+    // In-memory copy of mainnet for scripts/rehearse-mainnet.ts. Nothing here is ever sent to the real chain.
+    mainnetFork: {
+      type: "edr-simulated",
+      chainType: "generic",
+      chainId: 4663,
+      forking: { url: process.env.RH_MAINNET_RPC_URL ?? "https://rpc.mainnet.chain.robinhood.com" },
+    },
     robinhoodTestnet: {
       type: "http",
       chainType: "generic",

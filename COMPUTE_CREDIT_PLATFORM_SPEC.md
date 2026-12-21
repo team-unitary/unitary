@@ -86,7 +86,7 @@ Live on Robinhood Chain mainnet. What they do:
 - Robinhood Chain only
 - Buying CC with USDG, and with stock tokens through swap-at-checkout
 - Transferable CC (ERC-20)
-- GPU rental from third-party providers (RunPod primary, Shadeform backup)
+- GPU rental from third-party providers (one primary, one backup)
 - 24/7 AI agent hosting (templates + custom Docker image)
 - LLM API key connect: validation, BYOK use in agents, one-time bonus credits
 - Community GPU listing with node agent, payout in CC (+bonus) or USDG
@@ -105,7 +105,7 @@ Live on Robinhood Chain mainnet. What they do:
 |---|---|
 | **CC (Compute Credit)** | ERC-20 on Robinhood Chain with a **fixed price of 1 CC = $0.01 USDG**. Transferable: whoever holds CC in a wallet can connect and spend it. Only minted on purchase or as supplier earnings. **Not redeemable back to USDG** by renters (one-way). |
 | **Bonus Credit (BC)** | A non-transferable balance per wallet, from API-key bonuses, promos and referrals. It is spent **before** CC and can only pay for compute. |
-| **Listing** | A rentable GPU offer, either from a provider (RunPod, …) or a community node. Has GPU type, VRAM, region, CC/hour rate and reliability tier. |
+| **Listing** | A rentable GPU offer, either from a cloud provider or a community node. Has GPU type, VRAM, region, CC/hour rate and reliability tier. |
 | **Job** | A single rental: a GPU session or an agent deployment. Has an onchain escrow, minute-level metering and an onchain receipt at the end. |
 | **Receipt** | Onchain event with jobId, GPU type, minutes, CC burned and supplier. Feeds the public dashboard. |
 | **Supplier** | A user who lists a GPU through the node agent. |
@@ -192,7 +192,7 @@ _Example only (real numbers come from provider quotes):_
 ### 7.5 Treasury flow
 ```
 User USDG ──► Treasury (multisig)
-                 ├──► Ops wallet ──► Provider prepaid balances (RunPod / Shadeform)  [off-ramp if needed]
+                 ├──► Ops wallet ──► Provider prepaid balances   [off-ramp if needed]
                  ├──► PayoutVault (supplier USDG claims)
                  └──► Reserve / margin
 ```
@@ -228,8 +228,8 @@ flowchart LR
     API[Public API]
   end
   subgraph Supply
-    RP[RunPod]
-    SF[Shadeform]
+    RP[Provider A]
+    SF[Provider B]
     VA[Vast.ai - optional]
     NA[Community node agents]
   end
@@ -313,7 +313,7 @@ closeJob(jobId, finalMinutes):
 |---|---|---|
 | **Chain indexer** | Reads all Platform contract events into Postgres | Reorg-safe, with confirmation depth |
 | **Orchestrator** | `JobOpened` → pick a provider → provision → health check → expose access | Provider adapter interface (below) |
-| **Provider adapters** | `RunPodAdapter`, `ShadeformAdapter`, `VastAdapter`, `CommunityAdapter` | Common interface: `quote`, `create`, `status`, `stop`, `logs`, `cost` |
+| **Provider adapters** | one adapter per cloud provider, plus `CommunityAdapter` | Common interface: `quote`, `create`, `status`, `stop`, `logs`, `cost` |
 | **Metering & Settler** | Minute-level usage from provider status/heartbeats; batches `settle` txs | §11 |
 | **Agent hosting runtime** | Runs persistent agent containers (on provider pods or our k8s cluster for CPU agents) | Templates, logs, restart policy, volumes |
 | **Key vault / BYOK** | Validates, encrypts and injects LLM keys | §13 |
@@ -322,12 +322,12 @@ closeJob(jobId, finalMinutes):
 | **Public API** | REST + WebSocket for the web app, SDK and MCP | Wallet-signature auth (SIWE) |
 | **Notifications** | Email/Telegram/Discord/web push for low balance, job events | Optional |
 | **Admin console** | Rates, margins, provider balances, reconciliation, manual refunds | Internal only, SSO + 2FA |
-| **Provider balance monitor** | Watches RunPod/Shadeform prepaid balance, alerts and auto top-up request | Prevents "no capacity" caused by unpaid balance |
+| **Provider balance monitor** | Watches the providers' prepaid balances, alerts and auto top-up request | Prevents "no capacity" caused by unpaid balance |
 
 ### 10.1 Provider adapter interface
 ```ts
 interface ProviderAdapter {
-  id: 'runpod' | 'shadeform' | 'vast' | 'community';
+  id: string; // one per cloud provider, or 'community'
   listOffers(filter: GpuFilter): Promise<Offer[]>;        // type, region, cost/h, availability
   create(spec: JobSpec): Promise<{ instanceId: string }>;
   status(instanceId: string): Promise<InstanceStatus>;     // provisioning | running | stopped | failed
@@ -338,8 +338,8 @@ interface ProviderAdapter {
 ```
 
 ### 10.2 Provider strategy
-- **Primary: RunPod.** Full API, prepaid balance with auto-billing, GPU pods + serverless. Good for persistent agents.
-- **Backup / breadth: Shadeform.** One API across many clouds with unified billing. Used when RunPod lacks capacity.
+- **Primary: Provider A.** Full API, prepaid balance with auto-billing, GPU pods + serverless. Good for persistent agents.
+- **Backup / breadth: Provider B.** One API across many clouds with unified billing. Used when the primary lacks capacity.
 - **Optional: Vast.ai.** Cheap consumer GPUs.
 - **Before launch:** get written confirmation from each provider that resale is allowed (partner/reseller terms) and ask about volume pricing.
 - Routing order: price → availability → reliability score → region preference.
@@ -489,12 +489,12 @@ _Not legal advice. Have crypto counsel review before mainnet._
 
 | Phase | Duration (est.) | Deliverables |
 |---|---|---|
-| **M0: Foundations** | 1–2 wks | Repo/monorepo, CI, contract skeletons, provider accounts (RunPod, Shadeform), legal kickoff, website design |
-| **M1: Credits + GPU rental (testnet)** | 3–4 wks | CC, CreditVault, JobEscrow, PricingConfig, BonusLedger; indexer, orchestrator + RunPod adapter, metering/settler; web app: buy CC (USDG), rent GPU, dashboard |
+| **M0: Foundations** | 1–2 wks | Repo/monorepo, CI, contract skeletons, provider accounts, legal kickoff, website design |
+| **M1: Credits + GPU rental (testnet)** | 3–4 wks | CC, CreditVault, JobEscrow, PricingConfig, BonusLedger; indexer, orchestrator + first provider adapter, metering/settler; web app: buy CC (USDG), rent GPU, dashboard |
 | **M2: Agents + BYOK** | 2–3 wks | Agent hosting runtime + templates, key vault, API-key validation + bonus, low-balance/auto-renew |
 | **M3: Stock-token payments + Agent API** | 2 wks | PaymentRouter + DEX aggregator integration + allowlist; MCP server + TS SDK |
 | **M4: Community GPUs** | 3–4 wks | Node agent, SupplierRegistry, PayoutVault, benchmark/spot checks, supplier dashboard |
-| **M5: Hardening + mainnet beta** | 2–3 wks | Audit, invariant/fuzz tests, caps, monitoring, Shadeform failover, public stats dashboard, mainnet launch with caps |
+| **M5: Hardening + mainnet beta** | 2–3 wks | Audit, invariant/fuzz tests, caps, monitoring, provider failover, public stats dashboard, mainnet launch with caps |
 | **v2** | — | Multichain, platform token + discounts, LLM gateway billed in CC, compute futures, gas sponsorship |
 
 ## 20. KPIs
@@ -511,7 +511,7 @@ _Not legal advice. Have crypto counsel review before mainnet._
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Provider capacity shortage | Jobs fail, bad UX | Multi-provider routing (RunPod + Shadeform), "no capacity = no charge" |
+| Provider capacity shortage | Jobs fail, bad UX | Multi-provider routing , "no capacity = no charge" |
 | Provider forbids resale | Supply cut | Written partner agreements before launch |
 | Bonus farming | Margin loss | Non-transferable BC, dedup, velocity limits, caps |
 | Settler key compromise | Over-burning user credits | Contract caps, monotonic minutes, rate limits, forceClose path |

@@ -135,7 +135,7 @@ cd deploy/backend && npm run logs
 
 - **Backend er code bodlale:** `cd deploy/backend && npm run deploy`
 - **Web er code bodlale:** `cd web && npm run deploy`
-- **Kono setting bodlale** (jemon RunPod key boshale):
+- **Kono setting bodlale** (jemon provider API key boshale):
   1. `backend/.env.testnet` ba `deploy/backend/.env.cloudflare` e line ta bodlao.
   2. Tarpor `cd deploy/backend && npm run secrets && npm run deploy`
 
