@@ -7,14 +7,14 @@ import { haptic } from "@/components/ui/Button";
 
 export function Panel({ title, sub, children, className, right }: { title?: string; sub?: string; children: ReactNode; className?: string; right?: ReactNode }) {
   return (
-    <section className={clsx("glass rounded-3xl p-5 sm:p-6", className)}>
+    <section className={clsx("glass rounded-[26px] p-5 sm:p-6 md:rounded-3xl", className)}>
       {(title || right) && (
-        <header className="mb-4 flex items-start justify-between gap-4">
-          <div>
+        <header className="mb-4">
+          <div className="flex min-h-9 items-center justify-between gap-4">
             {title && <h2 className="text-[17px] font-medium tracking-[-0.01em] text-fg">{title}</h2>}
-            {sub && <p className="mt-1 text-[13px] text-muted">{sub}</p>}
+            {right}
           </div>
-          {right}
+          {sub && <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{sub}</p>}
         </header>
       )}
       {children}
@@ -50,7 +50,7 @@ export function Btn({
       }}
       disabled={disabled || busy}
       className={clsx(
-        "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-[14px] font-medium whitespace-nowrap transition-opacity disabled:cursor-not-allowed disabled:opacity-45",
+        "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-[14px] max-md:h-11 font-medium whitespace-nowrap transition-opacity disabled:cursor-not-allowed disabled:opacity-45",
         variant === "primary" && "bg-[linear-gradient(180deg,#ffffff,#dfe6f1)] text-ink shadow-[0_8px_24px_-10px_rgba(103,232,249,0.6)]",
         variant === "glass" && "glass text-fg",
         variant === "danger" && "border border-red-400/30 bg-red-500/10 text-red-200",
@@ -74,7 +74,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 }
 
 export const inputCls =
-  "h-11 w-full rounded-2xl border border-line bg-white/[0.03] px-4 text-[15px] text-fg placeholder:text-dim outline-none transition focus:border-cyan/50 focus:bg-white/[0.05]";
+  "h-11 w-full rounded-2xl border border-line max-md:h-12 bg-white/[0.03] px-4 text-[15px] text-fg placeholder:text-dim outline-none transition focus:border-cyan/50 focus:bg-white/[0.05]";
 
 export function Stat({
   label,
@@ -120,7 +120,7 @@ export function Badge({ children, tone = "dim" }: { children: ReactNode; tone?: 
   return (
     <span
       className={clsx(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium whitespace-nowrap",
         tone === "dim" && "bg-white/5 text-muted",
         tone === "ok" && "bg-mint/10 text-mint",
         tone === "warn" && "bg-amber-400/10 text-amber-200",
@@ -145,6 +145,17 @@ export function Notice({ kind, children }: { kind: "error" | "ok" | "info"; chil
       )}
     >
       {children}
+    </div>
+  );
+}
+
+/** Placeholder rows shown while a list loads. */
+export function Skeleton({ rows = 3, label = "Loading" }: { rows?: number; label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="space-y-2">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="h-14 animate-pulse rounded-2xl bg-white/[0.045]" style={{ animationDelay: `${i * 120}ms`, opacity: 1 - i * 0.22 }} />
+      ))}
     </div>
   );
 }

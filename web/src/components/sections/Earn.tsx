@@ -23,7 +23,7 @@ export function Earn() {
   const fill = `${((hours - 1) / 23) * 100}%`;
 
   return (
-    <section id="earn" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 py-24 sm:px-8 sm:py-32">
+    <section id="earn" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 py-[72px] sm:px-8 sm:py-32">
       <SectionHeading
         eyebrow="Earn"
         title={
@@ -34,7 +34,7 @@ export function Earn() {
         sub="List your GPU with one command. Jobs run in isolated containers, and you get paid for every verified minute."
       />
 
-      <Reveal delay={0.1} className="mt-14">
+      <Reveal delay={0.1} className="mt-10 md:mt-14">
         <GlassCard className="p-5 sm:p-8" glow={false}>
           <div className="grid gap-8 [&>*]:min-w-0 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
             <div>
@@ -168,7 +168,7 @@ export function Receipts() {
   const rows = Array.from({ length: 5 }, (_, k) => makeReceipt(start + 4 - k));
 
   return (
-    <section className="mx-auto max-w-[1200px] px-5 pb-24 sm:px-8 sm:pb-32">
+    <section className="mx-auto max-w-[1200px] px-5 pb-[72px] sm:px-8 sm:pb-32">
       <div className="grid items-center gap-12 [&>*]:min-w-0 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
         <SectionHeading
           align="left"

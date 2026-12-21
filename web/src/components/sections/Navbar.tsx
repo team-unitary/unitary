@@ -6,6 +6,9 @@ import { useEffect, useState } from "react";
 import { BRAND, NAV } from "@/lib/site";
 import { Arrow, Button, haptic } from "@/components/ui/Button";
 import { LogoMark } from "@/components/ui/LogoMark";
+import { useActiveSection, useIsMobile } from "@/components/ui/hooks";
+
+const NAV_IDS = NAV.map((n) => n.id);
 
 export function Logo({ className }: { className?: string }) {
   return (
@@ -21,24 +24,17 @@ export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [active, setActive] = useState<string | null>(null);
+  const [away, setAway] = useState(false);
+  const active = useActiveSection(NAV_IDS);
+  const mobile = useIsMobile();
 
-  useMotionValueEvent(scrollY, "change", (v) => setScrolled(v > 24));
-
-  // Active section indicator
-  useEffect(() => {
-    const els = NAV.map((n) => document.getElementById(n.id)).filter(Boolean) as HTMLElement[];
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) setActive(e.target.id);
-        });
-      },
-      { rootMargin: "-45% 0px -50% 0px" },
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
+  useMotionValueEvent(scrollY, "change", (v) => {
+    setScrolled(v > 24);
+    // Phones: the bar steps aside while reading down and returns on the way back up.
+    const d = v - (scrollY.getPrevious() ?? 0);
+    if (v < 320 || d < -6) setAway(false);
+    else if (d > 6) setAway(true);
+  });
 
   // Lock scroll while the mobile sheet is open
   useEffect(() => {
@@ -58,8 +54,8 @@ export function Navbar() {
     <>
       <motion.header
         initial={{ y: -40, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 1, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}
+        animate={{ y: mobile && away && !open ? -110 : 0, opacity: 1 }}
+        transition={{ duration: scrolled ? 0.5 : 1, ease: [0.16, 1, 0.3, 1], delay: scrolled ? 0 : 0.1 }}
         className="fixed inset-x-0 top-0 z-50 flex justify-center px-3 pt-[max(12px,env(safe-area-inset-top))] sm:px-5 sm:pt-4"
       >
         <motion.nav
