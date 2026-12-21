@@ -168,8 +168,8 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                   setQuote(undefined);
                 }}
                 className={clsx(
-                  "rounded-2xl border px-2 py-2.5 text-left transition",
-                  sel?.symbol === a.symbol ? "border-cyan/60 bg-cyan/[0.07]" : "border-line bg-white/[0.02] hover:bg-white/[0.05]",
+                  "rounded-[14px] border px-2 py-2.5 text-left transition",
+                  sel?.symbol === a.symbol ? "border-cyan/50 bg-lp-blue/[0.14]" : "border-transparent bg-white/[0.04] hover:bg-white/[0.07]",
                 )}
               >
                 <div className="flex items-center gap-1.5">
@@ -193,7 +193,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                   onKeyDown={(e) => e.key === "Enter" && void review()}
                 />
                 <button
-                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full px-2 py-1 text-[12px] text-cyan"
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md px-2 py-1 text-[12px] font-medium text-cyan"
                   onClick={() => {
                     // Keep a little ETH for gas.
                     const max = sel.kind === "eth" ? Math.max(0, Number(sel.balance) - 0.002) : Number(sel.balance);
@@ -239,7 +239,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                 aria-modal="true"
                 aria-label="Review deposit"
                 data-lenis-prevent
-                className="glass-strong no-scrollbar max-h-[calc(100dvh-24px-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto overscroll-contain rounded-[28px] p-6"
+                className="app-theme glass-strong no-scrollbar max-h-[calc(100dvh-24px-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto overscroll-contain rounded-[28px] p-6"
                 initial={{ y: 40, opacity: 0, scale: 0.98 }}
                 animate={{ y: 0, opacity: 1, scale: 1 }}
                 exit={{ y: 30, opacity: 0 }}
@@ -247,7 +247,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[17px] font-medium">Review deposit</h3>
+                  <h3 className="font-display text-[19px] font-medium tracking-[-0.03em]">Review deposit</h3>
                   <Badge tone={secondsLeft > 15 ? "info" : "warn"}>{secondsLeft > 0 ? `Price held ${secondsLeft}s` : "Quote expired"}</Badge>
                 </div>
   
@@ -256,13 +256,13 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                     <TokenLogo symbol={quote.asset.symbol} size={20} />
                     You pay {num(quote.amountIn, 6)} {quote.asset.symbol}
                   </div>
-                  <div className="mt-1 text-[40px] leading-none font-medium tracking-[-0.03em] text-cyan tabular-nums">{num(quote.credits)}</div>
+                  <div className="mt-2 font-display text-[44px] leading-none font-medium tracking-[-0.05em] text-fg tabular-nums">{num(quote.credits)}</div>
                   <div className="mt-1 text-[13px] text-muted">
                     {BRAND.credit} · worth {usd(quote.usdValue)}
                   </div>
                 </div>
   
-                <dl className="mt-5 space-y-2 rounded-2xl bg-white/[0.03] p-4 text-[13.5px]">
+                <dl className="mt-5 space-y-2 rounded-[14px] bg-white/[0.03] p-4 text-[13.5px]">
                   {quote.asset.symbol !== "USDG" && (
                     <>
                       <Line k={`1 ${quote.asset.symbol}`} v={usd(quote.pricePerToken, 4)} />
@@ -275,10 +275,10 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
   
                 {quote.spend.length > 0 && (
                   <div className="mt-4">
-                    <div className="mb-2 text-[12px] tracking-wide text-muted uppercase">What this buys</div>
+                    <div className="mb-2 text-[13px] text-muted">What this buys</div>
                     <ul className="grid grid-cols-2 gap-2">
                       {quote.spend.map((x) => (
-                        <li key={x.label} className="rounded-2xl border border-line px-3 py-2.5">
+                        <li key={x.label} className="rounded-[14px] border border-line px-3 py-2.5">
                           <div className="truncate text-[12px] text-muted">{x.label}</div>
                           <div className="text-[15px] font-medium tabular-nums">{hoursLabel(x.hours)}</div>
                         </li>

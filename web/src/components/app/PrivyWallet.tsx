@@ -97,7 +97,7 @@ export default function PrivyWallet({ cfg, children }: { cfg: AppConfig; childre
         loginMethods: ["wallet"],
         appearance: {
           theme: "dark",
-          accentColor: "#67e8f9",
+          accentColor: "#2a5bf2",
           walletChainType: "ethereum-only",
           // Only wallets installed in this browser; no QR codes, no "install X" suggestions.
           walletList: ["detected_ethereum_wallets"],

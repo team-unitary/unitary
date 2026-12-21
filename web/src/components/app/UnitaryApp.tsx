@@ -147,23 +147,24 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
   };
 
   return (
-    <div className="app-shell mx-auto w-full max-w-6xl px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[calc(env(safe-area-inset-bottom)+112px)] sm:px-6 md:pt-6 md:pb-24">
-      <header className="flex items-center justify-between gap-3">
+    <div className="app-theme app-shell">
+      <header className="sticky top-0 z-30 border-b border-line bg-ink/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
+        <div className="mx-auto flex h-16 max-w-[1224px] items-center justify-between gap-3 px-4 md:h-[72px] md:w-[calc(100%-48px)]">
         <Link href="/" className="flex items-center gap-2.5" aria-label={`${BRAND.name} home`}>
-          <LogoMark className="h-[22px] w-auto text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.35)]" />
-          <span className="text-[16px] font-medium tracking-[-0.02em]">{BRAND.name}</span>
+          <LogoMark className="h-[19px] w-auto text-fg" />
+          <span className="font-display text-[19px] font-semibold tracking-[-0.04em]">{BRAND.name}</span>
           {cfg && (
-            <span className={clsx(s && "max-md:hidden")}>
+            <span className={clsx("ml-1", s && "max-md:hidden")}>
               <Badge tone="info">{cfg.chain.name}</Badge>
             </span>
           )}
         </Link>
         {s ? (
           <div className="flex items-center gap-2">
-            <Link href="/docs" className="px-2 text-[13px] text-muted hover:text-fg max-md:hidden">
+            <Link href="/docs" className="px-3 text-[14px] tracking-[-0.03em] text-muted transition-colors hover:text-fg max-md:hidden">
               Docs
             </Link>
-            <span className="glass flex items-center gap-2 rounded-full px-3 py-2 font-mono text-[12px] text-muted max-md:h-11 max-md:px-3.5">
+            <span className="flex h-10 items-center gap-2 rounded-[10px] bg-white/[0.06] px-3 font-mono text-[12px] text-muted max-md:h-11 max-md:px-3.5">
               <span className="size-1.5 rounded-full bg-mint md:hidden" />
               {short(s.address)}
             </span>
@@ -176,7 +177,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
                 disconnect();
               }}
               aria-label="Disconnect wallet"
-              className="glass grid size-11 place-items-center rounded-full text-muted active:text-fg md:hidden"
+              className="grid size-11 place-items-center rounded-[10px] bg-white/[0.06] text-muted active:text-fg md:hidden"
             >
               <svg viewBox="0 0 24 24" fill="none" className="size-[18px]" aria-hidden>
                 <path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 16l4-4-4-4M14 12H4" {...ic} />
@@ -188,8 +189,12 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
             Connect wallet
           </Btn>
         )}
+        </div>
       </header>
 
+      <main className="lp-wrap px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+112px)] sm:px-6 md:min-h-[calc(100dvh-73px)] md:px-8 md:pt-4 md:pb-24">
+        <span aria-hidden className="lp-plus -top-[6px] -left-[6px]" />
+        <span aria-hidden className="lp-plus -top-[6px] -right-[6px]" />
       {cfgErr && <div className="mt-6"><Notice kind="error">{cfgErr}</Notice></div>}
       {err && <div className="mt-6"><Notice kind="error">{err}</Notice></div>}
 
@@ -223,7 +228,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
               }
               action={
                 <button
-                  className="rounded-full bg-cyan/10 px-2.5 py-0.5 text-[12px] font-medium text-cyan hover:bg-cyan/20"
+                  className="rounded-md bg-lp-blue/20 px-2.5 py-1 text-[12px] leading-none font-medium text-cyan transition-colors hover:bg-lp-blue/35"
                   onClick={() => {
                     setSendFocus(true);
                     setTab("credits");
@@ -247,7 +252,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
           {alerts.length > 0 && (
             <ul className="mt-4 space-y-2" aria-label="Alerts">
               {alerts.map((al) => (
-                <li key={al.id} role="status" className="flex items-start justify-between gap-3 rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">
+                <li key={al.id} role="status" className="flex items-start justify-between gap-3 rounded-[14px] border border-amber-300/25 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">
                   <span>{al.message}</span>
                   <button className="shrink-0 text-amber-200/70 hover:text-amber-100" onClick={() => setAlerts((cur) => cur.filter((c) => c.id !== al.id))}>
                     Dismiss
@@ -257,14 +262,14 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
             </ul>
           )}
 
-          <nav className="glass mt-6 hidden gap-1 overflow-x-auto rounded-full p-1 md:flex" aria-label="App sections">
+          <nav className="mt-6 hidden w-fit max-w-full gap-1 overflow-x-auto rounded-[14px] bg-white/[0.04] p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] md:flex" aria-label="App sections">
             {tabs.map((t) => (
               <button
                 key={t.id}
                 onClick={() => pick(t.id)}
-                className={clsx("relative h-9 shrink-0 rounded-full px-4 text-[14px] transition-colors", tab === t.id ? "text-ink" : "text-muted hover:text-fg")}
+                className={clsx("relative h-9 shrink-0 rounded-[10px] px-4 text-[14px] tracking-[-0.02em] transition-colors duration-300", tab === t.id ? "text-fg" : "text-muted hover:text-fg")}
               >
-                {tab === t.id && <motion.span layoutId="tab" className="absolute inset-0 rounded-full bg-white" transition={{ type: "spring", stiffness: 400, damping: 32 }} />}
+                {tab === t.id && <motion.span layoutId="tab" className="absolute inset-0 rounded-[10px] bg-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" transition={{ type: "spring", stiffness: 320, damping: 30, mass: 0.8 }} />}
                 <span className="relative">{t.label}</span>
               </button>
             ))}
@@ -286,7 +291,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
             <div aria-hidden className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-ink via-ink/80 to-transparent" />
             <nav
               aria-label="App sections"
-              className="glass glass-strong pointer-events-auto relative mx-3 mb-[max(12px,env(safe-area-inset-bottom))] grid gap-1 rounded-[26px] p-1.5"
+              className="glass glass-strong pointer-events-auto relative mx-3 mb-[max(12px,env(safe-area-inset-bottom))] grid gap-1 rounded-[22px] p-1.5"
               style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
             >
               {tabs.map((t) => {
@@ -299,12 +304,12 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
                       pick(t.id);
                     }}
                     aria-current={on ? "page" : undefined}
-                    className={clsx("relative flex flex-col items-center gap-1 rounded-[20px] py-2 transition-colors duration-300", on ? "text-fg" : "text-dim")}
+                    className={clsx("relative flex flex-col items-center gap-1 rounded-[16px] py-2 transition-colors duration-300", on ? "text-fg" : "text-dim")}
                   >
                     {on && (
                       <motion.span
                         layoutId="tab-phone"
-                        className="absolute inset-0 rounded-[20px] bg-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]"
+                        className="absolute inset-0 rounded-[16px] bg-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]"
                         transition={{ type: "spring", stiffness: 400, damping: 32 }}
                       />
                     )}
@@ -319,6 +324,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
           </div>
         </>
       )}
+      </main>
     </div>
   );
 }
@@ -332,14 +338,10 @@ function BalanceCard({ s, bal, me, onSend }: { s: Session; bal?: Bal; me?: Me; o
     ["Gas · ETH", bal ? fmt(bal.eth, 18, 4) : "…"],
   ];
   return (
-    <section aria-label="Balances" className="glass relative mt-4 overflow-hidden rounded-[28px] p-5 md:hidden">
-      <div
-        aria-hidden
-        className="absolute inset-0 bg-[radial-gradient(120%_80%_at_0%_0%,rgba(103,232,249,0.2),transparent_55%),radial-gradient(120%_90%_at_100%_100%,rgba(167,139,250,0.26),transparent_55%)]"
-      />
+    <section aria-label="Balances" className="glass lp-glow relative mt-4 overflow-hidden rounded-[24px] p-5 md:hidden">
       <div className="relative">
         <div className="flex items-center justify-between gap-3">
-          <span className="eyebrow text-[10px]">{BRAND.creditLong}s</span>
+          <span className="text-[13px] text-muted">{BRAND.creditLong}s</span>
           <span className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted">
             <span className="pulse-dot size-1.5 shrink-0 rounded-full bg-mint" />
             <span className="truncate">{s.cfg.chain.name}</span>
@@ -347,14 +349,14 @@ function BalanceCard({ s, bal, me, onSend }: { s: Session; bal?: Bal; me?: Me; o
         </div>
         <div className="mt-5 flex min-w-0 items-baseline gap-2">
           {bal ? (
-            <span className="truncate text-[42px] leading-none font-semibold tracking-[-0.045em] tabular-nums">{fmt(bal.cc, 18)}</span>
+            <span className="truncate font-display text-[44px] leading-none font-medium tracking-[-0.05em] tabular-nums">{fmt(bal.cc, 18)}</span>
           ) : (
             <span className="h-[42px] w-40 animate-pulse rounded-xl bg-white/[0.08]" />
           )}
           <span className="font-mono text-[13px] text-muted">{BRAND.credit}</span>
         </div>
         <div className="mt-2 flex items-center justify-between gap-3">
-          <span className="font-mono text-[12px] text-dim">
+          <span className="text-[13px] text-muted">
             {bal ? `≈ $${dollars.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} of compute` : "Reading your wallet…"}
           </span>
           <button
@@ -362,7 +364,7 @@ function BalanceCard({ s, bal, me, onSend }: { s: Session; bal?: Bal; me?: Me; o
               haptic(6);
               onSend();
             }}
-            className="h-9 shrink-0 rounded-full bg-cyan/10 px-4 text-[13px] font-medium text-cyan active:bg-cyan/20"
+            className="h-9 shrink-0 rounded-[10px] bg-white/[0.1] px-4 text-[13px] font-medium text-fg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] active:bg-white/[0.16]"
           >
             Send
           </button>
@@ -370,7 +372,7 @@ function BalanceCard({ s, bal, me, onSend }: { s: Session; bal?: Bal; me?: Me; o
         <dl className="mt-5 grid grid-cols-3 divide-x divide-white/[0.08] border-t border-white/[0.08] pt-4">
           {cells.map(([k, v], i) => (
             <div key={k} className={clsx("min-w-0", i > 0 && "pl-3.5")}>
-              <dt className="text-[10.5px] tracking-wide text-muted uppercase">{k}</dt>
+              <dt className="text-[12px] text-muted">{k}</dt>
               <dd className={clsx("mt-1 truncate text-[16px] font-medium tabular-nums", i === 0 && "text-violet")}>{v}</dd>
             </div>
           ))}
@@ -397,16 +399,16 @@ function Hero({ onConnect, busy, ready }: { onConnect: () => void; busy: boolean
   );
   return (
     <div className="mx-auto mt-14 max-w-xl text-left md:mt-24 md:text-center">
-      <h1 className="text-[46px] leading-[0.98] font-medium tracking-[-0.045em] sm:text-[56px] md:leading-[1.05] md:tracking-[-0.04em]">
-        Your compute, <span className="font-serif italic">one credit.</span>
+      <h1 className="font-display text-[44px] leading-[1.02] font-medium tracking-[-0.05em] text-balance sm:text-[60px] sm:leading-[1.02]">
+        Your compute, <span className="text-dim">one credit</span>
       </h1>
-      <p className="mt-4 text-[16px] leading-relaxed text-muted">Connect a wallet on Robinhood Chain to buy credits, rent GPUs, host agents and earn from your own GPU.</p>
+      <p className="mt-5 text-[16px] leading-[1.55] text-pretty text-muted">Connect a wallet on Robinhood Chain to buy credits, rent GPUs, host agents and earn from your own GPU.</p>
       <div className="mt-8 flex md:justify-center">
         {noWallet && (
           <a
             href={`https://metamask.app.link/dapp/${window.location.host}${window.location.pathname}`}
             onClick={() => haptic()}
-            className="inline-flex h-[52px] w-full items-center justify-center rounded-full bg-[linear-gradient(180deg,#ffffff,#dfe6f1)] px-7 text-[15px] font-medium text-ink shadow-[0_8px_24px_-10px_rgba(103,232,249,0.6)] md:hidden"
+            className="inline-flex h-[52px] w-full items-center justify-center rounded-[10px] bg-fg px-7 text-[15px] font-medium tracking-[-0.02em] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.5),0_8px_24px_-12px_rgba(125,162,255,0.55)] md:hidden"
           >
             Open in MetaMask
           </a>
@@ -419,10 +421,10 @@ function Hero({ onConnect, busy, ready }: { onConnect: () => void; busy: boolean
         {noWallet && <span className="md:hidden">Phones need a wallet app: this reopens {BRAND.name} inside MetaMask&apos;s browser. </span>}
         Signing in is one free signature. No gas, no email.
       </p>
-      <ul className="glass mt-9 divide-y divide-white/[0.07] rounded-[24px] px-4 md:hidden">
+      <ul className="glass mt-9 divide-y divide-white/[0.07] rounded-[22px] px-4 md:hidden">
         {STARTS.map(([a, b], i) => (
           <li key={a} className="flex items-center gap-3.5 py-3.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.06] font-mono text-[11px] text-cyan">0{i + 1}</span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-lp-blue font-display text-[12px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">0{i + 1}</span>
             <span className="min-w-0">
               <span className="block text-[14.5px] font-medium">{a}</span>
               <span className="block text-[12.5px] text-dim">{b}</span>
@@ -529,7 +531,7 @@ function CreditsTab({
                 />
                 <button
                   type="button"
-                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full px-2 py-1 text-[12px] text-cyan"
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md px-2 py-1 text-[12px] font-medium text-cyan"
                   onClick={() => bal && setAmt(formatUnits(bal.cc, 18))}
                 >
                   MAX
@@ -566,7 +568,7 @@ function UsesPanel({ className }: { className?: string }) {
     <Panel className={className} title={`What ${BRAND.credit} pays for`} sub={`One balance for everything compute and AI on ${BRAND.name}. 1 ${BRAND.credit} = $0.01, fixed.`}>
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {CC_USES.map((u) => (
-          <li key={u.use} className="rounded-2xl border border-line bg-white/[0.02] p-4">
+          <li key={u.use} className="rounded-[14px] border border-transparent bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[14px] font-medium">{u.use}</span>
               <Badge tone={u.live ? "ok" : "dim"}>{u.live ? "Live" : "Planned"}</Badge>
@@ -641,7 +643,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
         title="Choose a GPU"
         sub="Live prices. Datacenter GPUs come from our providers; community GPUs are verified machines run by other users."
         right={
-          <select className="glass h-9 rounded-full bg-transparent px-3 text-[13px] text-fg max-md:hidden" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+          <select className="h-9 rounded-[10px] bg-white/[0.06] px-3 text-[13px] text-fg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] max-md:hidden" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
             <option value="all">All</option>
             <option value="provider">Datacenter</option>
             <option value="community">Community</option>
@@ -649,7 +651,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
         }
       >
         {/* Phones: thumb-sized filter chips instead of a dropdown */}
-        <div role="tablist" aria-label="GPU source" className="mb-3 grid grid-cols-3 gap-1 rounded-full border border-line bg-black/30 p-1 md:hidden">
+        <div role="tablist" aria-label="GPU source" className="mb-3 grid grid-cols-3 gap-1 rounded-[12px] bg-black/30 p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] md:hidden">
           {(
             [
               ["all", "All"],
@@ -665,9 +667,9 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
                 haptic(6);
                 setFilter(v);
               }}
-              className={clsx("relative h-9 rounded-full text-[13px] font-medium transition-colors", filter === v ? "text-ink" : "text-muted")}
+              className={clsx("relative h-9 rounded-[9px] text-[13px] font-medium transition-colors", filter === v ? "text-fg" : "text-muted")}
             >
-              {filter === v && <motion.span layoutId="rent-filter" className="absolute inset-0 rounded-full bg-white" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+              {filter === v && <motion.span layoutId="rent-filter" className="absolute inset-0 rounded-[9px] bg-white/[0.1]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
               <span className="relative">{label}</span>
             </button>
           ))}
@@ -684,8 +686,8 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
                   disabled={!l.available}
                   onClick={() => setSel(l)}
                   className={clsx(
-                    "w-full rounded-2xl border p-4 text-left transition disabled:opacity-40",
-                    sel?.listingId === l.listingId ? "border-cyan/60 bg-cyan/[0.06]" : "border-line bg-white/[0.02] hover:bg-white/[0.05]",
+                    "w-full rounded-[14px] border p-4 text-left transition disabled:opacity-40",
+                    sel?.listingId === l.listingId ? "border-cyan/50 bg-lp-blue/[0.14]" : "border-transparent bg-white/[0.04] hover:bg-white/[0.05]",
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -745,7 +747,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
               <button
                 key={k}
                 onClick={() => setKind(k)}
-                className={clsx("rounded-2xl border px-3 py-2.5 text-[14px] max-md:py-3", kind === k ? "border-cyan/60 bg-cyan/[0.06] text-fg" : "border-line text-muted")}
+                className={clsx("rounded-[14px] border px-3 py-2.5 text-[14px] max-md:py-3", kind === k ? "border-cyan/50 bg-lp-blue/[0.14] text-fg" : "border-line text-muted")}
               >
                 {k === "gpu" ? "GPU machine" : "AI agent 24/7"}
               </button>
@@ -773,12 +775,12 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
             </select>
           </Field>
           <label className="flex items-center gap-3 text-[14px] text-muted">
-            <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="size-4 shrink-0 accent-cyan-300 max-md:size-5" />
+            <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="size-4 shrink-0 accent-[#2a5bf2] max-md:size-5" />
             Auto-renew from my credits when time runs low
           </label>
 
           {quote && (
-            <div className="space-y-1.5 rounded-2xl bg-white/[0.03] px-4 py-3 text-[14px]">
+            <div className="space-y-1.5 rounded-[14px] bg-white/[0.03] px-4 py-3 text-[14px]">
               <Row k="Total" v={`${num(quote.cost)} ${BRAND.credit} · ≈ ${usd(quote.cost)}`} strong />
               <Row k="From bonus" v={`${num(quote.fromBonus)} ${BRAND.credit}`} />
               <Row k={`From ${BRAND.credit}`} v={`${num(quote.fromCredits)} ${BRAND.credit}`} />
@@ -883,7 +885,7 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
               </div>
             </div>
             <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/5">
-              <div className="h-full rounded-full bg-[linear-gradient(90deg,#67e8f9,#a78bfa)]" style={{ width: `${pct}%` }} />
+              <div className="h-full rounded-full bg-[linear-gradient(90deg,#2a5bf2,#7da2ff)]" style={{ width: `${pct}%` }} />
             </div>
             <div className="mt-2 flex flex-wrap justify-between gap-2 text-[13px] text-muted">
               <span>
@@ -901,7 +903,7 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
             </div>
             {j.lastError && j.status !== "running" && <p className="mt-2 text-[13px] text-red-300">{j.lastError}</p>}
             {acc && (
-              <div className="mt-4 space-y-2 rounded-2xl bg-black/30 p-4 font-mono text-[12.5px]">
+              <div className="mt-4 space-y-2 rounded-[14px] bg-black/30 p-4 font-mono text-[12.5px]">
                 {acc.ssh && <CopyLine text={acc.ssh} />}
                 {Object.entries(acc.urls ?? {}).map(([port, url]) => (
                   <div key={port} className="flex justify-between gap-3">
@@ -1109,7 +1111,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           sub={data && <>≈ {usd(unclaimed)}</>}
         />
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col rounded-2xl border border-cyan/40 bg-cyan/[0.05] p-4">
+          <div className="flex flex-col rounded-[14px] border border-cyan/40 bg-lp-blue/[0.12] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[14px] font-medium">Get paid in {BRAND.credit} (+{bonusPct}%)</span>
               <Badge tone="ok">Instant</Badge>
@@ -1125,7 +1127,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
               Claim {BRAND.credit} +{bonusPct}%
             </Btn>
           </div>
-          <div className="flex flex-col rounded-2xl border border-line bg-white/[0.02] p-4">
+          <div className="flex flex-col rounded-[14px] border border-transparent bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[14px] font-medium">Get paid in USDG</span>
               <Badge tone="dim">{holdLabel} hold</Badge>
@@ -1174,7 +1176,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
       {token && (
         <Panel className="lg:col-span-2" title={`Run this on node #${token.nodeId}`} sub="Shown once. Needs Docker with the NVIDIA container toolkit. Keep the token secret.">
-          <div className="rounded-2xl bg-black/30 p-4 font-mono text-[12.5px]">
+          <div className="rounded-[14px] bg-black/30 p-4 font-mono text-[12.5px]">
             <CopyLine
               text={`docker run -d --restart unless-stopped --gpus all -v /var/run/docker.sock:/var/run/docker.sock -e UNITARY_API=${apiUrl} -e NODE_TOKEN=${token.token} -e PUBLIC_HOST=$(curl -s ifconfig.me) unitary/node-agent`}
             />

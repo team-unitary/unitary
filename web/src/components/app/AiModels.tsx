@@ -71,7 +71,7 @@ export function AiModelsTab({ s, onChange }: { s: Session; onChange: () => Promi
         title="Models and prices"
         sub={`${BRAND.credit} per 1M tokens (1 ${BRAND.credit} = $0.01). You pay only for the tokens you use.`}
         right={
-          <select className="glass h-9 rounded-full bg-transparent px-3 text-[13px] text-fg" value={maker} onChange={(e) => setMaker(e.target.value)} aria-label="Filter by maker">
+          <select className="h-9 rounded-[10px] bg-white/[0.06] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] px-3 text-[13px] text-fg" value={maker} onChange={(e) => setMaker(e.target.value)} aria-label="Filter by maker">
             <option value="all">All</option>
             {makers.map((m) => (
               <option key={m} value={m}>
@@ -86,7 +86,7 @@ export function AiModelsTab({ s, onChange }: { s: Session; onChange: () => Promi
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-[13.5px]">
-              <thead className="text-[12px] tracking-wide text-muted uppercase">
+              <thead className="text-[12.5px] text-muted">
                 <tr>
                   <th className="pb-2 font-medium">Model</th>
                   <th className="pb-2 text-right font-medium">Input</th>
@@ -185,7 +185,7 @@ function BudgetPanel({ s, acct, a, reload }: { s: Session; acct?: Account; a: Ac
           {budget && (
             <div>
               <div className="flex items-baseline justify-between gap-3">
-                <span className="text-[28px] font-medium tracking-[-0.03em] text-cyan tabular-nums">
+                <span className="font-display text-[30px] font-medium tracking-[-0.04em] text-cyan tabular-nums">
                   {num(budget.remaining)} <span className="text-[13px] font-normal text-muted">{BRAND.credit} left</span>
                 </span>
                 <span className="flex items-center gap-2">
@@ -194,7 +194,7 @@ function BudgetPanel({ s, acct, a, reload }: { s: Session; acct?: Account; a: Ac
                 </span>
               </div>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/5">
-                <div className="h-full rounded-full bg-[linear-gradient(90deg,#67e8f9,#a78bfa)]" style={{ width: `${pct}%` }} />
+                <div className="h-full rounded-full bg-[linear-gradient(90deg,#2a5bf2,#7da2ff)]" style={{ width: `${pct}%` }} />
               </div>
               <p className="mt-2 text-[13px] text-muted">
                 {num(budget.spent, 4)} of {num(budget.budget, 0)} {BRAND.credit} used · budget #{budget.jobId}
@@ -209,7 +209,7 @@ function BudgetPanel({ s, acct, a, reload }: { s: Session; acct?: Account; a: Ac
           </Field>
           {!budget && (
             <label className="flex items-start gap-2.5 text-[13px] text-muted">
-              <input type="checkbox" className="mt-0.5 accent-cyan-300" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} />
+              <input type="checkbox" className="mt-0.5 accent-[#2a5bf2]" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} />
               <span>
                 Auto top-up: add {num(acct.autoRenewCC, 0)} {BRAND.credit} from my wallet when the budget runs low.
               </span>
@@ -298,7 +298,7 @@ function KeysPanel({ acct, a, reload, model }: { acct?: Account; a: Action; relo
         <div className="text-[12px] text-muted">
           Base URL <code className="font-mono text-fg">{base}</code>
         </div>
-        <pre className="overflow-x-auto rounded-2xl bg-black/30 p-4 font-mono text-[12px] leading-relaxed text-fg">{snippet}</pre>
+        <pre className="overflow-x-auto rounded-[14px] bg-black/30 p-4 font-mono text-[12px] leading-relaxed text-fg">{snippet}</pre>
       </div>
     </Panel>
   );
@@ -371,7 +371,7 @@ function Playground({ models, model, setModel, ready, onDone }: { models: Model[
       title="Playground"
       sub="Try a model. Each message is charged to your budget."
       right={
-        <select className="glass h-9 max-w-[52%] rounded-full bg-transparent px-3 text-[13px] text-fg" value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model">
+        <select className="h-9 max-w-[52%] rounded-[10px] bg-white/[0.06] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] px-3 text-[13px] text-fg" value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model">
           {models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
@@ -381,12 +381,12 @@ function Playground({ models, model, setModel, ready, onDone }: { models: Model[
       }
       className="flex flex-col"
     >
-      <div ref={box} className="h-[340px] space-y-3 overflow-y-auto rounded-2xl bg-black/25 p-4 text-[14px]">
+      <div ref={box} className="h-[340px] space-y-3 overflow-y-auto rounded-[14px] bg-black/25 p-4 text-[14px]">
         {msgs.length === 0 ? (
           <p className="text-muted">{ready ? "Ask anything to get started." : "Lock a budget first, then ask anything here."}</p>
         ) : (
           msgs.map((m, i) => (
-            <div key={i} className={clsx("max-w-[92%] rounded-2xl px-3.5 py-2.5 whitespace-pre-wrap", m.role === "user" ? "ml-auto bg-white/10 text-fg" : "bg-cyan/[0.06] text-fg")}>
+            <div key={i} className={clsx("max-w-[92%] rounded-[14px] px-3.5 py-2.5 whitespace-pre-wrap", m.role === "user" ? "ml-auto bg-white/10 text-fg" : "bg-lp-blue/[0.16] text-fg")}>
               {m.content || <span className="text-muted">…</span>}
             </div>
           ))
