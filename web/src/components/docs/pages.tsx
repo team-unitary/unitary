@@ -621,8 +621,8 @@ export const DOCS: DocPage[] = [
         title: "What you pay for",
         body: (
           <Callout>
-            {CC} pays for the hosting: the machine your agent runs on. Tokens for closed models such as Claude or GPT are billed by your own LLM provider, on the key you
-            connected. Paying for model tokens directly in {CC} is planned and not available yet.
+            {CC} pays for the hosting: the machine your agent runs on. If the agent uses an LLM key you connected, its tokens are billed by that provider. You can
+            also pay for model tokens in {CC}, with no provider key: lock a budget in the <B>AI models</B> tab and use the API key it gives you.
           </Callout>
         ),
       },

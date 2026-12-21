@@ -77,7 +77,7 @@ export const CC_USES: Array<{ use: string; how: string; live: boolean }> = [
   { use: "Agent hosting", how: "Keep an AI agent online 24/7 with auto-renew and low-balance alerts.", live: true },
   { use: "Cloud servers", how: "Any long-running workload: inference endpoint, training, notebook, bot.", live: true },
   { use: "Transfer", how: "Send CC to any wallet. That wallet can spend it right away.", live: true },
-  { use: "LLM credit", how: "Pay for model tokens in CC without your own provider key. Today, closed models run on your own key.", live: false },
+  { use: "LLM credit", how: "Pay for model tokens in CC, no provider key needed: OpenAI, Claude, Gemini and Grok models in the AI models tab or over the API.", live: true },
 ];
 
 /** Official accounts, shown in the footers. */

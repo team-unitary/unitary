@@ -582,7 +582,7 @@ function CreditsTab({
   );
 }
 
-/** One credit, many uses: what a CC balance pays for, and what is still planned. */
+/** One credit, many uses: what a CC balance pays for. */
 function UsesPanel({ className }: { className?: string }) {
   return (
     <Panel className={className} title={`What ${BRAND.credit} pays for`} sub={`One balance for everything compute and AI on ${BRAND.name}. 1 ${BRAND.credit} = $0.01, fixed.`}>
