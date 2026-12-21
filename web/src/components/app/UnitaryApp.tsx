@@ -44,6 +44,7 @@ const TABS: Array<{ id: Tab; label: string; short: string; icon: ReactNode }> = 
 ];
 
 type Bal = { usdg: bigint; cc: bigint; eth: bigint };
+type Alert = { id: number | string; kind: string; message: string; read: boolean };
 
 // CC is fixed at $0.01, so every CC amount can be shown with its dollar value.
 const num = (v: number | string, max = 2) => Number(v).toLocaleString(undefined, { maximumFractionDigits: max });
@@ -83,6 +84,17 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
   const [bal, setBal] = useState<Bal>();
   const [listings, setListings] = useState<Listing[]>();
   const [sendFocus, setSendFocus] = useState(false);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const unread = me?.unreadNotifications ?? 0;
+
+  // Alerts from the backend (low balance, node paused, ...). Reading them marks them as read, so keep
+  // them on screen until the user dismisses them.
+  useEffect(() => {
+    if (!unread) return;
+    api<Alert[]>("/v1/notifications")
+      .then((rows) => setAlerts((cur) => [...rows.filter((r) => !r.read && !cur.some((c) => c.id === r.id)), ...cur]))
+      .catch(() => undefined);
+  }, [unread]);
 
   // Listing prices are public. They drive the Rent tab and the "your balance buys" estimates.
   useEffect(() => {
@@ -126,6 +138,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
   };
   const disconnect = () => {
     w?.disconnect();
+    setAlerts([]);
     setMe(undefined);
     setBal(undefined);
   };
@@ -144,6 +157,9 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
         </Link>
         {s ? (
           <div className="flex items-center gap-2">
+            <Link href="/docs" className="px-2 text-[13px] text-muted hover:text-fg max-md:hidden">
+              Docs
+            </Link>
             <span className="glass flex items-center gap-2 rounded-full px-3 py-2 font-mono text-[12px] text-muted max-md:h-11 max-md:px-3.5">
               <span className="size-1.5 rounded-full bg-mint md:hidden" />
               {short(s.address)}
@@ -224,6 +240,19 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
             <Stat label="USDG" value={bal ? fmt(bal.usdg, 6) : "…"} />
             <Stat label="Gas (ETH)" value={bal ? fmt(bal.eth, 18, 4) : "…"} />
           </div>
+
+          {alerts.length > 0 && (
+            <ul className="mt-4 space-y-2" aria-label="Alerts">
+              {alerts.map((al) => (
+                <li key={al.id} role="status" className="flex items-start justify-between gap-3 rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] px-4 py-3 text-[13px] text-amber-100">
+                  <span>{al.message}</span>
+                  <button className="shrink-0 text-amber-200/70 hover:text-amber-100" onClick={() => setAlerts((cur) => cur.filter((c) => c.id !== al.id))}>
+                    Dismiss
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <nav className="glass mt-6 hidden gap-1 overflow-x-auto rounded-full p-1 md:flex" aria-label="App sections">
             {TABS.map((t) => (

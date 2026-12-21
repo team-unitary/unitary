@@ -1,0 +1,1211 @@
+// All docs content. One entry per page; each page is a list of sections (the "On this page" list).
+import type { ReactNode } from "react";
+import { BRAND, CC_USES } from "@/lib/site";
+import { CONTRACTS, NETWORK, PAYMENT_TOKENS, addressUrl } from "@/lib/network";
+import { A, B, Callout, Cards, Code, H3, Mono, P, Steps, Table, UL } from "./kit";
+
+export type DocSection = { id: string; title: string; body: ReactNode };
+export type DocPage = { slug: string; group: string; title: string; summary: string; sections: DocSection[] };
+
+const CC = BRAND.credit;
+const N = BRAND.name;
+const short = (a: string) => `${a.slice(0, 10)}…${a.slice(-8)}`;
+const Addr = ({ a }: { a: string }) => (
+  <a href={addressUrl(a)} target="_blank" rel="noreferrer" className="font-mono text-[13px] text-cyan underline decoration-cyan/30 underline-offset-4 hover:decoration-cyan" title={a}>
+    {short(a)}
+  </a>
+);
+
+export const DOCS: DocPage[] = [
+  // ------------------------------------------------------------------ getting started
+  {
+    slug: "",
+    group: "Getting started",
+    title: `Welcome to ${N}`,
+    summary: `${N} turns GPU compute into a token. One credit, ${CC}, pays for every GPU, every model and every AI agent on the platform.`,
+    sections: [
+      {
+        id: "what-is-unitary",
+        title: `What ${N} is`,
+        body: (
+          <>
+            <P>
+              GPU time is normally locked inside one cloud provider&apos;s account, with its own sign-up, its own billing and its own prepaid balance. {N} puts a single
+              onchain credit in front of all of it. You hold <B>{CC}</B> (Compute Credit) in your wallet, and you spend it by the minute on any machine listed on the
+              platform.
+            </P>
+            <UL
+              items={[
+                <>
+                  <B>1 {CC} = $0.01, fixed.</B> 100 {CC} is always worth 1 USDG of compute. The price does not float.
+                </>,
+                <>
+                  <B>Your wallet is your account.</B> There is no email and no password. You sign in with one free signature.
+                </>,
+                <>
+                  <B>Pay with what you hold.</B> Buy {CC} with USDG, ETH or tokenized stocks such as TSLA and NVDA, in one transaction.
+                </>,
+                <>
+                  <B>Pay only for what you use.</B> Billing is per minute. When you stop a machine, unused credits return to your wallet.
+                </>,
+                <>
+                  <B>Everything settles onchain.</B> {N} runs on {NETWORK.name}. Every job ends with a public receipt.
+                </>,
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: "what-you-can-do",
+        title: "What you can do",
+        body: (
+          <>
+            <Table
+              head={["Use", "What it means", "Status"]}
+              rows={CC_USES.map((u) => [u.use, u.how, u.live ? "Live" : "Planned"])}
+            />
+            <P>
+              You can also supply compute instead of buying it: list your own GPU and earn from every minute it is rented. See <A href="/docs/earn">List your GPU</A>.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "start-here",
+        title: "Start here",
+        body: (
+          <Cards
+            items={[
+              { href: "/docs/quickstart", title: "Quickstart", body: "From an empty wallet to a running GPU in about five minutes." },
+              { href: "/docs/cc", title: `The ${CC} token`, body: "What it is, how it is minted and burned, and why the price is fixed." },
+              { href: "/docs/rent", title: "Rent a GPU", body: "Pricing, per-minute billing, access, stopping and refunds." },
+              { href: "/docs/safety", title: "Safety and refunds", body: "What protects your credits, including when something goes wrong." },
+            ]}
+          />
+        ),
+      },
+    ],
+  },
+  {
+    slug: "quickstart",
+    group: "Getting started",
+    title: "Quickstart",
+    summary: "Connect a wallet, get credits, and start your first GPU.",
+    sections: [
+      {
+        id: "before-you-start",
+        title: "Before you start",
+        body: (
+          <>
+            <P>You need two things:</P>
+            <UL
+              items={[
+                <>
+                  <B>A wallet</B> in your browser, such as MetaMask or Rabby. The app adds {NETWORK.name} to it for you.
+                </>,
+                <>
+                  <B>Funds on {NETWORK.name}</B>: USDG, ETH or a supported stock token to buy credits with, plus a small amount of ETH to pay network gas.
+                </>,
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: "steps",
+        title: "Five steps",
+        body: (
+          <Steps
+            items={[
+              {
+                title: "Connect your wallet",
+                body: (
+                  <>
+                    Open the <A href="/app">app</A> and choose <B>Connect wallet</B>. Approve the network switch, then sign the sign-in message. Signing is free: it is not
+                    a transaction and costs no gas.
+                  </>
+                ),
+              },
+              {
+                title: `Buy ${CC}`,
+                body: (
+                  <>
+                    In the <B>Credits</B> tab, pick a token and an amount and press <B>Review</B>. You see exactly how many credits you will receive before you sign.
+                    Confirm, and the credits arrive in the same transaction. Details: <A href="/docs/buy">Buy {CC}</A>.
+                  </>
+                ),
+              },
+              {
+                title: "Choose a machine",
+                body: (
+                  <>
+                    Open the <B>Rent</B> tab. Each GPU shows its price in {CC} per minute and how long your current balance would run it. Pick one, set the hours you want
+                    to prepay, and press <B>Rent now</B>.
+                  </>
+                ),
+              },
+              {
+                title: "Connect to it",
+                body: (
+                  <>
+                    Your job appears in <B>My jobs</B>. When its status turns <Mono>running</Mono>, press <B>Connect</B> to get the SSH command and the links to any web
+                    ports, such as Jupyter.
+                  </>
+                ),
+              },
+              {
+                title: "Stop when you are done",
+                body: (
+                  <>
+                    Press <B>Stop</B>. You are charged for the minutes you used, and the rest of your prepaid credits are returned to your wallet.
+                  </>
+                ),
+              },
+            ]}
+          />
+        ),
+      },
+      {
+        id: "received-credits",
+        title: `If someone sent you ${CC}`,
+        body: (
+          <P>
+            You do not need to buy anything. Connect the wallet that received the credits and sign in. Your balance is the {CC} in that wallet, and you can rent with it
+            straight away. See <A href="/docs/send">Send {CC}</A>.
+          </P>
+        ),
+      },
+    ],
+  },
+
+  // ------------------------------------------------------------------ credits
+  {
+    slug: "cc",
+    group: "Credits",
+    title: `The ${CC} token`,
+    summary: `${CC} is a claim on compute: the wallet that holds it can turn it into GPU minutes.`,
+    sections: [
+      {
+        id: "basics",
+        title: "The basics",
+        body: (
+          <Table
+            head={["Property", "Value"]}
+            rows={[
+              ["Name", `Compute Credit (${CC})`],
+              ["Standard", "ERC-20, 18 decimals"],
+              ["Network", `${NETWORK.name} (chain ID ${NETWORK.chainId})`],
+              ["Price", `1 ${CC} = $0.01, fixed. 100 ${CC} = 1 USDG.`],
+              ["Contract", <Addr key="a" a={CONTRACTS[0].address} />],
+            ]}
+          />
+        ),
+      },
+      {
+        id: "mint-and-burn",
+        title: "How it is created and used up",
+        body: (
+          <>
+            <P>
+              {CC} cannot be printed at will. Only two contracts can mint it: the vault, when USDG is actually paid in, and the payout vault, when a GPU supplier takes
+              their earnings as credits.
+            </P>
+            <P>
+              {CC} is burned as it is used. While a job runs, the minutes it has consumed are settled onchain every 15 minutes, and the credits for those minutes are
+              destroyed. Credits you prepaid but did not use are never burned: they go back to your wallet when the job closes.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "pricing",
+        title: "How compute is priced",
+        body: (
+          <>
+            <P>
+              Every machine has a price in <B>{CC} per minute</B>, written onchain. Prices follow the real cost of the hardware and are refreshed regularly, so the price
+              you see in the app is the price the contract charges. A job keeps the per-minute price it was opened at.
+            </P>
+            <P>
+              Because 1 {CC} is always $0.01, converting is simple: a GPU at 5 {CC} per minute costs 300 {CC}, or $3.00, per hour.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "bonus-credits",
+        title: "Bonus credits",
+        body: (
+          <>
+            <P>
+              Bonus credits are promotional credits, for example the one-time bonus for connecting an LLM API key. They are worth the same as {CC} when you rent, with
+              three differences:
+            </P>
+            <UL
+              items={[
+                "They can only be spent on compute.",
+                "They cannot be sent to another wallet.",
+                `They are used first. A job draws on your bonus credits before it touches your ${CC}.`,
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: "not-an-investment",
+        title: "What it is not",
+        body: (
+          <Callout kind="important">
+            {CC} is prepaid compute. Its price is fixed and it is not designed to rise in value. It is not an investment product, and nothing in these docs is financial
+            advice.
+          </Callout>
+        ),
+      },
+    ],
+  },
+  {
+    slug: "buy",
+    group: "Credits",
+    title: `Buy ${CC}`,
+    summary: "Pay with USDG, ETH or tokenized stocks. You see the exact credits before you sign.",
+    sections: [
+      {
+        id: "accepted-tokens",
+        title: "What you can pay with",
+        body: (
+          <>
+            <Table
+              head={["Token", "Name", "Contract"]}
+              rows={PAYMENT_TOKENS.map((t) => [t.symbol, t.name, t.address ? <Addr key="a" a={t.address} /> : "Native token"])}
+            />
+            <P>The app only lists tokens it can swap at a fair price. Always check the token address in your wallet against this table.</P>
+          </>
+        ),
+      },
+      {
+        id: "with-usdg",
+        title: "Paying with USDG",
+        body: (
+          <P>
+            This is the direct route. You approve the amount, then one transaction sends your USDG to the vault and mints credits at the fixed price: 1 USDG gives 100{" "}
+            {CC}. There is no swap and no slippage.
+          </P>
+        ),
+      },
+      {
+        id: "with-eth-or-stocks",
+        title: "Paying with ETH or a stock token",
+        body: (
+          <>
+            <P>
+              Pick the token and the amount, then press <B>Review</B>. The review screen shows:
+            </P>
+            <UL
+              items={[
+                "The price your token is being sold at, taken from the best Uniswap v3 pool.",
+                `The ${CC} you will receive.`,
+                `The guaranteed minimum: the lowest amount of ${CC} the transaction is allowed to give you (0.5% below the quote).`,
+                "The price impact of your trade.",
+                "How many GPU hours those credits buy.",
+                "A two-minute countdown for which the quote is valid.",
+              ]}
+            />
+            <P>
+              When you confirm, a single transaction swaps your token to USDG and mints your credits. Your credits equal the USDG the swap actually produced, and never
+              less than the guaranteed minimum.
+            </P>
+            <Callout kind="tip">
+              If the market moves past your guaranteed minimum, or the quote expires, the transaction reverts and you keep your token. You only pay gas for the failed
+              attempt. Press Review again for a fresh price.
+            </Callout>
+            <P>
+              {N} never holds your stock tokens. The swap and the mint happen inside your own transaction, so there is no moment where the platform is in custody of them.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "fees-and-limits",
+        title: "Fees and limits",
+        body: (
+          <>
+            <Table
+              head={["Item", "Value"]}
+              rows={[
+                ["Platform fee on deposits", "None"],
+                ["Swap fee (ETH and stock tokens)", "The Uniswap pool fee, already included in the reviewed price"],
+                ["Network gas", "Paid in ETH on " + NETWORK.name],
+                ["Minimum deposit", "$2"],
+                ["Maximum per deposit (launch period)", "$100"],
+              ]}
+            />
+            <Callout>
+              During the launch period there is also a cap on total deposits across the platform. Both limits are enforced by the contract and will be raised in stages. A
+              deposit over a limit is rejected and nothing is charged.
+            </Callout>
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    slug: "send",
+    group: "Credits",
+    title: `Send ${CC}`,
+    summary: `${CC} works in whatever wallet holds it. Send it to a teammate, a friend or an AI agent.`,
+    sections: [
+      {
+        id: "how-it-works",
+        title: "How it works",
+        body: (
+          <>
+            <P>
+              Nothing ties {CC} to the wallet that bought it. It is a standard token, so a transfer is an ordinary token transfer, and the receiving wallet can spend the
+              credits immediately.
+            </P>
+            <Steps
+              items={[
+                {
+                  title: "You send",
+                  body: (
+                    <>
+                      Press <B>Send</B> on your balance, or use the Send panel in the <B>Credits</B> tab. Enter the recipient&apos;s wallet address and the amount. You can
+                      also send {CC} from any wallet app that supports custom tokens.
+                    </>
+                  ),
+                },
+                {
+                  title: "They connect",
+                  body: (
+                    <>
+                      The recipient opens {N}, connects that wallet and signs in. That is one free signature: no email, no account to create.
+                    </>
+                  ),
+                },
+                {
+                  title: "They spend",
+                  body: <>The app reads the wallet&apos;s {CC} balance from the chain. They can rent GPUs, run models or host agents right away, up to that balance.</>,
+                },
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: "what-it-is-for",
+        title: "What people use it for",
+        body: (
+          <UL
+            items={[
+              <>
+                <B>Teams.</B> A company buys {CC} once and hands it out to the people who need compute.
+              </>,
+              <>
+                <B>AI agents.</B> An agent with its own wallet can hold {CC} and pay for its own compute through the <A href="/docs/sdk">SDK</A>.
+              </>,
+              <>
+                <B>Gifts and grants.</B> Fund a student, a hackathon team or an open-source project with compute instead of cash.
+              </>,
+            ]}
+          />
+        ),
+      },
+      {
+        id: "good-to-know",
+        title: "Good to know",
+        body: (
+          <>
+            <UL
+              items={[
+                "Transfers are final. Check the address before you confirm: a transfer to a wrong address cannot be reversed.",
+                "Bonus credits cannot be sent. They stay in the wallet that earned them.",
+                `Send on ${NETWORK.name} only. ${CC} does not exist on other networks.`,
+                "A transfer costs network gas, paid in ETH. There is no platform fee.",
+              ]}
+            />
+          </>
+        ),
+      },
+    ],
+  },
+
+  // ------------------------------------------------------------------ compute
+  {
+    slug: "rent",
+    group: "Compute",
+    title: "Rent a GPU",
+    summary: "Pick a machine, prepay minutes, and connect over SSH. Stop any time and get the rest back.",
+    sections: [
+      {
+        id: "choosing",
+        title: "Choosing a machine",
+        body: (
+          <>
+            <P>
+              The <B>Rent</B> tab lists every machine available right now. Each card shows the GPU model, memory and region, its price in {CC} per minute (with the hourly
+              price and dollar value beside it), and how long your current balance would run it.
+            </P>
+            <P>There are two kinds of machines:</P>
+            <UL
+              items={[
+                <>
+                  <B>Datacenter.</B> GPUs from professional cloud providers. You never need an account with any of them: {N} rents the machine for you.
+                </>,
+                <>
+                  <B>Community.</B> GPUs listed by other users. Each one is benchmarked before it goes live and spot-checked while it is listed.
+                </>,
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: "starting",
+        title: "Starting a job",
+        body: (
+          <>
+            <P>Select a machine and fill in the form on the right:</P>
+            <Table
+              head={["Field", "What it does"]}
+              rows={[
+                ["Hours", "How much time to prepay. Credits for these minutes are locked in escrow. You can stop early and get the rest back."],
+                ["Container image", "Optional. Leave it empty for the default image with PyTorch and Jupyter, or name any public Docker image."],
+                ["SSH public key", "Optional. Your public key, so you can log in over SSH."],
+                ["Use my LLM key", "Optional. Makes one of your saved LLM keys available inside the machine."],
+                ["Auto-renew", "Optional. Tops the job up from your wallet when its time runs low, so it keeps running."],
+              ]}
+            />
+            <P>
+              Press <B>Rent now</B> and confirm in your wallet. The first time, your wallet asks you to approve {CC} for the escrow contract; after that it is one
+              transaction per job.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "billing",
+        title: "How billing works",
+        body: (
+          <>
+            <UL
+              items={[
+                <>
+                  <B>You prepay, then use.</B> The credits for your chosen hours are locked in the escrow contract. They are still yours until they are used.
+                </>,
+                <>
+                  <B>Per started minute.</B> You are billed for each minute the machine runs, at the price the job was opened at.
+                </>,
+                <>
+                  <B>Settled every 15 minutes.</B> Used minutes are settled onchain and those credits are burned.
+                </>,
+                <>
+                  <B>Bonus credits first.</B> If you have bonus credits, the job uses them before your {CC}.
+                </>,
+                <>
+                  <B>Up to 30 days per job.</B> For anything longer, turn on auto-renew.
+                </>,
+              ]}
+            />
+            <Callout kind="tip">
+              Time spent starting the machine is not billed. If a machine never starts, the job is cancelled and every credit is returned. See{" "}
+              <A href="/docs/safety">Safety and refunds</A>.
+            </Callout>
+          </>
+        ),
+      },
+      {
+        id: "connecting",
+        title: "Connecting to your machine",
+        body: (
+          <P>
+            Open <B>My jobs</B>. A job moves through <Mono>opened</Mono>, <Mono>provisioning</Mono> and <Mono>running</Mono>. Once it is running, press <B>Connect</B> to
+            see the SSH command and a link for each open web port, such as Jupyter. Access details are shown only to the wallet that owns the job.
+          </P>
+        ),
+      },
+      {
+        id: "stopping",
+        title: "Stopping and refunds",
+        body: (
+          <>
+            <P>
+              Press <B>Stop</B> on the job. The machine is shut down, the final minutes are settled, and the unused part of your prepayment is returned to your wallet in
+              the same closing transaction. A job also stops by itself when its prepaid time runs out, unless auto-renew is on.
+            </P>
+            <Callout kind="important">
+              Stopping a job destroys the machine and everything on its disk. Copy out anything you need before you stop.
+            </Callout>
+          </>
+        ),
+      },
+      {
+        id: "your-own-model",
+        title: "Running your own LLM",
+        body: (
+          <>
+            <P>
+              A rented GPU is a full machine, so you can serve an open model on it: DeepSeek, Llama, Qwen, Mistral and others. It is your model on your machine, paid for
+              in {CC}.
+            </P>
+            <P>
+              The simplest way is to put a model-server image in the <B>Container image</B> field, for example <Mono>vllm/vllm-openai:latest</Mono>, and pick a GPU with
+              enough memory for the model. You can also start from the default image and install what you need over SSH.
+            </P>
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    slug: "agents",
+    group: "Compute",
+    title: "Host an AI agent",
+    summary: "Keep a container running around the clock, with your own LLM key inside it.",
+    sections: [
+      {
+        id: "what-it-is",
+        title: "What agent hosting is",
+        body: (
+          <P>
+            An agent job is a container that is meant to stay up: a trading bot, a support assistant, a research agent, a scheduled worker. It uses the same escrow and
+            the same per-minute billing as a GPU rental, tuned for workloads that run nonstop.
+          </P>
+        ),
+      },
+      {
+        id: "starting",
+        title: "Starting an agent",
+        body: (
+          <Steps
+            items={[
+              { title: "Choose a machine", body: "In the Rent tab, pick a machine. Many agents only call an LLM API and do not need a GPU, so a small machine is often enough." },
+              { title: "Switch to AI agent 24/7", body: "This sets the job kind to agent. Leave the image empty for the default agent runtime, or name your own Docker image." },
+              {
+                title: "Attach your LLM key",
+                body: (
+                  <>
+                    Under <B>Use my LLM key</B>, choose a key you saved in the <B>API keys</B> tab. It is placed inside your container only. See{" "}
+                    <A href="/docs/keys">LLM keys</A>.
+                  </>
+                ),
+              },
+              { title: "Turn on auto-renew", body: "The job tops itself up from your wallet when its time runs low, so the agent does not go offline." },
+            ]}
+          />
+        ),
+      },
+      {
+        id: "staying-online",
+        title: "Keeping it online",
+        body: (
+          <>
+            <P>
+              With auto-renew on, the job adds time from your wallet in blocks of up to 24 hours whenever it runs low. If your wallet does not hold enough {CC} for the
+              next block, an alert appears in the app before the agent would stop, so you have time to top up or have someone send you credits.
+            </P>
+            <P>You can switch auto-renew off at any time. The job then runs until its prepaid time ends.</P>
+          </>
+        ),
+      },
+      {
+        id: "what-you-pay",
+        title: "What you pay for",
+        body: (
+          <Callout>
+            {CC} pays for the hosting: the machine your agent runs on. Tokens for closed models such as Claude or GPT are billed by your own LLM provider, on the key you
+            connected. Paying for model tokens directly in {CC} is planned and not available yet.
+          </Callout>
+        ),
+      },
+    ],
+  },
+  {
+    slug: "keys",
+    group: "Compute",
+    title: "LLM keys",
+    summary: "Connect your own LLM API key so your jobs can use it, and earn a one-time bonus.",
+    sections: [
+      {
+        id: "supported",
+        title: "Supported providers",
+        body: <P>OpenAI, Anthropic, OpenRouter, Google and Groq. You can connect more than one key and choose which to use for each job.</P>,
+      },
+      {
+        id: "connecting",
+        title: "Connecting a key",
+        body: (
+          <P>
+            Open the <B>API keys</B> tab, choose the provider, paste the key and press <B>Verify and connect</B>. {N} checks the key with a free call to the provider. If
+            it is valid, it is saved and appears in your list with its last four characters.
+          </P>
+        ),
+      },
+      {
+        id: "how-keys-are-protected",
+        title: "How your key is protected",
+        body: (
+          <UL
+            items={[
+              "Stored encrypted with AES-256-GCM.",
+              "Never shown again after you save it. The app and the API only ever return the last four characters.",
+              "Decrypted only to place it inside a container that you started.",
+              "Never used by the platform for anything else, and never shared with other users.",
+              "Removable at any time from the API keys tab.",
+            ]}
+          />
+        ),
+      },
+      {
+        id: "bonus",
+        title: "The connection bonus",
+        body: (
+          <>
+            <P>
+              The first valid key you connect earns a one-time bonus in bonus credits. The app tells you the amount when you connect. On some networks the bonus is
+              released after your first purchase of credits; the app tells you if that applies.
+            </P>
+            <UL
+              items={[
+                "One bonus per wallet.",
+                "One bonus per key: the same key cannot earn a bonus on a second wallet.",
+                "Bonus credits are spent on compute only, are used before your " + CC + ", and cannot be transferred.",
+              ]}
+            />
+          </>
+        ),
+      },
+    ],
+  },
+
+  // ------------------------------------------------------------------ earn
+  {
+    slug: "earn",
+    group: "Earn",
+    title: "List your GPU",
+    summary: "Supply compute to the network and get paid for every minute your machine is rented.",
+    sections: [
+      {
+        id: "overview",
+        title: "Overview",
+        body: (
+          <>
+            <P>
+              Anyone with a suitable GPU can supply compute, not only use it. Your machine appears in the Rent list next to the datacenter GPUs, and other users pay for
+              it in {CC}.
+            </P>
+            <Callout>
+              Supplier onboarding is opening in stages. If the <B>Earn</B> tab tells you that listing is not open yet, registration on this network has not started.
+              Everything below describes how it works once it is open.
+            </Callout>
+          </>
+        ),
+      },
+      {
+        id: "requirements",
+        title: "Requirements",
+        body: (
+          <UL
+            items={[
+              "A Linux machine with an NVIDIA GPU.",
+              "Docker with the NVIDIA container toolkit.",
+              "A stable internet connection and a reachable public address.",
+              "A supported GPU family: H100, A100, L40S, RTX 5090, RTX 4090, RTX 4080 or RTX 3090.",
+            ]}
+          />
+        ),
+      },
+      {
+        id: "listing",
+        title: "Listing a machine",
+        body: (
+          <Steps
+            items={[
+              {
+                title: "Register it",
+                body: (
+                  <>
+                    In the <B>Earn</B> tab, choose your GPU model and press <B>Register node</B>. This creates a node onchain, owned by your wallet, with the status{" "}
+                    <Mono>Pending</Mono>.
+                  </>
+                ),
+              },
+              {
+                title: "Run the node agent",
+                body: "The app shows a one-line Docker command containing a one-time token. Run it on the GPU machine. Keep the token private: it is shown once.",
+              },
+              {
+                title: "Pass the benchmark",
+                body: "The agent reports the GPU model and memory and runs a short benchmark. The result must match what that GPU family should deliver.",
+              },
+              {
+                title: "Go live",
+                body: (
+                  <>
+                    When the benchmark passes, the node becomes <Mono>Active</Mono>, its price is written onchain, and it appears in the Rent tab. Jobs run in Docker on
+                    your machine.
+                  </>
+                ),
+              },
+            ]}
+          />
+        ),
+      },
+      {
+        id: "getting-paid",
+        title: "Getting paid",
+        body: (
+          <>
+            <P>
+              Each time a job on your machine is settled, <B>80% of what the renter paid</B> is credited to you. You choose how to take it, each time you claim:
+            </P>
+            <Table
+              head={["Option", "When", "What you receive"]}
+              rows={[
+                [`Get paid in ${CC}`, "Instantly", `Your earnings plus a 10% bonus, as ${CC} you can spend or send`],
+                ["Get paid in USDG", "After a 7-day hold", "Your earnings as stable dollars, at $0.01 per credit earned"],
+              ]}
+            />
+            <P>
+              {CC} is the larger payout because it stays useful: spend it on bigger GPUs, model hosting and 24/7 agents, or send it to any wallet. USDG is there when you
+              want to cash out. The exact terms in force are shown in the Earn tab, read from the contract.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "staying-listed",
+        title: "Staying listed",
+        body: (
+          <UL
+            items={[
+              "The agent sends regular heartbeats. A machine that goes silent is hidden from the Rent list until it is back.",
+              "About every six hours, an idle machine gets a random benchmark check. Passing raises your reputation; failing lowers it.",
+              "After three failed checks in a row the node is paused and hidden, and an alert appears in the app.",
+              "You can pause and resume your own node at any time from the Earn tab, for maintenance or to use the GPU yourself.",
+            ]}
+          />
+        ),
+      },
+    ],
+  },
+
+  // ------------------------------------------------------------------ trust
+  {
+    slug: "safety",
+    group: "Trust",
+    title: "Safety and refunds",
+    summary: "What protects your credits, including when a machine fails or the platform is unavailable.",
+    sections: [
+      {
+        id: "escrow",
+        title: "Your credits sit in escrow, not with us",
+        body: (
+          <P>
+            When you rent, your credits are locked in the escrow contract. The platform can only do three things with them: settle the minutes a job has actually used,
+            close the job and return the rest, or cancel the job and return everything. It cannot move your credits anywhere else.
+          </P>
+        ),
+      },
+      {
+        id: "failed-start",
+        title: "If a machine does not start",
+        body: (
+          <P>
+            {N} tries to start the machine up to three times. If it is still not running after 15 minutes, the job is cancelled onchain and every credit you locked is
+            returned. You are not charged for a machine you never got.
+          </P>
+        ),
+      },
+      {
+        id: "force-close",
+        title: "If the platform goes silent",
+        body: (
+          <>
+            <P>You do not depend on {N} being online to get your credits back. The escrow contract gives you your own exit:</P>
+            <Steps
+              items={[
+                { title: "Request a close", body: <>Call <Mono>requestClose(jobId)</Mono> on the escrow contract from the wallet that owns the job.</> },
+                { title: "Wait 30 minutes", body: "This gives the platform time to settle the minutes you actually used." },
+                { title: "Force the close", body: <>Call <Mono>forceClose(jobId)</Mono>. The job is closed and your remaining credits are returned.</> },
+              ]}
+            />
+            <P>
+              This works even while the contracts are paused. The <A href="/docs/sdk">SDK</A> exposes both calls, and you can also make them from the block explorer.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "receipts",
+        title: "Public receipts",
+        body: (
+          <P>
+            Every job ends with a receipt event onchain: the minutes used, the credits burned and the credits refunded. Closed jobs in <B>My jobs</B> link to their receipt
+            transaction, and recent receipts are available from the <A href="/docs/api">public API</A>.
+          </P>
+        ),
+      },
+      {
+        id: "custody",
+        title: "What the platform can and cannot do",
+        body: (
+          <Table
+            head={["The platform", "Can it?"]}
+            rows={[
+              ["Mint credits without USDG being paid in", "No"],
+              ["Move credits out of your wallet", "No"],
+              ["Hold your stock tokens during a deposit", "No. The swap happens inside your own transaction."],
+              ["Read your LLM key back out", "No. It is encrypted and only placed in your own containers."],
+              ["Settle minutes a job really used", "Yes"],
+              ["Close or cancel a job and refund you", "Yes"],
+              ["Pause new activity in an emergency", "Yes. Your exit through force close still works while paused."],
+            ]}
+          />
+        ),
+      },
+      {
+        id: "your-part",
+        title: "Your part",
+        body: (
+          <UL
+            items={[
+              "Keep your wallet's recovery phrase private. Whoever controls the wallet controls its credits.",
+              `Only use the app at ${NETWORK.appUrl.replace("https://", "")}. ${N} will never ask for your recovery phrase or private key.`,
+              "Check contract and token addresses against the Networks and contracts page.",
+              <>
+                Found a security problem? Email <A href={`mailto:${NETWORK.contact}`}>{NETWORK.contact}</A> with the subject &quot;Security&quot;.
+              </>,
+            ]}
+          />
+        ),
+      },
+    ],
+  },
+  {
+    slug: "contracts",
+    group: "Trust",
+    title: "Networks and contracts",
+    summary: "The network, the contract addresses and the accepted tokens. Verify before you trust.",
+    sections: [
+      {
+        id: "network",
+        title: "Network",
+        body: (
+          <>
+            <Table
+              head={["Setting", "Value"]}
+              rows={[
+                ["Network", NETWORK.name],
+                ["Chain ID", String(NETWORK.chainId)],
+                ["RPC URL", <Mono key="r">{NETWORK.rpcUrl}</Mono>],
+                ["Currency", "ETH"],
+                ["Block explorer", <A key="e" href={NETWORK.explorer}>{NETWORK.explorer.replace("https://", "")}</A>],
+              ]}
+            />
+            <P>The app adds this network to your wallet automatically the first time you connect.</P>
+          </>
+        ),
+      },
+      {
+        id: "contracts",
+        title: `${N} contracts`,
+        body: (
+          <Table
+            head={["Contract", "Address", "What it does"]}
+            rows={CONTRACTS.map((c) => [c.name, <Addr key="a" a={c.address} />, c.role])}
+          />
+        ),
+      },
+      {
+        id: "tokens",
+        title: "Accepted payment tokens",
+        body: (
+          <Table
+            head={["Token", "Name", "Address"]}
+            rows={PAYMENT_TOKENS.map((t) => [t.symbol, t.name, t.address ? <Addr key="a" a={t.address} /> : "Native token"])}
+          />
+        ),
+      },
+      {
+        id: "add-to-wallet",
+        title: `Seeing ${CC} in your wallet`,
+        body: (
+          <P>
+            Your {CC} balance is always shown in the app. To see it in your wallet as well, add a custom token on {NETWORK.name} with the {CC} contract address above,
+            symbol <Mono>{CC}</Mono> and 18 decimals.
+          </P>
+        ),
+      },
+    ],
+  },
+
+  // ------------------------------------------------------------------ developers
+  {
+    slug: "api",
+    group: "Developers",
+    title: "API",
+    summary: "A small REST API. Public data needs no key; everything else uses a wallet signature.",
+    sections: [
+      {
+        id: "base-url",
+        title: "Base URL",
+        body: (
+          <>
+            <Code title="Base URL">{NETWORK.apiUrl}</Code>
+            <P>
+              Requests and responses are JSON. Errors come back with an HTTP status and a body of the form <Mono>{'{ "error": "message" }'}</Mono>.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "public",
+        title: "Public endpoints",
+        body: (
+          <>
+            <Table
+              head={["Endpoint", "Returns"]}
+              rows={[
+                [<Mono key="1">GET /v1/config</Mono>, "Chain details, contract addresses and supported LLM providers"],
+                [<Mono key="2">GET /v1/listings</Mono>, `Every machine with its price in ${CC} per minute and per hour, and whether it is available`],
+                [<Mono key="3">POST /v1/quote</Mono>, "The cost of a job for a listing and a number of minutes"],
+                [<Mono key="4">GET /v1/payments/assets</Mono>, "The tokens accepted for deposits"],
+                [<Mono key="5">GET /v1/stats</Mono>, "Platform totals: jobs, settled minutes, running jobs"],
+                [<Mono key="6">GET /v1/receipts?limit=20</Mono>, "Recent closed jobs with their onchain receipt transaction"],
+              ]}
+            />
+            <Code title="List prices">{`curl ${NETWORK.apiUrl}/v1/listings`}</Code>
+            <Code title="Quote one hour on a listing">{`curl -X POST ${NETWORK.apiUrl}/v1/quote \\
+  -H "content-type: application/json" \\
+  -d '{ "listingId": "0x…", "minutes": 60 }'`}</Code>
+          </>
+        ),
+      },
+      {
+        id: "auth",
+        title: "Signing in",
+        body: (
+          <>
+            <P>Account endpoints use a session token that you get by signing a message with your wallet. No gas is involved.</P>
+            <Steps
+              items={[
+                { title: "Ask for a message", body: <><Mono>POST /v1/auth/nonce</Mono> with <Mono>{'{ "address": "0x…" }'}</Mono> returns a <Mono>nonce</Mono> and a <Mono>message</Mono>.</> },
+                { title: "Sign it", body: "Sign the message with the wallet, as a plain personal signature." },
+                { title: "Exchange it", body: <><Mono>POST /v1/auth/verify</Mono> with <Mono>{'{ "nonce", "signature" }'}</Mono> returns a <Mono>token</Mono>, valid for 7 days.</> },
+                { title: "Use it", body: <>Send <Mono>Authorization: Bearer &lt;token&gt;</Mono> on account requests.</> },
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: "account",
+        title: "Account endpoints",
+        body: (
+          <>
+            <Table
+              head={["Endpoint", "Does"]}
+              rows={[
+                [<Mono key="1">GET /v1/me</Mono>, "Your wallet, credits and bonus credits"],
+                [<Mono key="2">POST /v1/specs</Mono>, "Registers what a job should run and returns the reference to pass to the escrow contract"],
+                [<Mono key="3">GET /v1/jobs</Mono>, "Your jobs"],
+                [<Mono key="4">GET /v1/jobs/:id</Mono>, "One job"],
+                [<Mono key="5">GET /v1/jobs/:id/access</Mono>, "SSH command and port links for a running job"],
+                [<Mono key="6">POST /v1/jobs/:id/stop</Mono>, "Stops a job and refunds unused credits"],
+                [<Mono key="7">GET /v1/keys</Mono>, "Your connected LLM keys (last four characters only)"],
+              ]}
+            />
+            <Callout>
+              Money never moves through the API. Buying credits, opening a job and sending {CC} are transactions you sign with your own wallet; the API only prepares and
+              tracks them. The <A href="/docs/sdk">SDK</A> wraps both sides for you.
+            </Callout>
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    slug: "sdk",
+    group: "Developers",
+    title: "SDK",
+    summary: "A TypeScript client for apps and AI agents: sign in, buy credits, rent, and stop.",
+    sections: [
+      {
+        id: "status",
+        title: "Availability",
+        body: (
+          <Callout>
+            The SDK, <Mono>@unitary/sdk</Mono>, is not on npm yet. To build with it before the public release, write to{" "}
+            <A href={`mailto:${NETWORK.contact}`}>{NETWORK.contact}</A>. Everything it does is also possible with the <A href="/docs/api">API</A> and the contracts
+            directly.
+          </Callout>
+        ),
+      },
+      {
+        id: "example",
+        title: "An agent that buys its own compute",
+        body: (
+          <>
+            <P>
+              The SDK takes a <A href="https://viem.sh">viem</A> wallet client. The key stays in your process: {N} never sees it.
+            </P>
+            <Code title="rent.ts">{`import { createWalletClient, defineChain, http } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { Unitary } from "@unitary/sdk";
+
+const chain = defineChain({
+  id: ${NETWORK.chainId},
+  name: "${NETWORK.name}",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["${NETWORK.rpcUrl}"] } },
+});
+
+const wallet = createWalletClient({
+  account: privateKeyToAccount(process.env.AGENT_KEY as \`0x\${string}\`),
+  chain,
+  transport: http(),
+});
+
+const unitary = new Unitary({ api: "${NETWORK.apiUrl}", wallet });
+await unitary.signIn();
+
+// Cheapest machine that is free right now
+const [gpu] = (await unitary.listings())
+  .filter((l) => l.available)
+  .sort((a, b) => Number(a.ccPerMinute) - Number(b.ccPerMinute));
+
+const { jobId } = await unitary.rent({ listingId: gpu.listingId, minutes: 60 });
+const access = await unitary.waitUntilRunning(jobId);
+console.log(access.ssh);
+
+// ...do the work...
+
+await unitary.stop(jobId); // unused credits return to the wallet`}</Code>
+          </>
+        ),
+      },
+      {
+        id: "methods",
+        title: "Methods",
+        body: (
+          <Table
+            head={["Method", "Does"]}
+            rows={[
+              [<Mono key="1">signIn()</Mono>, "Signs in with the wallet. One signature, no gas."],
+              [<Mono key="2">listings()</Mono>, "Lists machines and prices."],
+              [<Mono key="3">quote(listingId, minutes)</Mono>, "Prices a job before you open it."],
+              [<Mono key="4">buyCredits(usdgAmount)</Mono>, `Buys ${CC} with USDG.`],
+              [<Mono key="5">sendCredits(to, amount)</Mono>, `Sends ${CC} to another wallet.`],
+              [<Mono key="6">connectKey(provider, key)</Mono>, "Connects an LLM API key."],
+              [<Mono key="7">rent(options)</Mono>, "Locks credits in escrow and opens a job."],
+              [<Mono key="8">waitUntilRunning(jobId)</Mono>, "Waits for the machine and returns its access details."],
+              [<Mono key="9">topUp(jobId, minutes)</Mono>, "Adds time to a running job."],
+              [<Mono key="10">setAutoRenew(jobId, enabled)</Mono>, "Turns auto-renew on or off."],
+              [<Mono key="11">stop(jobId)</Mono>, "Stops the job and refunds unused credits."],
+              [<Mono key="12">requestCloseOnchain(jobId)</Mono>, "Starts the trustless exit."],
+              [<Mono key="13">forceCloseOnchain(jobId)</Mono>, "Completes it after 30 minutes."],
+            ]}
+          />
+        ),
+      },
+      {
+        id: "rent-options",
+        title: "Rent options",
+        body: (
+          <Table
+            head={["Option", "Type", "Meaning"]}
+            rows={[
+              [<Mono key="1">listingId</Mono>, "string", "The machine to rent, from listings()."],
+              [<Mono key="2">minutes</Mono>, "number", "Minutes to prepay, up to 43,200 (30 days)."],
+              [<Mono key="3">kind</Mono>, '"gpu" | "agent"', "Defaults to gpu."],
+              [<Mono key="4">image</Mono>, "string", "Docker image to run. Optional."],
+              [<Mono key="5">env</Mono>, "object", "Environment variables for the container. Optional."],
+              [<Mono key="6">sshPublicKey</Mono>, "string", "Public key for SSH access. Optional."],
+              [<Mono key="7">ports</Mono>, "string[]", "Ports to expose. Optional."],
+              [<Mono key="8">byokKeyId</Mono>, "string", "A connected LLM key to place in the container. Optional."],
+              [<Mono key="9">autoRenew</Mono>, "boolean", "Top up from the wallet when time runs low. Optional."],
+            ]}
+          />
+        ),
+      },
+    ],
+  },
+
+  // ------------------------------------------------------------------ help
+  {
+    slug: "faq",
+    group: "Help",
+    title: "FAQ",
+    summary: "Short answers to the questions people ask most.",
+    sections: [
+      {
+        id: "credits",
+        title: "Credits",
+        body: (
+          <>
+            <H3>Is the price of {CC} really fixed?</H3>
+            <P>Yes. 1 {CC} is $0.01 of compute. It is minted at that price when USDG is paid in, and machines are priced in {CC} against their dollar cost.</P>
+            <H3>Do credits expire?</H3>
+            <P>No. {CC} in your wallet stays there until you spend or send it.</P>
+            <H3>Can I turn {CC} back into dollars?</H3>
+            <P>
+              {CC} is prepaid compute and is not redeemable for cash by users. GPU suppliers can take their earnings in USDG. Buy what you plan to use; you can always send
+              spare credits to someone who will use them.
+            </P>
+            <H3>Why did my deposit fail?</H3>
+            <P>
+              Usually because the price moved past your guaranteed minimum, the quote expired, or the amount was outside the deposit limits. Nothing is charged except gas.
+              Press Review again for a fresh quote.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: "compute",
+        title: "Compute",
+        body: (
+          <>
+            <H3>Do I need an account with a cloud provider?</H3>
+            <P>No. Your wallet and your {CC} are all you need.</P>
+            <H3>What happens if I run out of credits mid-job?</H3>
+            <P>
+              The job stops when its prepaid time ends. With auto-renew on, it tops up from your wallet instead, for as long as the wallet holds enough {CC}.
+            </P>
+            <H3>Is my data kept after I stop?</H3>
+            <P>No. Stopping a job destroys the machine and its disk. Copy your results out first.</P>
+            <H3>Why is a GPU shown as sold out?</H3>
+            <P>All machines of that type are in use right now. Availability changes through the day; pick another machine or check back.</P>
+          </>
+        ),
+      },
+      {
+        id: "account",
+        title: "Wallet and account",
+        body: (
+          <>
+            <H3>Which wallets work?</H3>
+            <P>Any Ethereum wallet extension in your browser, including MetaMask and Rabby. The connect screen lists the wallets it finds.</P>
+            <H3>Why do I have to sign a message?</H3>
+            <P>It proves you control the wallet. It is not a transaction, costs nothing, and gives the app no permission to move funds.</P>
+            <H3>I switched wallets and my balance is different.</H3>
+            <P>Balances belong to wallets. Connect the wallet that holds the credits.</P>
+          </>
+        ),
+      },
+      {
+        id: "contact",
+        title: "Still stuck?",
+        body: (
+          <P>
+            Write to <A href={`mailto:${NETWORK.contact}`}>{NETWORK.contact}</A>. Include your wallet address and, for a job, its number. Never send a private key or
+            recovery phrase to anyone.
+          </P>
+        ),
+      },
+    ],
+  },
+];
+
+export const docHref = (slug: string) => (slug ? `/docs/${slug}` : "/docs");
+export const DOC_GROUPS = [...new Set(DOCS.map((d) => d.group))].map((g) => ({ group: g, pages: DOCS.filter((d) => d.group === g) }));

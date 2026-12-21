@@ -154,7 +154,7 @@ export function FinalCTA() {
               <Button href="/app" size="lg" className="w-full sm:w-auto">
                 Launch app <Arrow />
               </Button>
-              <Button href="#developers" variant="glass" size="lg" className="w-full sm:w-auto">
+              <Button href="/docs" variant="glass" size="lg" className="w-full sm:w-auto">
                 Read the docs
               </Button>
             </div>
@@ -164,6 +164,19 @@ export function FinalCTA() {
     </section>
   );
 }
+
+// Footer links that have a real page. The rest stay on this page until their pages exist.
+const LINKS: Record<string, string> = {
+  "GPU rentals": "/docs/rent",
+  "AI agents": "/docs/agents",
+  Credits: "/docs/cc",
+  Earn: "/docs/earn",
+  Docs: "/docs",
+  SDK: "/docs/sdk",
+  Contracts: "/docs/contracts",
+  Contact: "mailto:contact@unitary.cloud",
+  Risk: "/docs/safety",
+};
 
 const COLS = [
   { t: "Product", l: ["GPU rentals", "AI agents", "Credits", "Earn"] },
@@ -201,7 +214,7 @@ export function Footer() {
             <ul className="mt-4 space-y-3">
               {c.l.map((l) => (
                 <li key={l}>
-                  <a href="#top" className="text-[13.5px] text-dim transition-colors hover:text-fg">
+                  <a href={LINKS[l] ?? "#top"} className="text-[13.5px] text-dim transition-colors hover:text-fg">
                     {l}
                   </a>
                 </li>

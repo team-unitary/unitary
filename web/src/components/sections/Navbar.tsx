@@ -99,7 +99,7 @@ export function Navbar() {
 
           <div className="flex items-center gap-1.5">
             <span className="hidden lg:block">
-              <Button href="#developers" variant="ghost" size="sm" magnetic={false}>
+              <Button href="/docs" variant="ghost" size="sm" magnetic={false}>
                 Docs
               </Button>
             </span>
@@ -175,7 +175,7 @@ export function Navbar() {
               </ul>
               <div className="mt-2 grid grid-cols-2 gap-2 p-1">
                 <Button
-                  href="#developers"
+                  href="/docs"
                   variant="glass"
                   size="lg"
                   className="w-full"

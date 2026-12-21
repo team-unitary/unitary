@@ -11,18 +11,19 @@ import { haptic } from "@/components/ui/Button";
 const slug = BRAND.name.toLowerCase();
 
 const SNIPPETS: Record<string, string> = {
-  "TypeScript SDK": `import { Compute } from "@${slug}/sdk";
+  "TypeScript SDK": `import { Unitary } from "@${slug}/sdk";
 
 // Your agent holds its own wallet. We never see the key.
-const ${slug} = new Compute({ wallet: process.env.AGENT_KEY });
+const ${slug} = new Unitary({ api: "https://api.${slug}.cloud", wallet });
+await ${slug}.signIn();                          // one signature, no gas
 
-const quote = await ${slug}.quote({ gpu: "H100", minutes: 120 });
-const job   = await ${slug}.openJob(quote);      // credits lock in escrow
+const [gpu] = await ${slug}.listings();
+const { jobId } = await ${slug}.rent({ listingId: gpu.listingId, minutes: 120 });
 
-const { ssh } = await ${slug}.access(job.id);
+const { ssh } = await ${slug}.waitUntilRunning(jobId);
 // ...train, infer, run your agent...
 
-await ${slug}.stop(job.id);                      // unused credits refund`,
+await ${slug}.stop(jobId);                       // unused credits refund`,
   MCP: `{
   "mcpServers": {
     "${slug}": {
@@ -36,12 +37,12 @@ await ${slug}.stop(job.id);                      // unused credits refund`,
 // Then ask your agent:
 // "Rent an H100 for 2 hours and run train.py"`,
   cURL: `# Public price feed, no key needed
-curl https://api.${slug}.xyz/v1/prices
+curl https://api.${slug}.cloud/v1/listings
 
-# Quote a job (signed with your wallet)
-curl -X POST https://api.${slug}.xyz/v1/quote \\
-  -H "Authorization: SIWE <signature>" \\
-  -d '{ "gpu": "A100", "minutes": 60 }'`,
+# Quote a job: 60 minutes on one listing
+curl -X POST https://api.${slug}.cloud/v1/quote \\
+  -H "content-type: application/json" \\
+  -d '{ "listingId": "0x...", "minutes": 60 }'`,
 };
 
 function highlight(code: string): ReactNode[] {
