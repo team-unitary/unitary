@@ -6,7 +6,7 @@ user's wallet. Added 2026-12-21.
 | Where | Status |
 |---|---|
 | Testnet (chain 46630) | **Deployed 2026-12-22**, funded with 2,000 test USDG, verified on Sourcify. The tab shows on any backend started with `backend/.env.testnet` |
-| Mainnet (chain 4663) | **Deployed 2026-12-22**, verified on Sourcify. **Holds no USDG yet**: until the treasury funds it, the Tasks tab shows the tasks but claims say the reward pool is being refilled |
+| Mainnet (chain 4663) | **Live since 2026-12-22**: deployed, verified on Sourcify, backend and web deployed, funded with 30 USDG |
 
 The tab stays hidden wherever the contract is not deployed or the backend has no signer key.
 
@@ -25,12 +25,17 @@ Deployer      0x89C2a012392F09dBAF9cf03Eda5d17994D4214f9   (holds no role on it)
 | Per claim | 5 USDG |
 | Per day | 50 USDG |
 | In total | 300 USDG |
-| Rewards | first purchase 1, first rental 1, LLM key 0.5 USDG (AI model 0.5 once AI models are on; own GPU 2 once community GPUs are on) |
+| Rewards | first purchase 1, first rental 1, LLM key 0.5, AI model 0.5, own GPU 2 USDG: up to 5 USDG a wallet (AI models and community GPUs are both on in production) |
 | Purchase gate (`TASK_MIN_PURCHASE_USD`) | 25 USD |
 
-**The one step left: fund it.** From the treasury wallet, send USDG (up to 300, the total cap) on Robinhood Chain to
-`0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089`. Claims open by themselves once it holds USDG. The contract is not audited,
-which is why the total cap starts small; raise it later with `setLimits` from the admin wallet.
+**Funding.** The treasury sent 30 USDG on 2026-12-22. When that runs out, claims say the reward pool is being
+refilled until more arrives: send USDG on Robinhood Chain to `0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089` (up to 300 in
+all, the total cap). The contract is not audited, which is why the total cap starts small; raise it later with
+`setLimits` from the admin wallet.
+
+**Taking it back.** Only the treasury wallet `0x0791…6749` can call `withdraw(USDG, to, amount)`, at any time, paused
+or not. Checked by simulation on mainnet: allowed from the treasury wallet; refused from the deployer, the claim signer
+and any other wallet.
 
 Checked after the deploy: limits read back as 5 / 50 / 300, the signer holds the claim role, the deployer holds no
 role, and a claim signed by the backend's key is accepted up to the point where the contract finds it has no USDG.
