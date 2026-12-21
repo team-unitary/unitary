@@ -102,7 +102,8 @@ export async function quoteDeposit(ctx: Ctx, symbolOrAddress: string, amount: st
   let tx: DepositQuote["tx"];
 
   if (asset.kind === "usdg") {
-    usdgOut = minOut = market = amountIn;
+    usdgOut = minOut = amountIn;
+    market = 10n ** BigInt(asset.decimals); // 1 USDG is worth 1 USDG: no swap, so no price impact
     tx = {
       to: ctx.chain.addr("CreditVault"),
       abi: "CreditVault",
