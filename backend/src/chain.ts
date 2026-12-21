@@ -82,7 +82,8 @@ export function connectChain(cfg: Config): Chain {
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [cfg.RPC_URL] } },
   });
-  const transport = http(cfg.RPC_URL, { retryCount: 3, timeout: 20_000 });
+  // The public RPC answers 429 in bursts. Back off long enough to ride one out (0.2 s doubling, about 12 s in all).
+  const transport = http(cfg.RPC_URL, { retryCount: 6, retryDelay: 200, timeout: 20_000 });
   const pub = createPublicClient({ chain, transport, pollingInterval: 1_000 }) as PublicClient;
 
   const keys: Record<Signer, `0x${string}`> = {

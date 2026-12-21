@@ -12,7 +12,7 @@ import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment
 import { syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
-import { assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
+import { rpcFailed, assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -370,11 +370,16 @@ export async function buildServer(ctx: Ctx) {
       z.object({ token: z.string().min(2).max(64), amount: z.string().max(40), recipient: z.string().refine(isAddress, "invalid recipient") }),
       req.body,
     );
-    try {
-      return await quoteDeposit(ctx, b.token, b.amount, b.recipient as `0x${string}`);
-    } catch (e) {
-      if (e instanceof QuoteError) throw new HttpError(400, e.message);
-      throw e;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await quoteDeposit(ctx, b.token, b.amount, b.recipient as `0x${string}`);
+      } catch (e) {
+        if (e instanceof QuoteError) throw new HttpError(400, e.message);
+        if (!rpcFailed(e)) throw e;
+        if (attempt < 1) continue;
+        ctx.log("api", "quote failed: chain node not answering", { error: (e as Error).message.slice(0, 200) });
+        throw new HttpError(429, "The chain is busy right now. Try again in a few seconds.");
+      }
     }
   });
 

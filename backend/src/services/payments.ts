@@ -7,7 +7,7 @@
  * and mints credits in the same transaction. If the price falls below the reviewed minimum or the
  * quote expires, it reverts and the user keeps their tokens. We never hold the stock token.
  */
-import { encodeFunctionData, formatUnits, parseAbi, parseUnits, zeroAddress, createPublicClient, http, type Address } from "viem";
+import { encodeFunctionData, formatUnits, parseAbi, parseUnits, zeroAddress, createPublicClient, http, type Address, BaseError, HttpRequestError, TimeoutError } from "viem";
 import type { Ctx } from "../context.ts";
 import type { PaymentAsset } from "../chain.ts";
 import { kvGet, kvSet } from "../db.ts";
@@ -54,8 +54,11 @@ async function bestQuote(ctx: Ctx, tokenIn: Address, amountIn: bigint) {
           args: [{ tokenIn, tokenOut: usdg, amountIn, fee, sqrtPriceLimitX96: 0n }],
         });
         return { fee, out: result[0] };
-      } catch {
-        return undefined; // no pool / no liquidity at this tier
+      } catch (e) {
+        // A revert means no pool or no liquidity at this tier. An RPC failure is not that: pricing from the tiers
+        // that happened to answer could pick a worse pool, so the whole quote fails and is tried again.
+        if (rpcFailed(e)) throw e;
+        return undefined;
       }
     }),
   );
@@ -63,6 +66,12 @@ async function bestQuote(ctx: Ctx, tokenIn: Address, amountIn: bigint) {
 }
 
 export class QuoteError extends Error {}
+
+/** True when the node did not answer (rate limit, timeout, network), as opposed to the call reverting. */
+export function rpcFailed(e: unknown): boolean {
+  if (!(e instanceof BaseError)) return false;
+  return !!e.walk((x) => x instanceof HttpRequestError || x instanceof TimeoutError || (x as { code?: number }).code === 429);
+}
 
 export type DepositQuote = {
   asset: { symbol: string; name: string; address: Address; decimals: number };
