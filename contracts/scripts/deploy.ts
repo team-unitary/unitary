@@ -62,6 +62,8 @@ const params = isDev
       rateSetter: wallets[4].account.address as Address,
       bonusDailyCapCC: 1_000_000n,
       devMocks: true,
+      // Task rewards, funded with mock USDG. Its claim signer is its own dev account, like every other role.
+      taskRewards: { claimSigner: wallets[7].account.address as Address, limits: { maxPerClaimUsdg: 25n, dailyCapUsdg: 1_000n, totalCapUsdg: 100_000n }, devFundUsdg: 100_000n },
     }
   : {
       admin: deployer, // hand admin to the multisig afterwards with scripts/handover.ts

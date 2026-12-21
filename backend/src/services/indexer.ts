@@ -3,6 +3,7 @@ import { ABI, type ContractName } from "../chain.ts";
 import { kvGet, kvSet } from "../db.ts";
 import type { Ctx } from "../context.ts";
 import { onPurchase } from "./bonus.ts";
+import { taskIdOf } from "./tasks.ts";
 
 const INDEXED: ContractName[] = ["CreditVault", "JobEscrow", "BonusLedger", "SupplierRegistry", "PayoutVault", "PricingConfig"];
 
@@ -24,6 +25,9 @@ export async function indexOnce(ctx: Ctx): Promise<number> {
   if (chain.deployment.contracts.UntrVault) byAddr.set(chain.deployment.contracts.UntrVault.toLowerCase(), "UntrVault");
   // Earnings paid in UNTR exist only where UntrPayout is deployed.
   if (chain.deployment.contracts.UntrPayout) byAddr.set(chain.deployment.contracts.UntrPayout.toLowerCase(), "UntrPayout");
+
+  // Task rewards exist only where TaskRewards is deployed.
+  if (chain.deployment.contracts.TaskRewards) byAddr.set(chain.deployment.contracts.TaskRewards.toLowerCase(), "TaskRewards");
 
   let handled = 0;
   while (from <= safeHead) {
@@ -144,6 +148,13 @@ async function handle(ctx: Ctx, contract: ContractName, ev: Decoded) {
         [ev.transactionHash, ev.logIndex, lc(a.supplier), s(a.usdgAmount), s(a.untrAmount), s(ev.blockNumber)],
       );
       ctx.log("indexer", "earnings paid in UNTR", { supplier: lc(a.supplier), usdg: s(a.usdgAmount), untr: s(a.untrAmount) });
+      break;
+    case "TaskRewards.RewardClaimed":
+      await db.query(
+        `INSERT INTO task_claims (wallet, task_id, amount, tx_hash, block_number) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+        [lc(a.user), taskIdOf(String(a.taskId)), s(a.amount), ev.transactionHash, s(ev.blockNumber)],
+      );
+      ctx.log("indexer", "task reward claimed", { user: lc(a.user), task: taskIdOf(String(a.taskId)), usdg: s(a.amount) });
       break;
     case "PayoutVault.EarningsAccrued":
       await db.query(

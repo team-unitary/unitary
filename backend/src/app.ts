@@ -15,6 +15,7 @@ import { ledgerIndexOnce } from "./services/ledger.ts";
 import { sampleUntrPrice, untrConfigured, untrEnabled } from "./services/untr.ts";
 import { checkProviderFunding } from "./services/treasury.ts";
 import { aiAllowed, aiEnabled, ensureAiListing, startAiModelSync } from "./services/ai.ts";
+import { parseRewards, tasksConfigured, tasksEnabled } from "./services/tasks.ts";
 import { MAINNET_CHAIN_ID, productionChecks } from "./preflight.ts";
 
 /**
@@ -51,6 +52,7 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     if (rpcChain !== MAINNET_CHAIN_ID) errors.push(`RPC_URL answers for chain ${rpcChain}, not mainnet (${MAINNET_CHAIN_ID})`);
     if (errors.length) throw new Error(`Refusing to start on mainnet:\n${errors.map((e) => `  - ${e}`).join("\n")}`);
   }
+  parseRewards(cfg.TASK_REWARDS_USDG); // a typo here must stop the start, not hide a task
   const ctx: Ctx = { cfg, db, chain, box: new SecretBox(cfg.KEY_ENCRYPTION_KEY), providers: buildProviders(cfg, db), log };
   await adoptDeployment(ctx);
 
@@ -66,6 +68,8 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
   if (aiEnabled(ctx) && !aiAllowed(ctx, "*") && !cfg.AI_ALLOWED_WALLETS.trim()) {
     log("app", "AI models: the gateway key is set but the faucet is on and AI_ALLOWED_WALLETS is empty, so no wallet may use them. List tester wallets in AI_ALLOWED_WALLETS.");
   }
+
+  if (tasksConfigured(ctx) && !tasksEnabled(ctx)) log("tasks", "TaskRewards is deployed but TASK_SIGNER_PRIVATE_KEY is not set: tasks are off");
 
   const stops: Array<() => void> = [];
   if (opts.workers !== false) {

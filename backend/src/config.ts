@@ -71,6 +71,21 @@ const Env = z.object({
   /** Taken off the UNTR sale value, to cover the launchpad pool's own fee. */
   UNTR_VALUE_HAIRCUT_BPS: z.coerce.number().int().min(0).max(2000).default(100),
 
+  /**
+   * Tasks (TaskRewards): USDG rewards for things done on the platform. This key only signs claims: it holds no funds
+   * and sends no transactions. Empty = tasks are off. It must be a key of its own, different from every other key.
+   */
+  TASK_SIGNER_PRIVATE_KEY: hexKey.optional(),
+  /** Reward per task in USDG, as "task:amount" pairs. Leave a task out (or set 0) to turn it off. */
+  TASK_REWARDS_USDG: z.string().default("first-purchase:1,first-rental:1,connect-key:0.5,use-ai:0.5,earn-gpu:2"),
+  /**
+   * Credits (USD) a wallet must have bought before any task pays. Keeps free actions from being farmed. The margin on
+   * this purchase is what funds the rewards, so keep all rewards together below about a sixth of it.
+   */
+  TASK_MIN_PURCHASE_USD: z.coerce.number().int().min(1).default(25),
+  /** Billed minutes a rental needs for the "first rental" task. */
+  TASK_RENTAL_MIN_MINUTES: z.coerce.number().int().min(1).default(10),
+
   // Secrets
   SESSION_SECRET: z.string().min(32),
   /** 32-byte key (hex) that encrypts stored LLM API keys. In production, load it from your KMS/secret manager. */

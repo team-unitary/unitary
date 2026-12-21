@@ -1,0 +1,95 @@
+# Tasks: USDG rewards for things done on Unitary
+
+A **Tasks** tab in the app lists a few things to do once. Each one pays a small USDG reward, onchain, straight to the
+user's wallet. Added 2026-12-21. It is built and tested locally. **It is not deployed anywhere yet**: the tab stays
+hidden until the contract is deployed and the backend has its signer key.
+
+## What a user sees
+
+| Task | Done when | Default reward |
+|---|---|---|
+| Buy your first credits | The wallet bought at least `TASK_MIN_PURCHASE_USD` of CC (USDG, ETH or stock token) | 1 USDG |
+| Rent a GPU | A GPU or agent rental ran at least `TASK_RENTAL_MIN_MINUTES` billed minutes and closed | 1 USDG |
+| Connect an LLM key | The wallet has a valid LLM key connected | 0.5 USDG |
+| Use an AI model | The wallet used an AI model at least once (only where AI models are on) | 0.5 USDG |
+| Earn with your own GPU | A GPU the wallet listed earned from a rental (only where community GPUs are on) | 2 USDG |
+
+Each card shows the reward, the progress and a button: go do it, or **Claim**. Claiming is one transaction from the
+user's wallet (they pay the gas); the USDG arrives in that same transaction.
+
+## How it works
+
+1. The backend decides whether a task is done from its own data (indexed chain events and its tables), never from
+   the browser.
+2. `POST /v1/tasks/:id/claim` returns a claim signed by the task signer key: this wallet, this task, this amount,
+   valid for `QUOTE_TTL_SEC`.
+3. The wallet sends it to `TaskRewards.claim(...)`. The contract checks the signature and pays USDG from its own
+   balance.
+
+The backend moves no money and pays no gas. The task signer key holds no funds.
+
+## What limits the cost
+
+- **Purchase gate.** No task pays until the wallet has bought `TASK_MIN_PURCHASE_USD` of credits. Free actions
+  (connect a key, send one AI message) earn nothing for a fresh wallet, so making many wallets does not pay.
+- **Once per wallet per task**, enforced onchain.
+- **Onchain caps**: per claim, per day and in total (`TaskRewards.limits`). With the USDG the contract holds, these
+  are the most that can ever leave it, even if the signer key leaks.
+- **Pause** and **withdraw** by the admin at any time.
+
+The rewards are a marketing cost. The margin on a purchase is about a sixth of it (20% on cost), so with the
+defaults (25 USD gate, 3 to 5 USDG of rewards per wallet) the rewards are about what the first purchase earns.
+
+## Settings
+
+Backend (`backend/.env.*`, all passed through by the Cloudflare worker):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TASK_SIGNER_PRIVATE_KEY` | empty | Key that signs claims. Empty = tasks off. Must be its own key |
+| `TASK_REWARDS_USDG` | `first-purchase:1,first-rental:1,connect-key:0.5,use-ai:0.5,earn-gpu:2` | Reward per task. Leave a task out to turn it off |
+| `TASK_MIN_PURCHASE_USD` | 25 | Credits a wallet must have bought before any task pays |
+| `TASK_RENTAL_MIN_MINUTES` | 10 | Billed minutes for the rental task |
+
+Contract deploy (`contracts/.env.testnet` or `.env.mainnet`): `TASK_SIGNER_ADDRESS`,
+`TASK_REWARDS_MAX_PER_CLAIM_USDG`, `TASK_REWARDS_DAILY_CAP_USDG`, `TASK_REWARDS_TOTAL_CAP_USDG` (whole USDG).
+The per-claim cap must be at least the largest reward in `TASK_REWARDS_USDG`.
+
+## Going live (not done yet)
+
+1. Decide the rewards, the purchase gate and the three caps.
+2. Make a new key for the task signer (mainnet: by the team, not by a script). Put its **address** in the contracts
+   env file and its **private key** in the backend env file.
+3. Deploy: `cd contracts && npm run deploy:tasks:testnet` (or `CONFIRM_MAINNET=yes npm run deploy:tasks:mainnet`).
+   It adds `TaskRewards` to the deployment file. The deployer gets no rights; the admin of `ComputeCredit` is the admin.
+4. From the treasury, send USDG to the `TaskRewards` address. It pays nothing until it holds USDG.
+5. Deploy the backend (with the new env values and deployment file), then the web app. The Tasks tab appears by itself.
+6. Verify the contract on Sourcify and add its address to `web/src/lib/network.ts` and the docs contracts page.
+
+To stop: `pause()` on the contract, or remove `TASK_SIGNER_PRIVATE_KEY` (the tab disappears). `withdraw()` takes the
+unused USDG back.
+
+## Operator view
+
+`GET /v1/admin/overview` has a `tasks` block: USDG left in the pool, left today, left in total, paid so far, and
+claims per task.
+
+## Where it lives
+
+| What | Where |
+|---|---|
+| Contract | `contracts/contracts/TaskRewards.sol` |
+| Contract tests | `contracts/test/task-rewards.test.ts` |
+| Deploy | `contracts/scripts/deploy-task-rewards.ts` (testnet, mainnet), `deploy-lib.ts` (local) |
+| Backend | `backend/src/services/tasks.ts`, routes `GET /v1/tasks` and `POST /v1/tasks/:id/claim` in `backend/src/api/server.ts` |
+| Recording claims | `backend/src/services/indexer.ts` (`TaskRewards.RewardClaimed`), table `task_claims` |
+| Start-up checks | `backend/src/preflight.ts` |
+| App | `web/src/components/app/Tasks.tsx`, tab wiring in `UnitaryApp.tsx` |
+| User docs | `/docs/tasks` and `/zh/docs/tasks` |
+| End-to-end test | the "tasks" step in `backend/scripts/e2e.ts` |
+
+## Adding a task
+
+Add its id to `TASK_IDS` and a case to `check()` in `backend/src/services/tasks.ts`, its text to `COPY` in
+`web/src/components/app/Tasks.tsx`, a row in both docs pages, and a reward in `TASK_REWARDS_USDG`. The contract does
+not change: a task id is just a hash to it.

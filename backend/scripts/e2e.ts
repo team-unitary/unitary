@@ -19,7 +19,7 @@ import {
   toHex,
   type Address,
 } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { startApp } from "../src/app.ts";
 import { ABI } from "../src/chain.ts";
 import { connectKey } from "../src/services/byok.ts";
@@ -520,6 +520,70 @@ try {
     assert.ok(h.entries.some((e) => e.kind === "refund" && /Job #\d+: .* CC used/.test(e.detail ?? "")), "refunds say what the job used");
     assert.ok(Number(h.totals.usedOnCompute) + Number(h.totals.bonusUsedOnCompute) > 0, "compute use is counted (bonus is spent first)");
     console.log(`      user: ${h.totals.count} entries, credited ${h.totals.credited}, deducted ${h.totals.deducted}, refunded ${h.totals.refunded}, used on compute ${h.totals.usedOnCompute} CC + ${h.totals.bonusUsedOnCompute} bonus`);
+  });
+
+  await step("tasks: done tasks pay USDG once, only to their wallet, and only after a real purchase", async () => {
+    type Tasks = { open: boolean; earnedUsdg: string; tasks: Array<{ id: string; rewardUsdg: string; status: string; claimTx?: string }> };
+    type Claim = { rewardUsdg: string; tx: { to: Address; functionName: string; args: string[] } };
+    const usdgOf = async (a: Address) => (await pub.readContract({ address: C.USDG, abi: ABI.ERC20, functionName: "balanceOf", args: [a] })) as bigint;
+    const claimArgs = (c: Claim) => [c.tx.args[0], BigInt(c.tx.args[1]), BigInt(c.tx.args[2]), c.tx.args[3]];
+    const statusOf = (t: Tasks, id: string) => t.tasks.find((x) => x.id === id)?.status;
+
+    const cfgRes = await api<{ tasks: boolean }>("/v1/config");
+    assert.equal(cfgRes.body.tasks, true);
+    assert.equal((await api("/v1/tasks")).status, 401);
+    const list = await api<Tasks>("/v1/tasks", { token });
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    assert.equal(list.body.open, true);
+    for (const id of ["first-purchase", "first-rental", "connect-key", "use-ai"]) assert.equal(statusOf(list.body, id), "claimable", `${id} should be claimable`);
+
+    // Claim one: exactly the shown USDG arrives, and the task shows as claimed with its tx.
+    const before = await usdgOf(user.account.address);
+    const c = await api<Claim>("/v1/tasks/first-purchase/claim", { method: "POST", body: {}, token });
+    assert.equal(c.status, 200, JSON.stringify(c.body));
+    assert.equal(c.body.tx.to.toLowerCase(), C.TaskRewards.toLowerCase());
+    await send(user, c.body.tx.to, ABI.TaskRewards, "claim", claimArgs(c.body));
+    assert.equal((await usdgOf(user.account.address)) - before, parseUnits(c.body.rewardUsdg, 6));
+    const after = await until("claim indexed", async () => {
+      const t = await api<Tasks>("/v1/tasks", { token });
+      return t.body.tasks.find((x) => x.id === "first-purchase")?.claimTx ? t.body : undefined;
+    });
+    assert.equal(statusOf(after, "first-purchase"), "claimed");
+    assert.equal(after.earnedUsdg, c.body.rewardUsdg);
+    const again = await api<{ error: string }>("/v1/tasks/first-purchase/claim", { method: "POST", body: {}, token });
+    assert.equal(again.status, 400);
+    assert.match(again.body.error, /already claimed/);
+    await assert.rejects(pub.simulateContract({ address: c.body.tx.to, abi: ABI.TaskRewards, functionName: "claim", args: claimArgs(c.body) as never, account: user.account }), /AlreadyClaimed/);
+
+    // A claim signed for one wallet is worthless to another.
+    const k = await api<Claim>("/v1/tasks/connect-key/claim", { method: "POST", body: {}, token });
+    assert.equal(k.status, 200, JSON.stringify(k.body));
+    await assert.rejects(pub.simulateContract({ address: k.body.tx.to, abi: ABI.TaskRewards, functionName: "claim", args: claimArgs(k.body) as never, account: supplier.account }), /BadSignature/);
+    await send(user, k.body.tx.to, ABI.TaskRewards, "claim", claimArgs(k.body));
+
+    // A wallet that bought nothing gets nothing, even with a task done: free actions cannot be farmed.
+    const fresh = wallet(generatePrivateKey());
+    const F = fresh.account.address.toLowerCase() as Address;
+    const n = await api<{ nonce: string; message: string }>("/v1/auth/nonce", { body: { address: fresh.account.address } });
+    const v = await api<{ token: string }>("/v1/auth/verify", { body: { nonce: n.body.nonce, signature: await fresh.signMessage({ account: fresh.account, message: n.body.message }) } });
+    assert.equal((await connectKey(app.ctx, F, "openai", "sk-test-e2e-1111111111111111efgh", async () => "valid" as const)).status, "valid");
+    const theirs = await api<Tasks>("/v1/tasks", { token: v.body.token });
+    assert.equal(statusOf(theirs.body, "connect-key"), "locked");
+    assert.equal(statusOf(theirs.body, "first-rental"), "todo");
+    const locked = await api<{ error: string }>("/v1/tasks/connect-key/claim", { method: "POST", body: {}, token: v.body.token });
+    assert.equal(locked.status, 400);
+    assert.match(locked.body.error, /Buy at least \$10/);
+    const notDone = await api<{ error: string }>("/v1/tasks/first-rental/claim", { method: "POST", body: {}, token: v.body.token });
+    assert.match(notDone.body.error, /not done yet/);
+    assert.equal((await api("/v1/tasks/no-such-task/claim", { method: "POST", body: {}, token })).status, 400);
+
+    const ov = (await (await fetch(`${base}/v1/admin/overview`, { headers: { "x-admin-token": app.ctx.cfg.ADMIN_TOKEN } })).json()) as { tasks: { enabled: boolean; totalPaidUsdg: string; claims: Array<{ task: string; claims: number }> } };
+    assert.equal(ov.tasks.enabled, true);
+    assert.equal(ov.tasks.totalPaidUsdg, "1.5");
+    await until("both claims indexed", async () => {
+      const o = (await (await fetch(`${base}/v1/admin/overview`, { headers: { "x-admin-token": app.ctx.cfg.ADMIN_TOKEN } })).json()) as typeof ov;
+      return o.tasks.claims.length === 2;
+    });
   });
 
   await step("admin overview + auth guards", async () => {

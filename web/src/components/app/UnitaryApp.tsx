@@ -37,6 +37,7 @@ import { Badge, Btn, Field, Notice, Panel, Select, Skeleton, Stat, inputCls, use
 import { AiModelsTab } from "./AiModels";
 import { detectGpu, matchGpu, type DetectedGpu } from "@/lib/gpu-detect";
 import { CreditHistory } from "./CreditHistory";
+import { TasksTab } from "./Tasks";
 import { Deposit } from "./Deposit";
 import { TokenLogo } from "./TokenLogo";
 import { MyGpusTab } from "./MyGpus";
@@ -44,7 +45,7 @@ import { EarnGuide, RentGuide } from "./Guides";
 import { CUSTOM_MODEL, LlmOptions, TemplateAccessView, TemplateNote, TemplatePicker, templateName, whyNot, type TemplateChoice } from "./Templates";
 import type { WalletCtl } from "./PrivyWallet";
 
-type Tab = "credits" | "rent" | "gpus" | "ai" | "jobs" | "keys" | "earn";
+type Tab = "credits" | "rent" | "gpus" | "ai" | "jobs" | "keys" | "earn" | "tasks";
 const ic = { stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 // `short` and `icon` are for the phone tab bar.
 const TABS: Array<{ id: Tab; label: Loc; short: Loc; icon: ReactNode }> = [
@@ -55,6 +56,7 @@ const TABS: Array<{ id: Tab; label: Loc; short: Loc; icon: ReactNode }> = [
   { id: "jobs", label: L("My jobs", "我的任务"), short: L("Jobs", "任务"), icon: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...ic} /> },
   { id: "keys", label: L("API keys", "API 密钥"), short: L("Keys", "密钥"), icon: <path d="M8 11a4 4 0 100 8 4 4 0 000-8zM11 12.5L20 4M16.5 7.5l2.5 2.5" {...ic} /> },
   { id: "earn", label: L("Earn", "赚取收益"), short: L("Earn", "收益"), icon: <path d="M4 17l5-5 4 3 7-8M15 7h5v5" {...ic} /> },
+  { id: "tasks", label: L("Tasks", "奖励任务"), short: L("Tasks", "奖励"), icon: <path d="M4 9h16v11H4zM3 5.5h18V9H3zM12 5.5V20M12 5.5c-1.2-2.6-4.6-2.9-4.6-.9 0 1 1.6.9 4.6.9zm0 0c1.2-2.6 4.6-2.9 4.6-.9 0 1-1.6.9-4.6.9z" {...ic} /> },
 ];
 
 type Bal = { usdg: bigint; cc: bigint; eth: bigint };
@@ -100,8 +102,8 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
   const err = w?.err;
   const doConnect = () => w?.connect();
   const [tab, setTab] = useState<Tab>("credits");
-  // AI models show only where the backend has them on.
-  const tabs = TABS.filter((x) => x.id !== "ai" || cfg?.aiModels);
+  // AI models and tasks show only where the backend has them on.
+  const tabs = TABS.filter((x) => (x.id !== "ai" || cfg?.aiModels) && (x.id !== "tasks" || cfg?.tasks));
   const [me, setMe] = useState<Me>();
   const [bal, setBal] = useState<Bal>();
   const [listings, setListings] = useState<Listing[]>();
@@ -315,6 +317,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
               {tab === "jobs" && <JobsTab s={s} onChange={refresh} />}
               {tab === "keys" && <KeysTab s={s} onChange={refresh} />}
               {tab === "earn" && <EarnTab s={s} onChange={refresh} />}
+              {tab === "tasks" && <TasksTab s={s} onChange={refresh} onGo={(to) => pick(to === "ai" && !cfg?.aiModels ? "credits" : to)} />}
             </motion.div>
           </AnimatePresence>
 
@@ -323,7 +326,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
             <div aria-hidden className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-ink via-ink/80 to-transparent" />
             <nav
               aria-label={t("App sections", "应用导航")}
-              className="glass glass-strong pointer-events-auto relative mx-3 mb-[max(12px,env(safe-area-inset-bottom))] grid gap-1 rounded-[22px] p-1.5"
+              className={clsx("glass glass-strong pointer-events-auto relative mb-[max(12px,env(safe-area-inset-bottom))] grid rounded-[22px]", tabs.length > 7 ? "mx-2 gap-0 p-1" : "mx-3 gap-1 p-1.5")}
               style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
             >
               {tabs.map((tb) => {
@@ -348,7 +351,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden className={clsx("relative size-[21px]", on && "text-cyan")}>
                       {tb.icon}
                     </svg>
-                    <span className="relative text-[10.5px] font-medium">{t(tb.short)}</span>
+                    <span className={clsx("relative font-medium", tabs.length > 7 ? "text-[10px] tracking-[-0.02em]" : "text-[10.5px]")}>{t(tb.short)}</span>
                   </button>
                 );
               })}

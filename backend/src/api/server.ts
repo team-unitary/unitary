@@ -15,6 +15,7 @@ import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, crea
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
 import { creditHistory } from "../services/ledger.ts";
 import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
+import { TaskError, claimTask, listTasks, tasksEnabled, tasksOverview } from "../services/tasks.ts";
 import { publicJobError, publicNotification } from "../services/public-errors.ts";
 import { TemplateError, publicTemplates, resolveTemplate, templateAccess, templateById } from "../services/templates.ts";
 import { rpcFailed, assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
@@ -65,6 +66,7 @@ export async function buildServer(ctx: Ctx) {
 
   const authLimit = limiter(30, 60_000);
   const keyLimit = limiter(10, 60_000);
+  const taskLimit = limiter(20, 60_000);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     const status = err instanceof HttpError ? err.status : (err.statusCode ?? 500);
@@ -124,6 +126,7 @@ export async function buildServer(ctx: Ctx) {
     usdgDecimals: 6,
     aiModels: aiEnabled(ctx) && listAiModels().length > 0,
     untrPayout: untrPayoutConfigured(ctx),
+    tasks: tasksEnabled(ctx),
     llmProviders: Object.entries(LLM_PROVIDERS).map(([id, p]) => ({ id, label: p.label })),
     };
   });
@@ -595,6 +598,29 @@ export async function buildServer(ctx: Ctx) {
     }
   });
 
+  // Tasks: what the signed-in wallet can do for a USDG reward, and how far it is.
+  app.get("/v1/tasks", { preHandler: requireUser }, async (req) => {
+    try {
+      return await listTasks(ctx, req.wallet!);
+    } catch (e) {
+      if (e instanceof TaskError) throw new HttpError(400, e.message);
+      throw e;
+    }
+  });
+
+  // A signed claim for a finished task. The wallet sends it to TaskRewards.claim and receives the USDG.
+  app.post("/v1/tasks/:id/claim", { preHandler: requireUser }, async (req) => {
+    taskLimit(`${req.ip}:${req.wallet}`);
+    const { id } = parse(z.object({ id: z.string().max(40) }), req.params);
+    try {
+      return await claimTask(ctx, req.wallet as `0x${string}`, id);
+    } catch (e) {
+      if (e instanceof TaskError) throw new HttpError(400, e.message);
+      if (rpcFailed(e)) throw new HttpError(503, "The chain is busy. Try again in a moment.");
+      throw e;
+    }
+  });
+
   // ------------------------------------------------------------------ node agent
 
   app.post("/v1/node/heartbeat", { preHandler: requireNode }, async (req) => {
@@ -655,7 +681,7 @@ export async function buildServer(ctx: Ctx) {
     const treasuryUsdg = treasury
       ? formatUnits((await chain.pub.readContract({ address: chain.addr("USDG"), abi: ABI.ERC20, functionName: "balanceOf", args: [treasury] })) as bigint, 6)
       : null;
-    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), untrPayout: await untrPayoutOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
+    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), untrPayout: await untrPayoutOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), tasks: await tasksOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
   });
 
   app.addHook("onSend", async (_req, reply) => {

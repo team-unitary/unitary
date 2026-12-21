@@ -1,7 +1,7 @@
 {
   "network": "localhost",
   "chainId": 31337,
-  "deployedAt": "2026-12-19T07:57:58.776Z",
+  "deployedAt": "2026-12-21T18:29:44.305Z",
   "startBlock": "0",
   "contracts": {
     "MockUSDG": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
@@ -23,7 +23,8 @@
     "MockMETA": "0x9e545e3c0baab3e08cdfd552c960a1050f373042",
     "MockINTC": "0x1613beb3b2c4f22ee086b2b38c1476a3ce7f78e8",
     "MockWETH": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
-    "MockUniswapV3": "0x68b1d87f95878fe05b998f19b66f4baba5de1aed"
+    "MockUniswapV3": "0x68b1d87f95878fe05b998f19b66f4baba5de1aed",
+    "TaskRewards": "0x809d550fca64d94bd9f66e60752a544199cfac3d"
   },
   "payments": {
     "swapRouter": "0x68b1d87f95878fe05b998f19b66f4baba5de1aed",
@@ -86,12 +87,26 @@
     ],
     "mock": true
   },
+  "taskRewards": {
+    "deployedAt": "2026-12-21T18:29:44.305Z",
+    "limits": {
+      "maxPerClaim": "25000000",
+      "dailyCap": "1000000000",
+      "totalCap": "100000000000"
+    }
+  },
+  "caps": {
+    "depositCapUsdg": null,
+    "maxPurchaseUsdg": null,
+    "minPurchaseUsdg": null
+  },
   "roles": {
     "admin": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
     "treasury": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
     "settler": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
     "bonusGranter": "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc",
     "oracle": "0x90f79bf6eb2c4f870365e785982e1f101e93b906",
-    "rateSetter": "0x15d34aaf54267db7d7c367839aaf71a00a2c6a65"
+    "rateSetter": "0x15d34aaf54267db7d7c367839aaf71a00a2c6a65",
+    "taskSigner": "0x14dc79964da2c08b23698b3d3cc7ca32193d9955"
   }
 }

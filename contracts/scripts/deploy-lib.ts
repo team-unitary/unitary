@@ -31,7 +31,27 @@ export type DeployParams = {
   maxPurchaseUsdg?: bigint;
   /** Smallest deposit in whole USDG. Unset = the contract default ($1). */
   minPurchaseUsdg?: bigint;
+  /** Deploy TaskRewards (USDG rewards for completed tasks) with the suite. */
+  taskRewards?: TaskRewardsParams;
 };
+
+export type TaskRewardsParams = {
+  /** Backend key that signs claims. It holds no funds and sends no transactions. */
+  claimSigner: Address;
+  limits: TaskRewardsLimits;
+  /** Dev chains only: mint this much mock USDG (whole dollars) into the contract so claims can be paid. */
+  devFundUsdg?: bigint;
+};
+
+/** Whole USDG. */
+export type TaskRewardsLimits = { maxPerClaimUsdg: bigint; dailyCapUsdg: bigint; totalCapUsdg: bigint };
+
+/** TaskRewards.Limits as the contract takes it. */
+export function taskRewardsLimitsArg(l: TaskRewardsLimits) {
+  const usd = (n: bigint) => parseUnits(n.toString(), 6);
+  if (l.maxPerClaimUsdg > l.dailyCapUsdg || l.dailyCapUsdg > l.totalCapUsdg) throw new Error("TaskRewards limits must satisfy: per claim <= daily <= total");
+  return { maxPerClaim: usd(l.maxPerClaimUsdg), dailyCap: usd(l.dailyCapUsdg), totalCap: usd(l.totalCapUsdg) };
+}
 
 export type UntrParams = {
   /** The UNTR token. Always the real one: there is no mock, so this only runs on mainnet or a fork of it. */
@@ -98,6 +118,7 @@ export type Deployment = {
   payments?: PaymentsConfig;
   roles: Record<string, Address>;
   caps?: { depositCapUsdg: string | null; maxPurchaseUsdg: string | null; minPurchaseUsdg?: string | null };
+  taskRewards?: { deployedAt: string; limits: Record<string, string> };
 };
 
 /**
@@ -192,12 +213,26 @@ export async function deployAll(viem: any, p: DeployParams): Promise<Deployment>
     await wait(await router.write.setSwapTarget([payments.swapRouter, true]));
   }
 
+  let taskRewards: Deployment["taskRewards"];
+  if (p.taskRewards) {
+    const limits = taskRewardsLimitsArg(p.taskRewards.limits);
+    const rewards = await viem.deployContract("TaskRewards", [p.admin, usdgAddr, p.taskRewards.claimSigner, limits]);
+    contracts.TaskRewards = rewards.address as Address;
+    if (p.taskRewards.devFundUsdg) {
+      if (!contracts.MockUSDG) throw new Error("devFundUsdg needs the mock USDG: real USDG cannot be minted");
+      const usdg = await viem.getContractAt("MockToken", usdgAddr);
+      await wait(await usdg.write.mint([rewards.address, parseUnits(p.taskRewards.devFundUsdg.toString(), 6)]));
+    }
+    taskRewards = { deployedAt: new Date().toISOString(), limits: Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, v.toString()])) };
+  }
+
   return {
     chainId: await pc.getChainId(),
     deployedAt: new Date().toISOString(),
     startBlock: startBlock.toString(),
     contracts,
     payments,
+    taskRewards,
     caps: { depositCapUsdg: p.depositCapUsdg?.toString() ?? null, maxPurchaseUsdg: p.maxPurchaseUsdg?.toString() ?? null, minPurchaseUsdg: p.minPurchaseUsdg?.toString() ?? null },
     roles: {
       admin: p.admin,
@@ -206,6 +241,7 @@ export async function deployAll(viem: any, p: DeployParams): Promise<Deployment>
       bonusGranter: p.bonusGranter,
       oracle: p.oracle,
       rateSetter: p.rateSetter,
+      ...(p.taskRewards ? { taskSigner: p.taskRewards.claimSigner } : {}),
     },
   };
 }

@@ -48,6 +48,7 @@ export const ABI = {
     "function maturedOf(address) view returns (uint256)",
   ]),
   untrPayout: parseAbi(["function convert(uint256 usdgAmount, uint256 untrAmount, uint256 deadline, bytes32 nonce, bytes signature)"]),
+  taskRewards: parseAbi(["function claim(bytes32 taskId, uint256 amount, uint256 deadline, bytes signature)"]),
 };
 
 export type AppConfig = {
@@ -65,6 +66,8 @@ export type AppConfig = {
   aiModels?: boolean;
   /** Supplier earnings can be paid in UNTR on this deployment (the UntrPayout contract is deployed). */
   untrPayout?: boolean;
+  /** Tasks with USDG rewards are on for this deployment. */
+  tasks?: boolean;
 };
 export type Listing = {
   listingId: Hex;
@@ -376,6 +379,19 @@ const SERVER_ZH: ZhRule[] = [
   [/^Today's UNTR deposit limit has been reached\./, "今日 UNTR 充值额度已用完，将于 UTC 00:00 重新开放。"],
   [/^Only ([\d.,]+) CC can still come from UNTR today\./, (m) => `今天通过 UNTR 最多还能获得 ${m[1]} CC。请减少 UNTR 数量。`],
   [/^Today's bonus limit has been reached\./, "今日奖励额度已用完，UNTR 充值将于 UTC 00:00 重新开放。"],
+  // tasks
+  [/^Tasks are not available right now\.$/, "任务暂时不可用。"],
+  [/^That task does not exist\.$/, "未找到该任务，请刷新页面后重试。"],
+  [/^This task is not done yet\.$/, "这个任务还没有完成。"],
+  [/^Buy at least \$([\d.,]+) of credits first\. Rewards unlock after that\.$/, (m) => `请先购买至少 $${m[1]} 的积分，之后即可领取奖励。`],
+  [/^You already claimed this reward\.$/, "你已经领取过这份奖励了。"],
+  [/^Task rewards are paused right now\.$/, "任务奖励目前已暂停。"],
+  [/^Task rewards are closed right now\.$/, "任务奖励目前已关闭。"],
+  [/^This reward is not available right now\.$/, "这份奖励暂时无法领取。"],
+  [/^The reward budget has been used up\.$/, "奖励预算已发放完毕。"],
+  [/^The reward pool is being refilled\. Try again later\.$/, "奖励池正在补充，请稍后再试。"],
+  [/^Today's reward limit has been reached\. It opens again at 00:00 UTC\.$/, "今日奖励额度已发完，将于 UTC 00:00 重新开放。"],
+  [/^Task rewards cannot be read right now\. Try again in a moment\.$/, "暂时无法读取任务奖励，请稍后重试。"],
   // UNTR payouts
   [/^UNTR payouts are not available right now\.$/, "暂时无法以 UNTR 结算。"],
   [/^UNTR payouts are paused right now\.$/, "UNTR 结算目前已暂停。"],
@@ -494,6 +510,11 @@ const REVERT_ZH: Record<string, string> = {
   PriceAboveCeiling: "价格超出了允许的范围，请重新查看报价。",
   BonusTooHigh: "奖励超出了允许的上限。",
   NotEnoughUntr: "UNTR 余额不足。",
+  ClaimExpired: "领取凭证已过期，请重新点击领取。",
+  AlreadyClaimed: "你已经领取过这份奖励了。",
+  RewardsClosed: "任务奖励目前已关闭。",
+  ZeroAmount: "金额无效。",
+  NotEnoughUsdg: "奖励池正在补充，请稍后再试。",
   NodeInactive: "该节点尚未激活。",
   ListingInactive: "该机型暂时不可用，请换一个。",
   TooEarly: "还没到可以操作的时间，请稍后再试。",

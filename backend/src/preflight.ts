@@ -50,6 +50,15 @@ export function productionChecks(cfg: Config, deployment: Deployment): { errors:
     else if (deployment.roles?.quoteSigner && deployment.roles.quoteSigner.toLowerCase() !== q) errors.push(`the UNTR quote signer key is for ${q}, but UntrVault was deployed for ${deployment.roles.quoteSigner.toLowerCase()}`);
   }
 
+  if (cfg.TASK_SIGNER_PRIVATE_KEY) {
+    const t = privateKeyToAccount(cfg.TASK_SIGNER_PRIVATE_KEY as `0x${string}`).address.toLowerCase();
+    const others = [...Object.values(signers), ...(cfg.UNTR_QUOTE_SIGNER_PRIVATE_KEY ? [privateKeyToAccount(cfg.UNTR_QUOTE_SIGNER_PRIVATE_KEY as `0x${string}`).address.toLowerCase()] : [])];
+    if (others.includes(t)) errors.push("the task signer must be its own key, not a hot wallet or the UNTR quote signer");
+    if (deployment.roles?.admin?.toLowerCase() === t || deployment.roles?.treasury?.toLowerCase() === t) errors.push("the task signer is also the admin or the treasury");
+    if (!deployment.contracts.TaskRewards) errors.push("TASK_SIGNER_PRIVATE_KEY is set but the deployment file has no TaskRewards");
+    else if (deployment.roles?.taskSigner && deployment.roles.taskSigner.toLowerCase() !== t) errors.push(`the task signer key is for ${t}, but TaskRewards was deployed for ${deployment.roles.taskSigner.toLowerCase()}`);
+  }
+
   if (!providers.includes("runpod") && !providers.includes("shadeform")) warnings.push("no real GPU provider is enabled");
   // Founder decision 2026-12-21: launch without a Slack/Discord webhook. Low provider balance then only shows in the
   // log and in /v1/admin/overview, so somebody has to look there.

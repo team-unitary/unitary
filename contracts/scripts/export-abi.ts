@@ -15,6 +15,7 @@ const names = [
   "JobEscrow",
   "UntrVault",
   "UntrPayout",
+  "TaskRewards",
 ];
 mkdirSync(join(root, "abi"), { recursive: true });
 for (const n of names) {

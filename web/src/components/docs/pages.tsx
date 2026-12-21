@@ -932,6 +932,87 @@ export const DOCS: DocPage[] = [
     ],
   },
 
+  {
+    slug: "tasks",
+    group: "Earn",
+    title: "Tasks and rewards",
+    summary: "Do a few things on " + N + " once and claim a USDG reward for each, paid onchain to your wallet.",
+    sections: [
+      {
+        id: "what",
+        title: "What tasks are",
+        body: (
+          <>
+            <P>
+              The <B>Tasks</B> tab lists a few things to do on {N}, each with a reward in USDG. Do one, press <B>Claim</B>, and the USDG arrives in your wallet. It is
+              real USDG: keep it, send it, or buy more {CC} with it.
+            </P>
+            <P>The tab appears when rewards are open on the network you are using. The reward for each task is shown on its card.</P>
+          </>
+        ),
+      },
+      {
+        id: "list",
+        title: "The tasks",
+        body: (
+          <Table
+            head={["Task", "Done when"]}
+            rows={[
+              [<B key="t">Buy your first credits</B>, "You have bought at least the amount shown on the card, with USDG, ETH or a stock token. This also unlocks every other reward."],
+              [<B key="t">Rent a GPU</B>, "A GPU or agent you rented ran for at least the minutes shown on the card, and then ended."],
+              [<B key="t">Connect an LLM key</B>, "You connected a working key from one of the supported providers."],
+              [<B key="t">Use an AI model</B>, "You sent a message to an AI model from a budget you locked."],
+              [<B key="t">Earn with your own GPU</B>, "A GPU you listed was rented and earned something."],
+            ]}
+          />
+        ),
+      },
+      {
+        id: "claiming",
+        title: "Claiming a reward",
+        body: (
+          <Steps
+            items={[
+              { title: "Finish the task", body: "Progress updates by itself, a few seconds after the chain confirms what you did." },
+              { title: "Press Claim", body: "Your wallet asks you to confirm one transaction. It needs a little ETH for gas." },
+              { title: "Receive the USDG", body: "The reward contract pays the exact amount shown on the card to your wallet, in the same transaction." },
+            ]}
+          />
+        ),
+      },
+      {
+        id: "rules",
+        title: "Rules",
+        body: (
+          <>
+            <UL
+              items={[
+                "Each wallet can claim each reward once.",
+                "Rewards unlock after your first purchase of credits. A task you finished before that stays done; its reward waits for the purchase.",
+                "A claim works only for the wallet that did the task. Nobody else can use it.",
+                "Rewards are paid while the reward pool lasts. There is a limit per day and a limit in total.",
+              ]}
+            />
+            <Callout>
+              If a claim cannot be paid right now (the daily limit is reached, or the pool is being refilled), your progress is kept. Claim again later.
+            </Callout>
+          </>
+        ),
+      },
+      {
+        id: "how-it-works",
+        title: "How it works onchain",
+        body: (
+          <P>
+            Rewards are paid by a contract called <Mono>TaskRewards</Mono>, which holds USDG the team put there. When a task is done, {N} signs a claim for your wallet,
+            that task and that amount. Your wallet sends the claim to the contract, which checks the signature and its own limits and then pays you. The contract cannot
+            mint anything and never touches your credits.
+          </P>
+        ),
+      },
+    ],
+  },
+
   // ------------------------------------------------------------------ trust
   {
     slug: "safety",

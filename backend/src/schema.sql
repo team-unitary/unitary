@@ -59,6 +59,18 @@ CREATE TABLE IF NOT EXISTS untr_payouts (
 );
 CREATE INDEX IF NOT EXISTS untr_payouts_wallet ON untr_payouts (wallet);
 
+-- Task rewards claimed (TaskRewards.RewardClaimed). task_id is the task's name, or its onchain hash if unknown.
+-- amount is USDG base units. Each wallet can claim each task once.
+CREATE TABLE IF NOT EXISTS task_claims (
+  wallet TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  amount NUMERIC NOT NULL,
+  tx_hash TEXT NOT NULL,
+  block_number BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (wallet, task_id)
+);
+
 -- Credit history (services/ledger.ts): one row per movement of credits in or out of a wallet, from CC Transfer
 -- events and bonus grants. amount is signed, 18 decimals. kind: mint | lock | refund | sent | received | bonus | burn.
 CREATE TABLE IF NOT EXISTS credit_ledger (
