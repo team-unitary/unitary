@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { DocsShell } from "@/components/docs/DocsShell";
 import { DOCS, DOC_GROUPS, docHref } from "@/components/docs/pages";
 import { NETWORK } from "@/lib/network";
-import { BRAND } from "@/lib/site";
+import { BRAND, SOCIAL } from "@/lib/site";
 
 // Every docs page is known at build time.
 export const dynamicParams = false;
@@ -63,9 +63,19 @@ export default async function DocsPage({ params }: PageProps<"/docs/[[...slug]]"
           <span>
             {BRAND.name} on {NETWORK.name}. {BRAND.credit} is prepaid compute, not an investment product.
           </span>
-          <a href={`mailto:${NETWORK.contact}`} className="hover:text-fg">
-            {NETWORK.contact}
-          </a>
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a href="/security.txt" className="hover:text-fg">
+              Security
+            </a>
+            {SOCIAL.map((x) => (
+              <a key={x.name} href={x.href} target="_blank" rel="noreferrer" className="hover:text-fg">
+                {x.name}
+              </a>
+            ))}
+            <a href={`mailto:${NETWORK.contact}`} className="hover:text-fg">
+              {NETWORK.contact}
+            </a>
+          </span>
         </footer>
       </article>
     </DocsShell>

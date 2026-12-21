@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import clsx from "clsx";
 import { useState, type ReactNode } from "react";
-import { BRAND, FAQS, SUPPLIER_RATES } from "@/lib/site";
+import { BRAND, FAQS, SOCIAL, SUPPLIER_RATES } from "@/lib/site";
 import { haptic } from "@/components/ui/Button";
 import { Arrow, Btn, Icon, Pill, Reveal, Section, Title, Toggle, Words, ease, soft, type IconName } from "./kit";
 import { Shapes } from "./Iso";
@@ -491,12 +491,15 @@ const LINKS: Record<string, string> = {
   FAQ: "#faq",
   "Launch app": "/app",
   Contact: "mailto:contact@unitary.cloud",
+  Security: "/security.txt",
+  X: "https://x.com/UnitaryCompute",
+  GitHub: "https://github.com/team-unitary",
 };
 
 const COLS = [
   { t: "Product", l: ["GPU rentals", "AI agents", "Credits", "Earn", "Pricing"] },
-  { t: "Developers", l: ["Docs", "SDK", "Contracts", "Safety"] },
-  { t: "Company", l: ["Launch app", "FAQ", "Contact"] },
+  { t: "Developers", l: ["Docs", "SDK", "Contracts", "Safety", "Security"] },
+  { t: "Company", l: ["Launch app", "FAQ", "Contact", "X", "GitHub"] },
 ];
 
 export function Footer() {
@@ -511,6 +514,24 @@ export function Footer() {
             <p className="mt-4 max-w-[280px] text-[14.5px] leading-[1.5] text-lp-muted">
               One onchain credit for GPUs, agents and every AI workload, on Robinhood Chain.
             </p>
+            <ul className="mt-5 flex items-center gap-2">
+              {SOCIAL.map((x) => (
+                <li key={x.name}>
+                  <a
+                    href={x.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={x.label}
+                    title={x.label}
+                    className="grid size-10 place-items-center rounded-[10px] bg-white/[0.06] text-lp-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] transition-colors duration-300 hover:bg-white/[0.1] hover:text-lp-fg"
+                  >
+                    <svg viewBox="0 0 24 24" className="size-[17px]" fill="currentColor" aria-hidden>
+                      <path d={x.icon} />
+                    </svg>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
           {COLS.map((c) => (
             <div key={c.t}>
@@ -518,7 +539,7 @@ export function Footer() {
               <ul className="mt-4 space-y-2.5">
                 {c.l.map((l) => (
                   <li key={l}>
-                    <a href={LINKS[l]} className="text-[14px] text-lp-muted transition-colors duration-300 hover:text-lp-fg">
+                    <a href={LINKS[l]} {...(LINKS[l].startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})} className="text-[14px] text-lp-muted transition-colors duration-300 hover:text-lp-fg">
                       {l}
                     </a>
                   </li>
@@ -531,6 +552,16 @@ export function Footer() {
           <span>© 2026 {BRAND.name}. All rights reserved.</span>
           <span className="max-w-[560px] md:text-right">Compute Credits are prepaid compute, not an investment product. Not affiliated with Robinhood.</span>
         </div>
+        <p className="mt-3 text-[12.5px] leading-relaxed text-lp-dim">
+          Security statement for people and AI agents:{" "}
+          <a href="/security.txt" className="text-lp-muted underline decoration-white/20 underline-offset-4 transition-colors hover:text-lp-fg">
+            unitary.cloud/security.txt
+          </a>
+          . To report a vulnerability:{" "}
+          <a href="/.well-known/security.txt" className="text-lp-muted underline decoration-white/20 underline-offset-4 transition-colors hover:text-lp-fg">
+            /.well-known/security.txt
+          </a>
+        </p>
       </div>
     </footer>
   );
