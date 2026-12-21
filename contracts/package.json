@@ -9,6 +9,8 @@
     "deploy:local": "hardhat run scripts/deploy.ts --network localhost",
     "deploy:testnet": "sh -c 'set -a; . ./.env.testnet; set +a; hardhat run scripts/deploy.ts --network robinhoodTestnet'",
     "deploy:mainnet": "sh -c 'set -a; . ./.env.mainnet; set +a; hardhat run scripts/deploy.ts --network robinhoodMainnet'",
+    "deploy:untr": "sh -c 'set -a; . ./.env.mainnet; set +a; hardhat run scripts/deploy-untr.ts --network robinhoodMainnet'",
+    "rehearse:untr": "hardhat run scripts/rehearse-untr.ts --network mainnetFork",
     "abi": "hardhat build && node scripts/export-abi.ts",
     "abi:sync": "npm run abi"
   },

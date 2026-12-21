@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import clsx from "clsx";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { haptic } from "@/components/ui/Button";
 import { TOKEN } from "@/lib/site";
 
@@ -284,6 +284,33 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
         className="size-4 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.4)]"
       />
     </button>
+  );
+}
+
+/**
+ * UNTR burned for credits so far, read from the API (which reads the vault onchain). Renders nothing until UNTR
+ * deposits are live and something has been burned, so the site never shows a counter for a feature that is not there.
+ */
+export function UntrBurned({ className }: { className?: string }) {
+  const [burned, setBurned] = useState<number>();
+  useEffect(() => {
+    const url = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787").replace(/\/$/, "");
+    let off = false;
+    fetch(`${url}/v1/stats`)
+      .then((r) => (r.ok ? r.json() : undefined))
+      .then((j: { untrBurned?: string } | undefined) => {
+        if (!off && j?.untrBurned && Number(j.untrBurned) > 0) setBurned(Number(j.untrBurned));
+      })
+      .catch(() => undefined);
+    return () => {
+      off = true;
+    };
+  }, []);
+  if (!burned) return null;
+  return (
+    <span className={clsx("text-[13.5px] text-lp-muted", className)}>
+      <span className="font-medium text-lp-fg tabular-nums">{burned.toLocaleString("en-US", { maximumFractionDigits: 0 })}</span> {TOKEN.symbol} burned for compute
+    </span>
   );
 }
 

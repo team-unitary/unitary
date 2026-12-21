@@ -20,6 +20,8 @@ export async function indexOnce(ctx: Ctx): Promise<number> {
 
   const byAddr = new Map<string, ContractName>();
   for (const n of INDEXED) byAddr.set(chain.addr(n).toLowerCase(), n);
+  // UNTR deposits exist only where UntrVault is deployed.
+  if (chain.deployment.contracts.UntrVault) byAddr.set(chain.deployment.contracts.UntrVault.toLowerCase(), "UntrVault");
 
   let handled = 0;
   while (from <= safeHead) {
@@ -67,6 +69,14 @@ async function handle(ctx: Ctx, contract: ContractName, ev: Decoded) {
       await onPurchase(ctx, lc(a.recipient));
       break;
     }
+    case "UntrVault.UntrDeposited":
+      await db.query(
+        `INSERT INTO untr_deposits (tx_hash, log_index, wallet, untr_amount, credits, bonus_credits, block_number)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
+        [ev.transactionHash, ev.logIndex, lc(a.user), s(a.untrAmount), s(a.credits), s(a.bonusCredits), s(ev.blockNumber)],
+      );
+      ctx.log("indexer", "UNTR burned for credits", { user: lc(a.user), untr: s(a.untrAmount), credits: s(a.credits) });
+      break;
     case "JobEscrow.JobOpened": {
       await db.query(
         `INSERT INTO jobs (job_id, wallet, listing_id, spec_ref, node_id, rate_cc_per_minute, max_minutes, status, opened_tx)

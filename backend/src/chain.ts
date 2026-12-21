@@ -31,6 +31,7 @@ export const ABI = {
   SupplierRegistry: loadAbi("SupplierRegistry"),
   PayoutVault: loadAbi("PayoutVault"),
   JobEscrow: loadAbi("JobEscrow"),
+  UntrVault: loadAbi("UntrVault"),
   ERC20: loadAbi("ERC20"),
 };
 
@@ -52,6 +53,8 @@ export type Deployment = {
   startBlock: string;
   contracts: Record<string, Address>;
   payments?: PaymentsConfig;
+  /** UNTR deposits: the Uniswap v4 pool the token is priced from. The token and vault are in `contracts`. */
+  untr?: { poolManager: Address; poolId: `0x${string}` };
   roles?: Record<string, Address>;
 };
 

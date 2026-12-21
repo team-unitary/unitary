@@ -11,6 +11,7 @@ import { retryFailedBonuses } from "./services/bonus.ts";
 import { revalidateKeys } from "./services/byok.ts";
 import { nodeMaintenance } from "./services/nodes.ts";
 import { mirrorMainnetPrices } from "./services/payments.ts";
+import { sampleUntrPrice, untrConfigured, untrEnabled } from "./services/untr.ts";
 import { checkProviderFunding } from "./services/treasury.ts";
 import { aiAllowed, aiEnabled, ensureAiListing, startAiModelSync } from "./services/ai.ts";
 import { MAINNET_CHAIN_ID, productionChecks } from "./preflight.ts";
@@ -79,6 +80,10 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     if (aiEnabled(ctx)) {
       await ensureAiListing(ctx).catch((e) => log("ai", "could not set the AI listing", { error: (e as Error).message }));
       stops.push(startAiModelSync(ctx));
+    }
+    if (untrConfigured(ctx)) {
+      if (!untrEnabled(ctx)) log("untr", "UntrVault is deployed but UNTR_QUOTE_SIGNER_PRIVATE_KEY is not set: UNTR deposits are off");
+      stops.push(every(ctx, "untr-price", cfg.UNTR_SAMPLE_INTERVAL_MS, () => sampleUntrPrice(ctx)));
     }
     stops.push(every(ctx, "provider-funding", 10 * 60_000, () => checkProviderFunding(ctx)));
     if (chain.deployment.payments?.mock && cfg.PRICE_MIRROR_RPC_URL) {

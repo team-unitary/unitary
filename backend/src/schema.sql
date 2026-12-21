@@ -32,6 +32,20 @@ CREATE TABLE IF NOT EXISTS purchases (
 );
 CREATE INDEX IF NOT EXISTS purchases_recipient ON purchases (recipient);
 
+-- UNTR burned for credits through UntrVault. No USDG comes in, so these are not rows in `purchases`.
+CREATE TABLE IF NOT EXISTS untr_deposits (
+  tx_hash TEXT NOT NULL,
+  log_index INTEGER NOT NULL,
+  wallet TEXT NOT NULL,
+  untr_amount NUMERIC NOT NULL,
+  credits NUMERIC NOT NULL,
+  bonus_credits NUMERIC NOT NULL,
+  block_number BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tx_hash, log_index)
+);
+CREATE INDEX IF NOT EXISTS untr_deposits_wallet ON untr_deposits (wallet);
+
 CREATE TABLE IF NOT EXISTS listings (
   listing_id TEXT PRIMARY KEY,          -- bytes32 hex, as onchain
   source TEXT NOT NULL,                 -- provider | community

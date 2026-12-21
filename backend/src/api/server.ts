@@ -12,6 +12,7 @@ import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment
 import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
+import { untrOverview, untrStats } from "../services/untr.ts";
 import { rpcFailed, assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
 
 declare module "fastify" {
@@ -165,7 +166,9 @@ export async function buildServer(ctx: Ctx) {
          FROM jobs WHERE provider IS DISTINCT FROM 'ai'`,
     );
     const n = await db.one<{ nodes: string }>("SELECT COUNT(*)::text AS nodes FROM nodes WHERE onchain_status = 2");
-    return { jobs: Number(s?.jobs ?? 0), verifiedMinutes: Number(s?.minutes ?? 0), runningJobs: Number(s?.running ?? 0), activeCommunityNodes: Number(n?.nodes ?? 0) };
+    // UNTR burned comes from the vault itself, so the number on the website is the onchain one.
+    const untr = await untrStats(ctx).catch(() => undefined);
+    return { jobs: Number(s?.jobs ?? 0), verifiedMinutes: Number(s?.minutes ?? 0), runningJobs: Number(s?.running ?? 0), activeCommunityNodes: Number(n?.nodes ?? 0), ...(untr ?? {}) };
   });
 
   app.get("/v1/receipts", async (req) => {
@@ -568,7 +571,7 @@ export async function buildServer(ctx: Ctx) {
     const treasuryUsdg = treasury
       ? formatUnits((await chain.pub.readContract({ address: chain.addr("USDG"), abi: ABI.ERC20, functionName: "balanceOf", args: [treasury] })) as bigint, 6)
       : null;
-    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg };
+    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
   });
 
   app.addHook("onSend", async (_req, reply) => {

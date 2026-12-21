@@ -58,6 +58,19 @@ const Env = z.object({
   ORACLE_PRIVATE_KEY: hexKey,
   RATE_SETTER_PRIVATE_KEY: hexKey,
 
+  /**
+   * UNTR deposits (UntrVault). This key only signs deposit quotes: it holds no funds and sends no transactions.
+   * Empty = UNTR deposits are off. It must be a fifth key, different from the four hot wallets.
+   */
+  UNTR_QUOTE_SIGNER_PRIVATE_KEY: hexKey.optional(),
+  /** UNTR is valued at no more than its median pool price over this many minutes. */
+  UNTR_MEDIAN_WINDOW_MIN: z.coerce.number().int().min(5).max(1440).default(30),
+  /** No UNTR quote until this many price samples are in the window (after a fresh start). */
+  UNTR_MIN_SAMPLES: z.coerce.number().int().min(1).default(10),
+  UNTR_SAMPLE_INTERVAL_MS: z.coerce.number().int().min(1000).default(60_000),
+  /** Taken off the UNTR sale value, to cover the launchpad pool's own fee. */
+  UNTR_VALUE_HAIRCUT_BPS: z.coerce.number().int().min(0).max(2000).default(100),
+
   // Secrets
   SESSION_SECRET: z.string().min(32),
   /** 32-byte key (hex) that encrypts stored LLM API keys. In production, load it from your KMS/secret manager. */

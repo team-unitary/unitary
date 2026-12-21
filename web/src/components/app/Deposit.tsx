@@ -10,7 +10,7 @@ import { ABI, api, ensureAllowance, friendlyError, txUrl, type Session } from "@
 import { Badge, Btn, Field, Notice, Panel, Skeleton, inputCls } from "./kit";
 import { TokenLogo } from "./TokenLogo";
 
-type Asset = { symbol: string; name: string; address: Address; decimals: number; kind: "usdg" | "eth" | "stock"; balance: string };
+type Asset = { symbol: string; name: string; address: Address; decimals: number; kind: "usdg" | "eth" | "stock" | "untr"; balance: string };
 type Quote = {
   asset: { symbol: string; name: string };
   amountIn: string;
@@ -22,8 +22,12 @@ type Quote = {
   minCredits: string;
   slippagePct: string;
   expiresAt: number;
+  /** UNTR only: compute-only bonus credits on top, and the UNTR that is burned. */
+  bonusCredits?: string;
+  bonusPct?: string;
+  burned?: string;
   spend: Array<{ label: string; hours: number }>;
-  tx: { to: Address; abi: "PaymentRouter" | "CreditVault"; functionName: string; args: string[]; value: string; approve?: { token: Address; spender: Address; amount: string } };
+  tx: { to: Address; abi: "PaymentRouter" | "CreditVault" | "UntrVault"; functionName: string; args: string[]; value: string; approve?: { token: Address; spender: Address; amount: string } };
 };
 
 const TX_ABI = {
@@ -46,10 +50,21 @@ const TX_ABI = {
     },
   ],
   CreditVault: ABI.vault,
+  UntrVault: [
+    {
+      type: "function",
+      name: "deposit",
+      stateMutability: "nonpayable",
+      inputs: [{ type: "uint256" }, { type: "uint256" }, { type: "uint256" }, { type: "bytes32" }, { type: "bytes" }],
+      outputs: [{ type: "uint256" }],
+    },
+  ],
 } as const;
 
 const usd = (v: string | number, max = 2) => `$${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: max })}`;
 const num = (v: string | number, max = 2) => Number(v).toLocaleString(undefined, { maximumFractionDigits: max });
+/** A token price in USD. Small-priced tokens (UNTR) need more than four decimals to show anything but $0.00. */
+const price = (v: string) => (Number(v) > 0 && Number(v) < 0.01 ? `$${Number(v).toLocaleString(undefined, { maximumSignificantDigits: 4, maximumFractionDigits: 12 })}` : usd(v, 4));
 const hoursLabel = (h: number) => (h >= 48 ? `${num(h / 24, 1)} days` : `${num(h, 1)} h`);
 
 export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promise<void>; faucet: boolean }) {
@@ -60,7 +75,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState<string>();
   const [err, setErr] = useState<string>();
-  const [done, setDone] = useState<{ credits: string; hash: string }>();
+  const [done, setDone] = useState<{ credits: string; bonus?: string; hash: string }>();
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
 
   const loadAssets = useCallback(async () => {
@@ -117,8 +132,10 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
         chain: s.chain,
       });
       const r = await s.pub.waitForTransactionReceipt({ hash });
-      if (r.status !== "success") throw new Error("The price moved past your guaranteed minimum, so nothing was charged. Review again.");
-      setDone({ credits: quote.credits, hash });
+      if (r.status !== "success") {
+        throw new Error(t.abi === "UntrVault" ? "The deposit did not go through, so nothing was burned. Review again." : "The price moved past your guaranteed minimum, so nothing was charged. Review again.");
+      }
+      setDone({ credits: quote.credits, bonus: quote.bonusCredits, hash });
       setReviewing(false);
       setQuote(undefined);
       setAmount("");
@@ -146,7 +163,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
   return (
     <Panel
       title="Deposit"
-      sub={`Pay with USDG, ETH or stock tokens. You see the exact credits before you sign, and they land in the same transaction. 1 ${BRAND.credit} = $0.01.`}
+      sub={`Pay with USDG, ETH${assets?.some((a) => a.kind === "untr") ? ", UNTR" : ""} or stock tokens. You see the exact credits before you sign, and they land in the same transaction. 1 ${BRAND.credit} = $0.01.`}
       right={
         faucet ? (
           <Btn variant="glass" onClick={claimFaucet} busy={busy === "faucet"} className="h-9 px-4 text-[13px]">
@@ -212,7 +229,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
           {err && !reviewing && <Notice kind="error">{err}</Notice>}
           {done && (
             <Notice kind="ok">
-              {num(done.credits)} {BRAND.credit} added to your wallet.{" "}
+              {num(done.credits)} {BRAND.credit} added to your wallet{done.bonus && Number(done.bonus) > 0 ? `, plus ${num(done.bonus)} bonus credits` : ""}.{" "}
               {txUrl(s.cfg, done.hash) && (
                 <a className="underline underline-offset-4" href={txUrl(s.cfg, done.hash)} target="_blank" rel="noreferrer">
                   View transaction
@@ -265,12 +282,20 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                 <dl className="mt-5 space-y-2 rounded-[14px] bg-white/[0.03] p-4 text-[13.5px]">
                   {quote.asset.symbol !== "USDG" && (
                     <>
-                      <Line k={`1 ${quote.asset.symbol}`} v={usd(quote.pricePerToken, 4)} />
-                      <Line k="Price impact" v={`${quote.priceImpactPct}%`} />
+                      <Line k={`1 ${quote.asset.symbol}`} v={price(quote.pricePerToken)} />
+                      <Line k={quote.burned ? "Below market price" : "Price impact"} v={`${quote.priceImpactPct}%`} />
                     </>
                   )}
-                  <Line k="Guaranteed minimum" v={`${num(quote.minCredits)} ${BRAND.credit}`} />
-                  <Line k="Fees" v={quote.asset.symbol === "USDG" ? "None" : "Uniswap pool fee only"} />
+                  {quote.burned ? (
+                    <>
+                      <Line k={`Bonus (+${quote.bonusPct}%, compute only)`} v={`${num(quote.bonusCredits ?? "0")} ${BRAND.credit}`} />
+                      <Line k="You receive, exactly" v={`${num(Number(quote.credits) + Number(quote.bonusCredits ?? 0))} ${BRAND.credit}`} />
+                      <Line k="Burned" v={`${num(quote.burned, 6)} ${quote.asset.symbol}`} />
+                    </>
+                  ) : (
+                    <Line k="Guaranteed minimum" v={`${num(quote.minCredits)} ${BRAND.credit}`} />
+                  )}
+                  <Line k="Fees" v={quote.asset.symbol === "USDG" || quote.burned ? "None" : "Uniswap pool fee only"} />
                 </dl>
   
                 {quote.spend.length > 0 && (
@@ -288,7 +313,13 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                 )}
   
                 <p className="mt-4 text-[12px] leading-relaxed text-dim">
-                  {quote.asset.symbol === "USDG" ? (
+                  {quote.burned ? (
+                    <>
+                      Your {quote.asset.symbol} is burned straight from your wallet, which lowers its total supply for good, and the credits are minted in the same
+                      transaction. The number above is exact. Bonus credits can only be spent on compute and are used first. If the quote expires, nothing happens and
+                      you keep your tokens.
+                    </>
+                  ) : quote.asset.symbol === "USDG" ? (
                     <>Your USDG goes to the vault and credits are minted at the fixed price in one transaction. No swap, no slippage.</>
                   ) : (
                     <>
@@ -310,7 +341,7 @@ export function Deposit({ s, onDone, faucet }: { s: Session; onDone: () => Promi
                   </Btn>
                   {secondsLeft > 0 ? (
                     <Btn onClick={confirm} busy={busy === "confirm"}>
-                      {quote.tx.approve ? "Approve & deposit" : "Deposit"}
+                      {quote.burned ? "Approve & burn" : quote.tx.approve ? "Approve & deposit" : "Deposit"}
                     </Btn>
                   ) : (
                     <Btn onClick={review} busy={busy === "review"}>

@@ -36,3 +36,13 @@ export const MAINNET_PAYMENTS: PaymentsConfig = {
   tokens: STOCKS.map((s) => ({ symbol: s.symbol, name: s.name, address: s.mainnet, decimals: 18 })),
   mock: false,
 };
+
+/**
+ * The Unitary token (mainnet only). It trades against native ETH in a Uniswap v4 pool created by the Pons launchpad;
+ * `poolId` is that pool. Other v4 pools for UNTR exist with fees above 80% and almost no liquidity: never price from them.
+ */
+export const UNTR = {
+  address: "0x638d22df6f049a1c56abe9ab0e72a561a14a8680" as Address,
+  poolManager: "0x8366a39cc670b4001a1121b8f6a443a643e40951" as Address,
+  poolId: "0x3e3f2c3eca89d3a1f14c7566f7f1a8055433d7a23eef7792af79fc4e0f92bf3d" as `0x${string}`,
+};

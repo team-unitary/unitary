@@ -42,6 +42,14 @@ export function productionChecks(cfg: Config, deployment: Deployment): { errors:
     }
   }
 
+  if (cfg.UNTR_QUOTE_SIGNER_PRIVATE_KEY) {
+    const q = privateKeyToAccount(cfg.UNTR_QUOTE_SIGNER_PRIVATE_KEY as `0x${string}`).address.toLowerCase();
+    if (Object.values(signers).includes(q)) errors.push("the UNTR quote signer must be its own key, not one of the four hot wallets");
+    if (deployment.roles?.admin?.toLowerCase() === q || deployment.roles?.treasury?.toLowerCase() === q) errors.push("the UNTR quote signer is also the admin or the treasury");
+    if (!deployment.contracts.UntrVault || !deployment.untr) errors.push("UNTR_QUOTE_SIGNER_PRIVATE_KEY is set but the deployment file has no UntrVault");
+    else if (deployment.roles?.quoteSigner && deployment.roles.quoteSigner.toLowerCase() !== q) errors.push(`the UNTR quote signer key is for ${q}, but UntrVault was deployed for ${deployment.roles.quoteSigner.toLowerCase()}`);
+  }
+
   if (!providers.includes("runpod") && !providers.includes("shadeform")) warnings.push("no real GPU provider is enabled");
   // Founder decision 2026-12-21: launch without a Slack/Discord webhook. Low provider balance then only shows in the
   // log and in /v1/admin/overview, so somebody has to look there.

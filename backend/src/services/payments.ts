@@ -11,6 +11,7 @@ import { encodeFunctionData, formatUnits, parseAbi, parseUnits, zeroAddress, cre
 import type { Ctx } from "../context.ts";
 import type { PaymentAsset } from "../chain.ts";
 import { kvGet, kvSet } from "../db.ts";
+import { quoteUntr, untrEnabled, UntrError } from "./untr.ts";
 
 export const QUOTER_ABI = parseAbi([
   "function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut,uint160 sqrtPriceX96After,uint32 initializedTicksCrossed,uint256 gasEstimate)",
@@ -22,7 +23,7 @@ const MOCK_DEX_ABI = parseAbi(["function setPrice(address token, uint256 price)"
 const MINT_ABI = parseAbi(["function mint(address to, uint256 amount)"]);
 const ERC20_BAL = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 
-export type Asset = PaymentAsset & { kind: "usdg" | "eth" | "stock" };
+export type Asset = PaymentAsset & { kind: "usdg" | "eth" | "stock" | "untr" };
 
 export function paymentAssets(ctx: Ctx): Asset[] {
   const p = ctx.chain.deployment.payments;
@@ -33,6 +34,8 @@ export function paymentAssets(ctx: Ctx): Asset[] {
     list.push({ symbol: "ETH", name: "Ether", address: zeroAddress, decimals: 18, kind: "eth" });
     for (const t of p.tokens) list.push({ ...t, kind: "stock" });
   }
+  // UNTR is burned for credits (UntrVault), not swapped. It is priced through ETH, so it needs the Uniswap config too.
+  if (p && untrEnabled(ctx)) list.push({ symbol: "UNTR", name: "Unitary", address: ctx.chain.deployment.contracts.UNTR, decimals: 18, kind: "untr" });
   return list;
 }
 
@@ -88,8 +91,12 @@ export type DepositQuote = {
   minCredits: string;
   slippagePct: string;
   expiresAt: number;
+  /** UNTR only: extra compute-only credits granted on top, and the UNTR that is burned. */
+  bonusCredits?: string;
+  bonusPct?: string;
+  burned?: string;
   spend: Array<{ label: string; hours: number }>;
-  tx: { to: Address; functionName: string; args: string[]; value: string; abi: "PaymentRouter" | "CreditVault"; approve?: { token: Address; spender: Address; amount: string } };
+  tx: { to: Address; functionName: string; args: string[]; value: string; abi: "PaymentRouter" | "CreditVault" | "UntrVault"; approve?: { token: Address; spender: Address; amount: string } };
 };
 
 export async function quoteDeposit(ctx: Ctx, symbolOrAddress: string, amount: string, recipient: Address): Promise<DepositQuote> {
@@ -100,6 +107,7 @@ export async function quoteDeposit(ctx: Ctx, symbolOrAddress: string, amount: st
   if (amountIn <= 0n) throw new QuoteError("Enter an amount above zero.");
 
   const usdgPerCredit = await ctx.chain.read<bigint>("PricingConfig", "usdgPerCredit");
+  if (asset.kind === "untr") return quoteUntrDeposit(ctx, asset, amount, amountIn, recipient, usdgPerCredit);
   const minPurchase = await ctx.chain.read<bigint>("CreditVault", "minPurchase");
   const toCredits = (usdg: bigint) => (usdg * 10n ** 18n) / usdgPerCredit;
   const expiresAt = Math.floor(Date.now() / 1000) + ctx.cfg.QUOTE_TTL_SEC;
@@ -181,6 +189,39 @@ export async function quoteDeposit(ctx: Ctx, symbolOrAddress: string, amount: st
     expiresAt,
     spend: await spendEstimates(ctx, credits),
     tx,
+  };
+}
+
+/** UNTR: no swap and no USDG. The UNTR is burned and the signed number of credits is minted, plus the bonus. */
+async function quoteUntrDeposit(ctx: Ctx, asset: Asset, amount: string, amountIn: bigint, user: Address, usdgPerCredit: bigint): Promise<DepositQuote> {
+  const weth = ctx.chain.deployment.payments!.weth;
+  let q;
+  try {
+    q = await quoteUntr(ctx, amountIn, user, usdgPerCredit, async (wei) => (await bestQuote(ctx, weth, wei))?.out);
+  } catch (e) {
+    if (e instanceof UntrError) throw new QuoteError(e.message);
+    throw e;
+  }
+  const vault = ctx.chain.addr("UntrVault");
+  const impact = q.marketE12 > q.perTokenE12 ? Number(((q.marketE12 - q.perTokenE12) * 1_000_000n) / q.marketE12) / 10_000 : 0;
+  return {
+    asset: { symbol: asset.symbol, name: asset.name, address: asset.address, decimals: asset.decimals },
+    amountIn: amount,
+    amountInWei: amountIn.toString(),
+    usdValue: formatUnits(q.usdgOut, 6),
+    pricePerToken: formatUnits(q.perTokenE12, 18),
+    marketPrice: formatUnits(q.marketE12 > q.perTokenE12 ? q.marketE12 : q.perTokenE12, 18),
+    priceImpactPct: impact.toFixed(2),
+    credits: formatUnits(q.credits, 18),
+    // The credits are signed, not swapped: what Review shows is exactly what arrives.
+    minCredits: formatUnits(q.credits, 18),
+    slippagePct: "0.00",
+    expiresAt: q.expiresAt,
+    bonusCredits: formatUnits(q.bonusCredits, 18),
+    bonusPct: q.credits > 0n ? (Number((q.bonusCredits * 10_000n) / q.credits) / 100).toString() : "0",
+    burned: amount,
+    spend: await spendEstimates(ctx, q.credits + q.bonusCredits),
+    tx: { to: vault, abi: "UntrVault", functionName: "deposit", args: q.args, value: "0", approve: { token: asset.address, spender: vault, amount: amountIn.toString() } },
   };
 }
 

@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { useState, type ReactNode } from "react";
 import { BRAND, FAQS, SOCIAL, SUPPLIER_RATES, TOKEN } from "@/lib/site";
 import { haptic } from "@/components/ui/Button";
-import { Arrow, Btn, Icon, Pill, Reveal, Section, Title, Toggle, TokenBar, Words, ease, soft, type IconName } from "./kit";
+import { Arrow, Btn, Icon, Pill, Reveal, Section, Title, Toggle, TokenBar, UntrBurned, Words, ease, soft, type IconName } from "./kit";
 import { BigMark } from "./Iso";
 import { Stars } from "./Stars";
 import { Logo } from "./Top";
@@ -550,7 +550,10 @@ export function Footer() {
           ))}
         </div>
         <div className="flex flex-col gap-3 border-t border-lp-line py-6 md:flex-row md:items-center md:justify-between">
-          <span className="text-[13.5px] text-lp-muted">{BRAND.name} token ({TOKEN.symbol}) contract address</span>
+          <div className="flex flex-col gap-1">
+            <span className="text-[13.5px] text-lp-muted">{BRAND.name} token ({TOKEN.symbol}) contract address</span>
+            <UntrBurned />
+          </div>
           <TokenBar />
         </div>
         <div className="flex flex-col gap-2.5 border-t border-lp-line pt-6 text-[12.5px] text-lp-dim md:flex-row md:items-center md:justify-between">

@@ -33,6 +33,63 @@ export type DeployParams = {
   minPurchaseUsdg?: bigint;
 };
 
+export type UntrParams = {
+  /** The UNTR token. Always the real one: there is no mock, so this only runs on mainnet or a fork of it. */
+  token: Address;
+  /** Backend key that signs deposit quotes. It holds no funds and sends no transactions. */
+  quoteSigner: Address;
+  limits: UntrLimits;
+};
+
+/** Human units: credits are whole CC, the ceiling is USD per UNTR. */
+export type UntrLimits = {
+  /** Price ceiling: a quote valuing UNTR above this is refused onchain. "0" = deposits closed. */
+  maxUsdPerUntr: string;
+  minCredits: bigint;
+  maxCredits: bigint;
+  dailyCapCredits: bigint;
+  totalCapCredits: bigint;
+  bonusBps: number;
+};
+
+/** UntrVault.Limits as the contract takes it. 1 CC = $0.01, so credits per UNTR = USD per UNTR * 100. */
+export function untrLimitsArg(l: UntrLimits) {
+  const cc = (n: bigint) => parseUnits(n.toString(), 18);
+  return {
+    maxCreditsPerUntr: parseUnits(l.maxUsdPerUntr, 18) * 100n,
+    minCredits: cc(l.minCredits),
+    maxCredits: cc(l.maxCredits),
+    dailyCap: cc(l.dailyCapCredits),
+    totalCap: cc(l.totalCapCredits),
+    bonusBps: BigInt(l.bonusBps),
+  };
+}
+
+/**
+ * Deploys UntrVault next to an existing suite. If the caller is the admin
+ * of ComputeCredit and BonusLedger it also grants the two roles the vault needs; otherwise it returns them as
+ * `pendingGrants` for the admin to send.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function deployUntr(viem: any, contracts: Record<string, Address>, admin: Address, u: UntrParams) {
+  const pc = await viem.getPublicClient();
+  const wait = async (hash: `0x${string}`) => pc.waitForTransactionReceipt({ hash });
+  const me = ((await viem.getWalletClients())[0].account.address as Address).toLowerCase();
+  const out: Record<string, Address> = {};
+  const token = u.token;
+  const vault = await viem.deployContract("UntrVault", [admin, token, contracts.ComputeCredit, contracts.BonusLedger, u.quoteSigner, untrLimitsArg(u.limits)]);
+  out.UNTR = token;
+  out.UntrVault = vault.address as Address;
+  const credit = await viem.getContractAt("ComputeCredit", contracts.ComputeCredit);
+  const bonus = await viem.getContractAt("BonusLedger", contracts.BonusLedger);
+  const pendingGrants: Array<{ contract: string; address: Address; role: string; roleId: `0x${string}`; to: Address }> = [];
+  for (const [name, c, role, roleId] of [["ComputeCredit", credit, "MINTER_ROLE", ROLES.MINTER], ["BonusLedger", bonus, "GRANTER_ROLE", ROLES.GRANTER]] as const) {
+    if (admin.toLowerCase() === me) await wait(await c.write.grantRole([roleId, vault.address]));
+    else pendingGrants.push({ contract: name, address: c.address as Address, role, roleId, to: vault.address as Address });
+  }
+  return { contracts: out, pendingGrants };
+}
+
 export type Deployment = {
   chainId: number;
   deployedAt: string;
