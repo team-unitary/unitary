@@ -82,11 +82,11 @@ export const inputCls =
 
 export type SelectOption = { value: string; label: string };
 
-type MenuPos = { left: number; width: number; maxH: number; top?: number; bottom?: number };
+type MenuPos = { left: number; top: number; width: number; maxH: number };
 
 /**
- * Dropdown in the app's own style. The list is drawn by us (not the browser), always stays inside the screen,
- * opens below the field when there is room and above it when there is not, and scrolls when it is long.
+ * Dropdown in the app's own style. The list is drawn by us (not the browser), always opens below the field,
+ * stays inside the screen and scrolls when it is long. If the field sits too low, the page moves up first to make room.
  */
 export function Select({
   value,
@@ -119,19 +119,24 @@ export function Select({
     const gap = 6;
     const pad = 12;
     const below = window.innerHeight - r.bottom - gap - pad;
-    const above = r.top - gap - pad;
-    const up = below < 200 && above > below;
     const width = Math.min(Math.max(r.width, 200), window.innerWidth - pad * 2);
     setPos({
       left: Math.max(pad, Math.min(r.left, window.innerWidth - width - pad)),
+      top: r.bottom + gap,
       width,
-      maxH: Math.max(96, Math.min(336, up ? above : below)),
-      ...(up ? { bottom: window.innerHeight - r.top + gap } : { top: r.bottom + gap }),
+      maxH: Math.max(96, Math.min(336, below)),
     });
   }, []);
 
   const show = () => {
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+    // The list always opens downwards: when the field is near the bottom of the screen, move the page up to make room.
+    const r = btn.current?.getBoundingClientRect();
+    const short = r ? Math.min(336, options.length * 40 + 12) + 24 - (window.innerHeight - r.bottom) : 0;
+    if (short > 0) {
+      if (window.__lenis) window.__lenis.scrollTo(window.scrollY + short, { immediate: true, force: true });
+      else window.scrollBy(0, short);
+    }
     place();
   };
   const hide = () => setPos(undefined);
@@ -231,7 +236,7 @@ export function Select({
             role="listbox"
             aria-label={ariaLabel}
             data-lenis-prevent
-            style={{ left: pos.left, width: pos.width, maxHeight: pos.maxH, top: pos.top, bottom: pos.bottom }}
+            style={{ left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxH }}
             className="app-theme fixed z-[70] overflow-y-auto overscroll-contain rounded-[14px] bg-[#17181b] p-1.5 text-fg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1),0_18px_48px_-12px_rgba(0,0,0,0.8)]"
           >
             {options.map((o, i) => {
