@@ -95,7 +95,7 @@ CC is not only a GPU credit. It is meant to be the one credit for everything com
 | **Agent hosting:** keep AI agents online 24/7 with auto-renew | Live |
 | **Cloud servers:** any long-running workload | Live (via GPU rental) |
 | **Transfer:** send CC to any wallet, which can then spend it | Live |
-| **LLM credit:** pay for LLM API usage (model tokens) directly in CC, without the user's own provider key | **Planned, not built.** Today closed models (Claude, GPT) run only on the user's own key (BYOK). |
+| **LLM credit:** pay for LLM API usage (model tokens) directly in CC, without the user's own provider key | Live. OpenAI, Claude, Gemini and Grok models in the AI models tab and over an OpenAI-compatible API, charged per token at gateway cost + 20%. |
 | More AI and compute services added later, all paid in the same CC | Planned |
 
 So a GPU owner can earn CC from their own machine and spend it on bigger GPUs, model hosting, agents and, later, LLM usage. Or they can cash out to USDG.
