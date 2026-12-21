@@ -2,9 +2,9 @@
 // AI models tab: lock a credit budget, then use any listed model from the playground or with an API key.
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { parseUnits, type Address, type Hex } from "viem";
+import { formatUnits, parseUnits, type Address, type Hex } from "viem";
 import { BRAND } from "@/lib/site";
-import { ABI, API_URL, api, authHeader, ensureAllowance, send, type Session } from "@/lib/unitary";
+import { ABI, API_URL, api, authHeader, balances, ensureAllowance, send, type Me, type Session } from "@/lib/unitary";
 import { Badge, Btn, Field, Notice, Panel, Select, inputCls, useAction } from "./kit";
 
 type Model = { id: string; owned_by: string; name: string; context_window: number; cc_per_million_input_tokens: number; cc_per_million_output_tokens: number };
@@ -130,16 +130,42 @@ export function AiModelsTab({ s, onChange }: { s: Session; onChange: () => Promi
 type Action = ReturnType<typeof useAction>;
 
 function BudgetPanel({ s, acct, a, reload }: { s: Session; acct?: Account; a: Action; reload: () => Promise<void> }) {
-  const [amount, setAmount] = useState("500");
+  const [amount, setAmount] = useState("");
   const [autoRenew, setAutoRenew] = useState(false);
+  const [avail, setAvail] = useState<number>();
   const cc = Math.floor(Number(amount || "0"));
   const escrow = s.cfg.contracts.JobEscrow as Address;
   const budget = acct?.budgets[0];
 
+  // What this wallet can lock right now: its CC read from the chain plus its own bonus credits. Whole credits only.
+  const readAvail = useCallback(async () => {
+    const [b, me] = await Promise.all([balances(s), api<Me>("/v1/me").catch(() => undefined)]);
+    const n = Math.floor(Number(formatUnits(b.cc, 18)) + Number(me?.bonusAvailable ?? 0));
+    setAvail(n);
+    return n;
+  }, [s]);
+  useEffect(() => {
+    const go = () => void readAvail().catch(() => undefined);
+    const t0 = setTimeout(go, 0);
+    const t = setInterval(go, 5000);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(t);
+    };
+  }, [readAvail]);
+  const max = avail === undefined ? undefined : Math.min(avail, 43_200);
+  const over = avail !== undefined && cc > avail;
+  /** Read the balance again at the moment of the click, so a stale number never sends the wallet a doomed transaction. */
+  const check = async () => {
+    if (!(cc >= 1) || cc > 43_200) throw new Error(`Enter between 1 and 43,200 ${BRAND.credit}.`);
+    const now = await readAvail();
+    if (cc > now) throw new Error(`You have ${num(now, 0)} ${BRAND.credit} available. Enter ${num(now, 0)} or less, or buy more in Credits.`);
+  };
+
   const lock = () =>
     a.run("ai-lock", async () => {
       if (!acct) throw new Error("Still loading, try again in a moment.");
-      if (!(cc >= 1) || cc > 43_200) throw new Error(`Enter between 1 and 43,200 ${BRAND.credit}.`);
+      await check();
       const spec = await api<{ specRef: Hex }>("/v1/specs", { body: { kind: "ai", listingId: acct.listingId, autoRenew } });
       // Approve this budget, plus room for a few automatic top-ups if they are on.
       await ensureAllowance(s, s.cfg.contracts.ComputeCredit, escrow, parseUnits(String(cc + (autoRenew ? acct.autoRenewCC * 3 : 0)), 18));
@@ -154,7 +180,7 @@ function BudgetPanel({ s, acct, a, reload }: { s: Session; acct?: Account; a: Ac
     });
   const add = (jobId: string) =>
     a.run("ai-add", async () => {
-      if (!(cc >= 1) || cc > 43_200) throw new Error(`Enter between 1 and 43,200 ${BRAND.credit}.`);
+      await check();
       await ensureAllowance(s, s.cfg.contracts.ComputeCredit, escrow, parseUnits(String(cc), 18));
       await send(s, escrow, ABI.escrow, "topUp", [BigInt(jobId), BigInt(cc)]);
       await new Promise((r) => setTimeout(r, 2500));
@@ -196,10 +222,47 @@ function BudgetPanel({ s, acct, a, reload }: { s: Session; acct?: Account; a: Ac
           )}
           <Field
             label={budget ? `Add ${BRAND.credit}` : `${BRAND.credit} to lock`}
-            hint={Number.isFinite(cc) && cc > 0 ? `${num(cc, 0)} ${BRAND.credit} = $${(cc / 100).toFixed(2)}. Bonus credits are used first.` : undefined}
+            hint={
+              over
+                ? undefined
+                : cc > 0
+                  ? `${num(cc, 0)} ${BRAND.credit} = $${(cc / 100).toFixed(2)}. Bonus credits are used first.`
+                  : max === undefined
+                    ? "Reading your balance…"
+                    : max >= 1
+                      ? `Enter how many ${BRAND.credit} to ${budget ? "add" : "lock"}, up to ${num(max, 0)}.`
+                      : undefined
+            }
           >
-            <input className={inputCls} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))} placeholder="500" />
+            <div className="mb-2 flex items-center justify-between gap-3 text-[13px] text-muted">
+              <span>
+                Available in your wallet:{" "}
+                <span className="text-fg tabular-nums">{avail === undefined ? "…" : `${num(avail, 0)} ${BRAND.credit}`}</span>
+              </span>
+              <button
+                type="button"
+                className="rounded-md bg-white/[0.07] px-2 py-0.5 text-[12px] font-medium text-fg hover:bg-white/[0.12] disabled:opacity-40"
+                disabled={!max || max < 1}
+                onClick={() => setAmount(String(max))}
+              >
+                MAX
+              </button>
+            </div>
+            <input
+              className={clsx(inputCls, over && "!border-red-400/60")}
+              inputMode="numeric"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))}
+              placeholder={max && max >= 1 ? `Up to ${num(max, 0)}` : "0"}
+              aria-invalid={over}
+            />
           </Field>
+          {over && (
+            <Notice kind="error">
+              You have {num(avail!, 0)} {BRAND.credit} available, so {num(cc, 0)} is too much. Enter {num(avail!, 0)} or less, or buy more in Credits.
+            </Notice>
+          )}
+          {avail !== undefined && avail < 1 && <Notice kind="info">No {BRAND.credit} in this wallet yet. Buy some in the Credits tab first.</Notice>}
           {!budget && (
             <label className="flex items-start gap-2.5 text-[13px] text-muted">
               <input type="checkbox" className="mt-0.5 accent-[#2a5bf2]" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} />
@@ -211,7 +274,7 @@ function BudgetPanel({ s, acct, a, reload }: { s: Session; acct?: Account; a: Ac
           <div className="flex flex-wrap gap-2">
             {budget ? (
               <>
-                <Btn onClick={() => add(budget.jobId)} busy={a.busy === "ai-add"} disabled={!!a.busy}>
+                <Btn onClick={() => add(budget.jobId)} busy={a.busy === "ai-add"} disabled={!!a.busy || over || cc < 1}>
                   Add credits
                 </Btn>
                 <Btn variant="danger" onClick={() => close(budget.jobId)} busy={a.busy === "ai-close"} disabled={!!a.busy}>
@@ -219,7 +282,7 @@ function BudgetPanel({ s, acct, a, reload }: { s: Session; acct?: Account; a: Ac
                 </Btn>
               </>
             ) : (
-              <Btn onClick={lock} busy={a.busy === "ai-lock"} disabled={!acct.allowed || !!a.busy}>
+              <Btn onClick={lock} busy={a.busy === "ai-lock"} disabled={!acct.allowed || !!a.busy || over || cc < 1}>
                 Lock credits
               </Btn>
             )}

@@ -813,7 +813,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
               You need {num(Number(quote.cost) - spendable)} more {BRAND.credit} for this. Buy some in Credits, have someone send it to this wallet, or pick fewer hours.
             </Notice>
           )}
-          <Btn onClick={rent} busy={a.busy === "rent"} disabled={!sel} className="w-full">
+          <Btn onClick={rent} busy={a.busy === "rent"} disabled={!sel || (!!quote && spendable !== undefined && Number(quote.cost) > spendable)} className="w-full">
             Rent now
           </Btn>
           {a.msg && <Notice kind={a.msg.kind}>{a.msg.text}</Notice>}
