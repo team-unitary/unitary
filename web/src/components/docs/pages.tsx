@@ -1,6 +1,6 @@
 // All docs content. One entry per page; each page is a list of sections (the "On this page" list).
 import type { ReactNode } from "react";
-import { BRAND, CC_USES } from "@/lib/site";
+import { BRAND, CC_USES, TOKEN } from "@/lib/site";
 import { CONTRACTS, NETWORK, PAYMENT_TOKENS, addressUrl } from "@/lib/network";
 import { TokenLogo } from "@/components/app/TokenLogo";
 import { A, B, Callout, Cards, Code, H3, Mono, P, Steps, Table, UL } from "./kit";
@@ -894,7 +894,7 @@ export const DOCS: DocPage[] = [
     slug: "contracts",
     group: "Trust",
     title: "Networks and contracts",
-    summary: "The network, the contract addresses and the accepted tokens. Verify before you trust.",
+    summary: `The network, the contract addresses, the ${TOKEN.symbol} token and the accepted tokens. Verify before you trust.`,
     sections: [
       {
         id: "network",
@@ -923,6 +923,33 @@ export const DOCS: DocPage[] = [
             head={["Contract", "Address", "What it does"]}
             rows={CONTRACTS.map((c) => [c.name, <Addr key="a" a={c.address} />, c.role])}
           />
+        ),
+      },
+      {
+        id: "untr",
+        title: `The ${TOKEN.symbol} token`,
+        body: (
+          <>
+            <P>
+              {TOKEN.symbol} is the {N} token on {NETWORK.name}. This is its only contract address. Copy it from here and check it before you trade, since anyone can
+              create a token with the same name.
+            </P>
+            <Code title={`${TOKEN.symbol} contract address`}>{TOKEN.address}</Code>
+            <Table
+              head={["Setting", "Value"]}
+              rows={[
+                ["Name", N],
+                ["Symbol", <Mono key="s">{TOKEN.symbol}</Mono>],
+                ["Network", `${NETWORK.name} (chain ID ${NETWORK.chainId})`],
+                ["Explorer", <Addr key="a" a={TOKEN.address} />],
+                ["Where to buy", <A key="b" href={TOKEN.buyUrl}>{TOKEN.venue} launchpad</A>],
+              ]}
+            />
+            <Callout>
+              {TOKEN.symbol} and {CC} are two different tokens. {CC} is the compute credit with a fixed price of $0.01 and is what you spend on GPUs and agents.{" "}
+              {TOKEN.symbol} trades on the open market, so its price moves. Nothing in these docs is financial advice.
+            </Callout>
+          </>
         ),
       },
       {
