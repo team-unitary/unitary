@@ -87,6 +87,7 @@ export async function syncAiModels(ctx: Ctx): Promise<number> {
     raw = ((await res.json()) as { data: Raw[] }).data;
     await kvSet(ctx.db, "ai.catalog", JSON.stringify(raw.filter((r) => MODEL_IDS.some((id) => gatewayId(id) === r.id))));
   } catch (e) {
+    syncState.error = (e as Error).message.slice(0, 120);
     ctx.log("ai", "model catalog fetch failed, keeping the last one", { error: (e as Error).message });
     if (models.size) return models.size;
     const saved = await kvGet(ctx.db, "ai.catalog");
@@ -112,8 +113,39 @@ export async function syncAiModels(ctx: Ctx): Promise<number> {
     });
   }
   models = next;
+  syncState.at = Date.now();
+  if (next.size) syncState.error = undefined;
   ctx.log("ai", "models synced", { models: next.size, of: MODEL_IDS.length });
   return next.size;
+}
+
+/** When the catalog was last loaded and, if it is empty, why. Shown by the models endpoint so an outage is visible. */
+const syncState: { at?: number; error?: string } = {};
+export const aiSyncState = () => ({ ...syncState });
+
+/**
+ * Keep the catalog fresh. With no models yet (a failed first load), try again every 30 seconds instead of
+ * waiting a whole interval: otherwise one bad request at startup leaves AI models off for an hour.
+ */
+export function startAiModelSync(ctx: Ctx): () => void {
+  let stopped = false;
+  let timer: NodeJS.Timeout | undefined;
+  const tick = async () => {
+    if (stopped) return;
+    let n = 0;
+    try {
+      n = await syncAiModels(ctx);
+    } catch (e) {
+      syncState.error = (e as Error).message.slice(0, 120);
+      ctx.log("ai-models", "error", { error: (e as Error).message });
+    }
+    if (!stopped) timer = setTimeout(tick, n > 0 ? ctx.cfg.AI_MODEL_SYNC_INTERVAL_MS : Math.min(30_000, ctx.cfg.AI_MODEL_SYNC_INTERVAL_MS));
+  };
+  timer = setTimeout(tick, 0);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }
 
 /** Make sure the AI listing exists in the database and onchain at 1 CC per unit. */

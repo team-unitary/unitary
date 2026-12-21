@@ -12,7 +12,7 @@ import { revalidateKeys } from "./services/byok.ts";
 import { nodeMaintenance } from "./services/nodes.ts";
 import { mirrorMainnetPrices } from "./services/payments.ts";
 import { checkProviderFunding } from "./services/treasury.ts";
-import { aiAllowed, aiEnabled, ensureAiListing, syncAiModels } from "./services/ai.ts";
+import { aiAllowed, aiEnabled, ensureAiListing, startAiModelSync } from "./services/ai.ts";
 import { MAINNET_CHAIN_ID, productionChecks } from "./preflight.ts";
 
 /**
@@ -78,7 +78,7 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     stops.push(every(ctx, "nodes", 60_000, () => nodeMaintenance(ctx)));
     if (aiEnabled(ctx)) {
       await ensureAiListing(ctx).catch((e) => log("ai", "could not set the AI listing", { error: (e as Error).message }));
-      stops.push(every(ctx, "ai-models", cfg.AI_MODEL_SYNC_INTERVAL_MS, async () => void (await syncAiModels(ctx))));
+      stops.push(startAiModelSync(ctx));
     }
     stops.push(every(ctx, "provider-funding", 10 * 60_000, () => checkProviderFunding(ctx)));
     if (chain.deployment.payments?.mock && cfg.PRICE_MIRROR_RPC_URL) {

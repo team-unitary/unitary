@@ -11,7 +11,7 @@ import { requestStop } from "../services/jobs.ts";
 import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment, reportBenchmark } from "../services/nodes.ts";
 import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
-import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
+import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
 import { rpcFailed, assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
 
 declare module "fastify" {
@@ -443,6 +443,8 @@ export async function buildServer(ctx: Ctx) {
   /** OpenAI-style model list, with what each model costs in credits per 1M tokens (margin included). */
   app.get("/v1/ai/models", async () => ({
     object: "list",
+    // Only when the list is empty: whether AI models are switched on here and why the catalog did not load.
+    ...(listAiModels().length ? {} : { status: aiEnabled(ctx) ? { enabled: true, catalog: aiSyncState().error ?? "loading" } : { enabled: false } }),
     data: listAiModels().map((m) => ({
       id: m.id,
       object: "model",
