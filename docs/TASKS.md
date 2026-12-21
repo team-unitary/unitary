@@ -1,8 +1,37 @@
 # Tasks: USDG rewards for things done on Unitary
 
 A **Tasks** tab in the app lists a few things to do once. Each one pays a small USDG reward, onchain, straight to the
-user's wallet. Added 2026-12-21. It is built and tested locally. **It is not deployed anywhere yet**: the tab stays
-hidden until the contract is deployed and the backend has its signer key.
+user's wallet. Added 2026-12-21.
+
+| Where | Status |
+|---|---|
+| Testnet (chain 46630) | **Deployed 2026-12-22**, funded with 2,000 test USDG, verified on Sourcify. The tab shows on any backend started with `backend/.env.testnet` |
+| Mainnet (chain 4663) | **Not deployed.** Needs the founder's numbers, a signer key made by the team, the founder's yes for the deploy, and USDG from the treasury |
+
+The tab stays hidden wherever the contract is not deployed or the backend has no signer key.
+
+## Testnet deployment
+
+```
+TaskRewards   0x63ecfe69257a2623e9d1cf2245d0907be5b776a0
+USDG (mock)   0x27983bbeec1492aaf0d6967c914cbc427c4aebac
+Admin         0x6Ca0Cb305600A251A222b6AB82f93135254BD13C   (the testnet deployer)
+Claim signer  0x18c905DB74848aFfF7A60dC90270D8eEc7014e0F   (key in backend/.env.testnet, testnet only)
+Funding tx    0xdeab1e0a503dc34f2da5c557f93f0d2434d748914bec4092befb0d259f9acf94
+```
+
+| Limit | Value |
+|---|---|
+| Per claim | 5 USDG |
+| Per day | 200 USDG |
+| In total | 2,000 USDG |
+| Purchase gate on the testnet backend (`TASK_MIN_PURCHASE_USD`) | 10 USD |
+
+Checked on testnet after the deploy: the contract holds 2,000 USDG, the signer holds the claim role, a claim signed by
+the backend's key passes a simulated `claim`, and one signed by any other key is refused (`BadSignature`).
+
+To try it: `cd backend && npm run testnet`, run the web app against it, press **Get test tokens**, buy 10 USDG of
+credits, open **Tasks** and claim.
 
 ## What a user sees
 
@@ -55,7 +84,7 @@ Contract deploy (`contracts/.env.testnet` or `.env.mainnet`): `TASK_SIGNER_ADDRE
 `TASK_REWARDS_MAX_PER_CLAIM_USDG`, `TASK_REWARDS_DAILY_CAP_USDG`, `TASK_REWARDS_TOTAL_CAP_USDG` (whole USDG).
 The per-claim cap must be at least the largest reward in `TASK_REWARDS_USDG`.
 
-## Going live (not done yet)
+## Going live on mainnet (not done yet)
 
 1. Decide the rewards, the purchase gate and the three caps.
 2. Make a new key for the task signer (mainnet: by the team, not by a script). Put its **address** in the contracts

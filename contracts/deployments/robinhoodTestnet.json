@@ -23,7 +23,8 @@
     "MockMETA": "0xe6476a17841d016c074c11e329f05d6f3b1f51e0",
     "MockINTC": "0xc455d19dec91665e236869ba4bef08e45d52bae0",
     "MockWETH": "0xda1f659af303cc4342cfe6cba00118cbf207d698",
-    "MockUniswapV3": "0xe1e656801d7262f1c175992aed68091bc2631917"
+    "MockUniswapV3": "0xe1e656801d7262f1c175992aed68091bc2631917",
+    "TaskRewards": "0x63ecfe69257a2623e9d1cf2245d0907be5b776a0"
   },
   "payments": {
     "swapRouter": "0xe1e656801d7262f1c175992aed68091bc2631917",
@@ -92,6 +93,15 @@
     "settler": "0x556F3669634DE2A0b5e45Cf16Ff2bF366b220BC7",
     "bonusGranter": "0x3cEf47e38b85784E2E49fbFA49037c917197882d",
     "oracle": "0xB6e27C138acdc981ff1ef2A38e65edFE77102293",
-    "rateSetter": "0x9f22a02Fd46Fc2F39846c9C72DaB62DdF6efb049"
+    "rateSetter": "0x9f22a02Fd46Fc2F39846c9C72DaB62DdF6efb049",
+    "taskSigner": "0x18c905DB74848aFfF7A60dC90270D8eEc7014e0F"
+  },
+  "taskRewards": {
+    "deployedAt": "2026-12-21T18:32:27.014Z",
+    "limits": {
+      "maxPerClaim": "5000000",
+      "dailyCap": "200000000",
+      "totalCap": "2000000000"
+    }
   }
 }
