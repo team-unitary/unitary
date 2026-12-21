@@ -1,0 +1,90 @@
+{
+  "network": "robinhoodMainnet",
+  "chainId": 4663,
+  "deployedAt": "2026-12-21T03:33:40.189Z",
+  "startBlock": "143056791",
+  "contracts": {
+    "USDG": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+    "ComputeCredit": "0xad0dec421fb1d92f8cd4261f8ca9cd963a1e00b3",
+    "PricingConfig": "0x9fa34a14cadfa0582e33e194175d959b13dc1e26",
+    "BonusLedger": "0x5100634fa6c9e415a9dd377f72283dbf36c8926f",
+    "SupplierRegistry": "0x4d04e97da2c00e3451651d458e461907068ed35b",
+    "CreditVault": "0x635be545177a580fa98442c3e1cf46b92db87dc8",
+    "PaymentRouter": "0x3e72c12c1bf65f160a89f39f1aefca053c27d0ec",
+    "PayoutVault": "0x417defeeeeac73b928b24279bbfdee13dc01cc8c",
+    "JobEscrow": "0xf9c05bd562d398497d2fecb6326dbe53a4c0525d"
+  },
+  "payments": {
+    "swapRouter": "0xcaf681a66d020601342297493863e78c959e5cb2",
+    "quoter": "0x33e885ed0ec9bf04ecfb19341582aadcb4c8a9e7",
+    "weth": "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+    "feeTiers": [
+      500,
+      3000,
+      10000
+    ],
+    "tokens": [
+      {
+        "symbol": "TSLA",
+        "name": "Tesla",
+        "address": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+        "decimals": 18
+      },
+      {
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "address": "0x12f190a9F9d7D37a250758b26824B97CE941bF54",
+        "decimals": 18
+      },
+      {
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "address": "0xe93237C50D904957Cf27E7B1133b510C669c2e74",
+        "decimals": 18
+      },
+      {
+        "symbol": "NVDA",
+        "name": "NVIDIA",
+        "address": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+        "decimals": 18
+      },
+      {
+        "symbol": "ANT",
+        "name": "Anthropic",
+        "address": "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373",
+        "decimals": 18
+      },
+      {
+        "symbol": "GOOGL",
+        "name": "Alphabet",
+        "address": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+        "decimals": 18
+      },
+      {
+        "symbol": "META",
+        "name": "Meta",
+        "address": "0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35",
+        "decimals": 18
+      },
+      {
+        "symbol": "INTC",
+        "name": "Intel",
+        "address": "0xc72b96e0E48ecd4DC75E1e45396e26300BC39681",
+        "decimals": 18
+      }
+    ],
+    "mock": false
+  },
+  "caps": {
+    "depositCapUsdg": "5000",
+    "maxPurchaseUsdg": "100"
+  },
+  "roles": {
+    "admin": "0x89c2a012392f09dbaf9cf03eda5d17994d4214f9",
+    "treasury": "0x0791591E2Dac15fA9c41970e4fC05CBb80Ba6749",
+    "settler": "0x594559334eD301B226D2782f668Cc7F8bedEB35B",
+    "bonusGranter": "0x58E65a4aE84f8bC713BEC3Cd9474B579E2150358",
+    "oracle": "0xAA680ad656855ab3E9d6171ec3bAA79248A0D7a5",
+    "rateSetter": "0x9beBB4461507aBAe1f26fea9bAe9bA790E6470e9"
+  }
+}
