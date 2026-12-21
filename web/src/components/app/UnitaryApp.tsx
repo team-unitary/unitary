@@ -33,6 +33,7 @@ import { AiModelsTab } from "./AiModels";
 import { detectGpu, matchGpu, type DetectedGpu } from "@/lib/gpu-detect";
 import { CreditHistory } from "./CreditHistory";
 import { Deposit } from "./Deposit";
+import { TokenLogo } from "./TokenLogo";
 import { MyGpusTab } from "./MyGpus";
 import { EarnGuide, RentGuide } from "./Guides";
 import type { WalletCtl } from "./PrivyWallet";
@@ -1255,7 +1256,12 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           <div className="flex flex-col rounded-[14px] border border-cyan/40 bg-lp-blue/[0.12] p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[14px] font-medium">Get paid in {BRAND.credit} (+{bonusPct}%)</span>
+              <span className="flex items-center gap-2 text-[14px] font-medium">
+                <span className="inline-grid size-[22px] shrink-0 place-items-center rounded-full bg-lp-blue ring-1 ring-white/10">
+                  <LogoMark className="h-[9px] w-auto text-white" />
+                </span>
+                Get paid in {BRAND.credit} (+{bonusPct}%)
+              </span>
               <Badge tone="ok">Instant</Badge>
             </div>
             <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
@@ -1271,7 +1277,10 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           </div>
           <div className="flex flex-col rounded-[14px] border border-transparent bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[14px] font-medium">Get paid in USDG</span>
+              <span className="flex items-center gap-2 text-[14px] font-medium">
+                <TokenLogo symbol="USDG" size={22} />
+                Get paid in USDG
+              </span>
               <Badge tone="ok">{noHold ? "Instant" : `Live · ${holdLabel} hold`}</Badge>
             </div>
             <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
@@ -1288,7 +1297,10 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           </div>
           <div className="flex flex-col rounded-[14px] border border-transparent bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[14px] font-medium">Get paid in UNTR</span>
+              <span className="flex items-center gap-2 text-[14px] font-medium">
+                <TokenLogo symbol="UNTR" size={22} />
+                Get paid in UNTR
+              </span>
               <Badge tone={untrLive ? "ok" : "info"}>{untrLive ? "Market price" : "Opening soon"}</Badge>
             </div>
             <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
@@ -1367,7 +1379,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
                   {!found.name
                     ? "Your browser does not share the GPU model, so pick it from the list below."
                     : found.nvidia
-                      ? "This NVIDIA model is not accepted yet. If you have another GPU, pick it from the list below."
+                      ? "This NVIDIA model is not accepted: it is older or smaller than what renters need. The list starts at RTX 20-series and 30-series cards and datacenter GPUs. If you have another GPU, pick it below."
                       : found.os === "phone"
                         ? "This is a phone or tablet. Open this page on the computer that has the NVIDIA GPU, or pick its model below."
                         : "Only NVIDIA GPUs can be listed. If your GPU is in another machine, open this page there or pick its model below."}
