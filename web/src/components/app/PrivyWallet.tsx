@@ -6,7 +6,7 @@
 import { PrivyProvider, useConnectWallet, usePrivy, type ConnectedWallet } from "@privy-io/react-auth";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Address, EIP1193Provider } from "viem";
-import { PRIVY_APP_ID, chainFrom, connect, friendlyError, signOut, type AppConfig, type Session } from "@/lib/unitary";
+import { PRIVY_APP_ID, chainFrom, connect, friendlyError, restore, signOut, type AppConfig, type Session } from "@/lib/unitary";
 
 export type WalletCtl = {
   s?: Session;
@@ -31,6 +31,23 @@ function useHasWallet() {
   return found;
 }
 
+/** Every wallet extension in this browser (EIP-6963 announcements, plus a legacy window.ethereum). */
+async function installedProviders(): Promise<EIP1193Provider[]> {
+  const found = new Set<EIP1193Provider>();
+  const seen = (e: Event) => {
+    const p = (e as CustomEvent<{ provider?: EIP1193Provider }>).detail?.provider;
+    if (p) found.add(p);
+  };
+  window.addEventListener("eip6963:announceProvider", seen);
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+  // Extensions answer at once when already injected; the short wait covers ones still loading.
+  await new Promise((r) => setTimeout(r, 300));
+  window.removeEventListener("eip6963:announceProvider", seen);
+  const legacy = (window as { ethereum?: EIP1193Provider }).ethereum;
+  if (legacy) found.add(legacy);
+  return [...found];
+}
+
 function Controller({ cfg, children }: { cfg: AppConfig; children: (w: WalletCtl) => ReactNode }) {
   const { ready } = usePrivy();
   const hasWallet = useHasWallet();
@@ -38,6 +55,25 @@ function Controller({ cfg, children }: { cfg: AppConfig; children: (w: WalletCtl
   const [connecting, setConnecting] = useState(false);
   const [err, setErr] = useState<string>();
   const [picked, setPicked] = useState<ConnectedWallet>();
+  const [restoring, setRestoring] = useState(true);
+
+  // After a reload, bring the previous sign-in back silently so the user doesn't connect again.
+  useEffect(() => {
+    let live = true;
+    void installedProviders()
+      .then((providers) => restore(cfg, providers))
+      .then((prev) => {
+        // A wallet the user connected by hand in the meantime wins.
+        if (live && prev) setS((cur) => cur ?? prev);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (live) setRestoring(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [cfg]);
 
   const { connectWallet } = useConnectWallet({
     onSuccess: ({ wallet }) => {
@@ -68,7 +104,7 @@ function Controller({ cfg, children }: { cfg: AppConfig; children: (w: WalletCtl
 
   return children({
     s,
-    connecting: connecting || !ready,
+    connecting: connecting || !ready || restoring,
     err,
     connect: () => {
       setErr(undefined);

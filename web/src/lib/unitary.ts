@@ -139,25 +139,33 @@ export type Session = { address: Address; wallet: WalletClient; pub: PublicClien
 /** Public Privy app id (safe in the browser). Override per deployment with NEXT_PUBLIC_PRIVY_APP_ID. */
 export const PRIVY_APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmxwqxog5008s0hl28a2r8zbt";
 
+/** Put the wallet on Unitary's chain, adding the chain first if the wallet doesn't know it. No prompt when it is already there. */
+async function ensureChain(wallet: WalletClient, chain: Chain) {
+  if ((await wallet.getChainId()) === chain.id) return;
+  try {
+    await wallet.switchChain({ id: chain.id });
+  } catch {
+    await wallet.addChain({ chain });
+    await wallet.switchChain({ id: chain.id });
+  }
+}
+
+function sessionFor(cfg: AppConfig, provider: EIP1193Provider, address: Address): Session {
+  const chain = chainFrom(cfg);
+  const wallet = createWalletClient({ account: address, chain, transport: custom(provider) });
+  const pub = createPublicClient({ chain, transport: http(cfg.chain.rpcUrl) }) as PublicClient;
+  return { address, wallet, pub, cfg, chain };
+}
+
 /**
  * Sign in with the wallet the user picked (its EIP-1193 provider comes from the Privy wallet picker):
  * switch it to the right chain, then one free signature for the Unitary session.
  */
 export async function connect(cfg: AppConfig, provider: EIP1193Provider, picked?: Address): Promise<Session> {
-  const chain = chainFrom(cfg);
   const accounts = (await provider.request({ method: "eth_requestAccounts" })) as Address[];
   const address = getAddress(accounts.find((a) => a.toLowerCase() === picked?.toLowerCase()) ?? accounts[0]);
-  const wallet = createWalletClient({ account: address, chain, transport: custom(provider) });
-  const current = await wallet.getChainId();
-  if (current !== chain.id) {
-    try {
-      await wallet.switchChain({ id: chain.id });
-    } catch {
-      await wallet.addChain({ chain });
-      await wallet.switchChain({ id: chain.id });
-    }
-  }
-  const pub = createPublicClient({ chain, transport: http(cfg.chain.rpcUrl) }) as PublicClient;
+  const s = sessionFor(cfg, provider, address);
+  await ensureChain(s.wallet, s.chain);
 
   const existing = localStorage.getItem(TOKEN_KEY);
   let ok = false;
@@ -167,11 +175,29 @@ export async function connect(cfg: AppConfig, provider: EIP1193Provider, picked?
   }
   if (!ok) {
     const n = await api<{ nonce: string; message: string }>("/v1/auth/nonce", { body: { address } });
-    const signature = await wallet.signMessage({ account: address, message: n.message });
+    const signature = await s.wallet.signMessage({ account: address, message: n.message });
     const v = await api<{ token: string }>("/v1/auth/verify", { body: { nonce: n.nonce, signature } });
     localStorage.setItem(TOKEN_KEY, v.token);
   }
-  return { address, wallet, pub, cfg, chain };
+  return s;
+}
+
+/**
+ * Bring back the last sign-in after a reload, with no wallet popup and no signature. Works while the
+ * saved Unitary session is still valid and one of the browser's wallets still exposes that same
+ * address to this site (`eth_accounts` never prompts). Anything else returns undefined and the user
+ * connects as usual.
+ */
+export async function restore(cfg: AppConfig, providers: EIP1193Provider[]): Promise<Session | undefined> {
+  if (!localStorage.getItem(TOKEN_KEY)) return undefined;
+  const me = await api<Me>("/v1/me").catch(() => undefined);
+  if (!me) return undefined;
+  for (const provider of providers) {
+    const accounts = (await provider.request({ method: "eth_accounts" }).catch(() => [])) as Address[];
+    const match = accounts.find((a) => a.toLowerCase() === me.wallet.toLowerCase());
+    if (match) return sessionFor(cfg, provider, getAddress(match));
+  }
+  return undefined;
 }
 
 export function signOut() {
@@ -179,6 +205,8 @@ export function signOut() {
 }
 
 export async function send(s: Session, address: Address, abi: readonly unknown[], functionName: string, args: unknown[]) {
+  // A restored session skips the chain switch on page load, so make sure of it before the wallet signs.
+  await ensureChain(s.wallet, s.chain);
   const hash = await s.wallet.writeContract({ address, abi: abi as never, functionName, args: args as never, account: s.address, chain: s.chain });
   const receipt = await s.pub.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`Transaction failed: ${hash}`);
