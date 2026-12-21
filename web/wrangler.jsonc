@@ -6,5 +6,10 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "unitary-web" }],
+  // The domain's own DNS records stay as they are (proxied); these routes send its traffic to this Worker.
+  "routes": [
+    { "pattern": "unitary.cloud/*", "zone_name": "unitary.cloud" },
+    { "pattern": "www.unitary.cloud/*", "zone_name": "unitary.cloud" }
+  ],
   "observability": { "enabled": true }
 }

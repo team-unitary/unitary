@@ -64,12 +64,21 @@ export class Backend extends DurableObject<Env> {
 
   private async start(): Promise<void> {
     const c = this.ctx.container!;
+    const env: Record<string, string> = { PORT: String(PORT), HOST: "0.0.0.0" };
+    for (const k of PASS_THROUGH) {
+      const v = this.env[k];
+      if (typeof v === "string" && v !== "") env[k] = v;
+    }
+    // A container keeps the settings it was started with. After a deploy that changed any setting, restart it
+    // once so the new values apply (this object is recreated on every deploy, so the check runs then).
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(env)));
+    const envHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (c.running && (await this.ctx.storage.get<string>("envHash")) !== envHash) {
+      console.log("settings changed: restarting the backend container");
+      await c.destroy();
+    }
     if (!c.running) {
-      const env: Record<string, string> = { PORT: String(PORT), HOST: "0.0.0.0" };
-      for (const k of PASS_THROUGH) {
-        const v = this.env[k];
-        if (typeof v === "string" && v !== "") env[k] = v;
-      }
+      await this.ctx.storage.put("envHash", envHash);
       c.start({ image: c.images.base, instance: "basic", enableInternet: true, env });
       c.monitor()
         .then(() => console.log("backend container exited"))

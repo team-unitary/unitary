@@ -3,6 +3,7 @@
   "name": "unitary-api",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-19",
+  "routes": [{ "pattern": "api.unitary.cloud", "custom_domain": true }],
   "observability": { "enabled": true },
   // Keep the backend awake and restart it if it ever stopped.
   "triggers": { "crons": ["* * * * *"] },

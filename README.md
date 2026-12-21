@@ -156,9 +156,9 @@ Working and tested locally: contracts (16 tests), full backend loop (15 e2e chec
 
 Live on Robinhood Chain testnet: all contracts deployed; smoke test passes 7 checks on real blocks (sign-in, faucet, 2 TSLA deposit credited exactly at the Review price, USDG and ETH deposits, H100 rent, stop, refund).
 
-Mainnet (chain 4663): contracts deployed on 2026-12-21 with launch limits (total deposits $5,000, $100 per deposit, minimum $2). Addresses: `contracts/deployments/robinhoodMainnet.json`. The mainnet backend is not live yet.
+Mainnet (chain 4663): contracts deployed on 2026-12-21 with launch limits (total deposits $5,000, $100 per deposit, minimum $2). Addresses: `contracts/deployments/robinhoodMainnet.json`. Live at https://unitary.cloud (web) and https://api.unitary.cloud (backend), both on Cloudflare.
 
-Not yet done: the node agent on a real GPU, hosting, the mainnet backend, admin and treasury on a multisig, and a contract audit.
+Not yet done: the node agent on a real GPU, admin and treasury on a multisig, and a contract audit.
 
 ## License and security
 
