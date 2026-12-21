@@ -1,32 +1,26 @@
-import { Navbar } from "@/components/sections/Navbar";
-import { MobileDock } from "@/components/sections/MobileDock";
-import { Hero } from "@/components/sections/Hero";
-import { Bento, HowItWorks, Rails } from "@/components/sections/Product";
-import { Marketplace, PayWithAnything } from "@/components/sections/Pricing";
-import { Developers } from "@/components/sections/Developers";
-import { Earn, Receipts } from "@/components/sections/Earn";
-import { Compare, FAQ, FinalCTA, Footer } from "@/components/sections/Closing";
+import { Assets, Hero, Nav } from "@/components/landing/Top";
+import { Flow, Pay, Showcase, Stats, Uses } from "@/components/landing/Product";
+import { Cta, Developers, Earn, Faq, Footer, Pricing } from "@/components/landing/Bottom";
 
 export default function Home() {
   return (
-    <>
-      <Navbar />
+    <div className="lp">
+      <Nav />
       <main>
         <Hero />
-        <Rails />
-        <HowItWorks />
-        <Bento />
-        <PayWithAnything />
-        <Marketplace />
+        <Assets />
+        <Uses />
+        <Showcase />
+        <Flow />
+        <Stats />
+        <Pay />
+        <Pricing />
         <Developers />
         <Earn />
-        <Receipts />
-        <Compare />
-        <FAQ />
-        <FinalCTA />
+        <Faq />
+        <Cta />
       </main>
       <Footer />
-      <MobileDock />
-    </>
+    </div>
   );
 }
