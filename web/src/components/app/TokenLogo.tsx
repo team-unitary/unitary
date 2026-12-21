@@ -1,6 +1,7 @@
 // Small logo badge for a payment token, so each stock is recognisable at a glance.
 // Glyphs are from Simple Icons (CC0). Tokens without one get an initial badge.
-// Note: the chain registry only offers one shared operator logo for every stock token, which we do not show.
+// ETH carries the chain's own mark as a small corner badge (the image the chain registry publishes), approved by the founder:
+// it tells users this is ETH on Robinhood Chain. Stock tokens keep their company logo.
 import clsx from "clsx";
 
 const MARKS: Record<string, { title: string; bg: string; fg: string; path: string }> = {
@@ -24,11 +25,28 @@ export function TokenLogo({ symbol, size = 24, className }: { symbol: string; si
   const m = MARKS[symbol];
   const box = clsx("inline-grid shrink-0 place-items-center rounded-full ring-1 ring-white/10", className);
   if (m) {
+    const onChain = symbol === "ETH";
+    const badge = Math.max(9, Math.round(size * 0.46));
     return (
-      <span className={box} style={{ width: size, height: size, background: m.bg }} role="img" aria-label={`${m.title} logo`}>
+      <span
+        className={clsx(box, onChain && "relative")}
+        style={{ width: size, height: size, background: m.bg }}
+        role="img"
+        aria-label={onChain ? `${m.title} on Robinhood Chain logo` : `${m.title} logo`}
+      >
         <svg viewBox="0 0 24 24" width={size * 0.58} height={size * 0.58} fill={m.fg} aria-hidden>
           <path d={m.path} />
         </svg>
+        {onChain && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src="/tokens/robinhood-chain.png"
+            alt=""
+            width={badge}
+            height={badge}
+            className="absolute -right-[16%] bottom-0 rounded-full ring-[1.5px] ring-[#0f1011]"
+          />
+        )}
       </span>
     );
   }
