@@ -12,6 +12,7 @@ import { revalidateKeys } from "./services/byok.ts";
 import { nodeMaintenance } from "./services/nodes.ts";
 import { mirrorMainnetPrices } from "./services/payments.ts";
 import { checkProviderFunding } from "./services/treasury.ts";
+import { aiAllowed, aiEnabled, ensureAiListing, syncAiModels } from "./services/ai.ts";
 import { MAINNET_CHAIN_ID, productionChecks } from "./preflight.ts";
 
 export type App = { ctx: Ctx; url: string; stop: () => Promise<void> };
@@ -40,6 +41,10 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     log("app", "WARNING: the faucet is on and paid providers are open to every wallet: anyone can rent real GPUs with free test tokens. Set REAL_PROVIDER_WALLETS, or do not expose this backend publicly.");
   }
 
+  if (aiEnabled(ctx) && !aiAllowed(ctx, "*") && !cfg.AI_ALLOWED_WALLETS.trim()) {
+    log("app", "AI models: the gateway key is set but the faucet is on and AI_ALLOWED_WALLETS is empty, so no wallet may use them. List tester wallets in AI_ALLOWED_WALLETS.");
+  }
+
   const stops: Array<() => void> = [];
   if (opts.workers !== false) {
     // Catch up with the chain before metering/orchestrating so no worker acts on stale state.
@@ -51,6 +56,10 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     stops.push(every(ctx, "bonus-retry", 5 * 60_000, () => retryFailedBonuses(ctx)));
     stops.push(every(ctx, "key-revalidate", 3600_000, () => revalidateKeys(ctx)));
     stops.push(every(ctx, "nodes", 60_000, () => nodeMaintenance(ctx)));
+    if (aiEnabled(ctx)) {
+      await ensureAiListing(ctx).catch((e) => log("ai", "could not set the AI listing", { error: (e as Error).message }));
+      stops.push(every(ctx, "ai-models", cfg.AI_MODEL_SYNC_INTERVAL_MS, async () => void (await syncAiModels(ctx))));
+    }
     stops.push(every(ctx, "provider-funding", 10 * 60_000, () => checkProviderFunding(ctx)));
     if (chain.deployment.payments?.mock && cfg.PRICE_MIRROR_RPC_URL) {
       stops.push(every(ctx, "price-mirror", cfg.PRICE_MIRROR_INTERVAL_MS, () => mirrorMainnetPrices(ctx)));

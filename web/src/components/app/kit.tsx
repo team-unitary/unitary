@@ -2,7 +2,8 @@
 // Small UI kit for the app screens, matching the landing page's glass style.
 import clsx from "clsx";
 import { motion } from "motion/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { friendlyError } from "@/lib/unitary";
 import { haptic } from "@/components/ui/Button";
 
 export function Panel({ title, sub, children, className, right }: { title?: string; sub?: string; children: ReactNode; className?: string; right?: ReactNode }) {
@@ -158,4 +159,23 @@ export function Skeleton({ rows = 3, label = "Loading" }: { rows?: number; label
       ))}
     </div>
   );
+}
+
+/** Runs one user action at a time and keeps its result or error to show. */
+export function useAction() {
+  const [busy, setBusy] = useState<string>();
+  const [msg, setMsg] = useState<{ kind: "ok" | "error" | "info"; text: ReactNode }>();
+  const run = async (name: string, fn: () => Promise<ReactNode | void>) => {
+    setBusy(name);
+    setMsg(undefined);
+    try {
+      const r = await fn();
+      if (r) setMsg({ kind: "ok", text: r });
+    } catch (e) {
+      setMsg({ kind: "error", text: friendlyError(e) });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  return { busy, msg, setMsg, run };
 }

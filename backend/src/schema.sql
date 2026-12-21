@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS listings (
 CREATE TABLE IF NOT EXISTS job_specs (
   spec_ref TEXT PRIMARY KEY,            -- bytes32 hex passed to openJob
   wallet TEXT NOT NULL,
-  kind TEXT NOT NULL,                   -- gpu | agent
+  kind TEXT NOT NULL,                   -- gpu | agent | ai
   listing_id TEXT NOT NULL,
   image TEXT,
   template TEXT,
@@ -202,3 +202,35 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS notifications_wallet ON notifications (wallet);
+
+-- AI models. A job on the AI listing is a prepaid budget: one unit ("minute" onchain) is 1 CC.
+CREATE TABLE IF NOT EXISTS ai_budgets (
+  job_id BIGINT PRIMARY KEY,
+  spent_micro NUMERIC NOT NULL DEFAULT 0,   -- micro-CC used so far (1 CC = 1,000,000)
+  settled_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id TEXT PRIMARY KEY,
+  job_id BIGINT NOT NULL,
+  wallet TEXT NOT NULL,
+  model TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_micro NUMERIC NOT NULL,              -- what the user was charged, micro-CC
+  basis TEXT NOT NULL,                      -- usage | estimate | gateway (how the cost was determined)
+  generation_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ai_usage_wallet ON ai_usage (wallet, created_at);
+
+CREATE TABLE IF NOT EXISTS ai_keys (
+  id TEXT PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  last4 TEXT NOT NULL,
+  label TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  revoked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS ai_keys_wallet ON ai_keys (wallet);

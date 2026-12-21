@@ -7,7 +7,7 @@ Status as of 2026-12-20. Everything below is in this repo; secrets are not (see 
 | Part | Status |
 |---|---|
 | Smart contracts (`contracts/`) | Done. 16 tests pass. Deployed on Robinhood Chain **testnet**. |
-| Backend API + workers (`backend/`) | Done. 15-step end-to-end test passes on a local chain; 7-step smoke test passes on real testnet. |
+| Backend API + workers (`backend/`) | Done. 17-step end-to-end test passes on a local chain; 7-step smoke test passes on real testnet. |
 | Web app (`web/`, route `/app`) | Done: wallet connect, buy credits (Review screen with locked price), send CC, rent GPU, my jobs, API keys, earn (list your GPU). Landing page at `/`. Restyle pending (the team will give a reference site; copy style only). |
 | SDK (`sdk/`) | Done, used by the e2e test. Not published to npm yet. |
 | Node agent (`node-agent/`) | Done in dry-run. Not yet run on a real GPU box. |

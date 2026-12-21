@@ -7,6 +7,7 @@ import { MockProvider } from "./providers/mock.ts";
 import { RunPodProvider } from "./providers/runpod.ts";
 import { ShadeformProvider } from "./providers/shadeform.ts";
 import { CommunityProvider } from "./providers/community.ts";
+import { AiProvider } from "./providers/ai.ts";
 
 export type Ctx = {
   cfg: Config;
@@ -30,6 +31,8 @@ export function buildProviders(cfg: Config, db: Db): Map<string, ProviderAdapter
     } else if (p === "community") out.set(p, new CommunityProvider(db, cfg.NODE_OFFLINE_AFTER_MS));
     else throw new Error(`Unknown provider "${p}"`);
   }
+  // AI models are on whenever the gateway key is set; they are not part of PROVIDERS (no machines, no GPU listings).
+  if (cfg.AI_GATEWAY_API_KEY) out.set("ai", new AiProvider(cfg.AI_GATEWAY_URL, cfg.AI_GATEWAY_API_KEY));
   if (!out.has("community")) out.set("community", new CommunityProvider(db, cfg.NODE_OFFLINE_AFTER_MS));
   return out;
 }

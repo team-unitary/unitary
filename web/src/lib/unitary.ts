@@ -30,6 +30,7 @@ export const ABI = {
   vault: parseAbi(["function buyWithUSDG(uint256 usdgAmount) returns (uint256)", "function minPurchase() view returns (uint256)"]),
   escrow: parseAbi([
     "function openJob(bytes32 listingId, uint64 maxMinutes, bytes32 specRef) returns (uint256)",
+    "function topUp(uint256 jobId, uint64 mins)",
     "function requestClose(uint256 jobId)",
     "function forceClose(uint256 jobId)",
     "event JobOpened(uint256 indexed jobId, address indexed user, bytes32 indexed listingId, bytes32 specRef, uint256 nodeId, uint256 ratePerMinute, uint64 maxMinutes, uint256 bonusLocked, uint256 ccLocked)",
@@ -56,6 +57,8 @@ export type AppConfig = {
   economics?: { supplierShareBps: number; ccPayoutBonusBps: number; usdgHoldSeconds: number };
   llmProviders: Array<{ id: string; label: string }>;
   faucet?: boolean;
+  /** AI models (LLM inference paid with credits) are on for this deployment. */
+  aiModels?: boolean;
 };
 export type Listing = {
   listingId: Hex;
@@ -107,10 +110,16 @@ export async function api<T>(path: string, opts: { body?: unknown; method?: stri
     },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
   if (res.status === 401) localStorage.removeItem(TOKEN_KEY);
-  if (!res.ok) throw new ApiError(res.status, data.error ?? res.statusText);
+  if (!res.ok) throw new ApiError(res.status, (typeof data.error === "object" ? data.error?.message : data.error) ?? res.statusText);
   return data as T;
+}
+
+/** Authorization header for calls made outside api() (streaming). */
+export function authHeader(): Record<string, string> {
+  const token = typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null;
+  return token ? { authorization: `Bearer ${token}` } : {};
 }
 
 export function chainFrom(cfg: AppConfig): Chain {

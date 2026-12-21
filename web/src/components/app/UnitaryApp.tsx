@@ -17,7 +17,6 @@ import {
   economics,
   ensureAllowance,
   fmt,
-  friendlyError,
   jobIdFrom,
   nodeIdFrom,
   send,
@@ -28,16 +27,18 @@ import {
   type Me,
   type Session,
 } from "@/lib/unitary";
-import { Badge, Btn, Field, Notice, Panel, Skeleton, Stat, inputCls } from "./kit";
+import { Badge, Btn, Field, Notice, Panel, Skeleton, Stat, inputCls, useAction } from "./kit";
+import { AiModelsTab } from "./AiModels";
 import { Deposit } from "./Deposit";
 import type { WalletCtl } from "./PrivyWallet";
 
-type Tab = "credits" | "rent" | "jobs" | "keys" | "earn";
+type Tab = "credits" | "rent" | "ai" | "jobs" | "keys" | "earn";
 const ic = { stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 // `short` and `icon` are for the phone tab bar.
 const TABS: Array<{ id: Tab; label: string; short: string; icon: ReactNode }> = [
   { id: "credits", label: "Credits", short: "Credits", icon: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM14.6 9.4a3 3 0 100 5.2" {...ic} /> },
   { id: "rent", label: "Rent", short: "Rent", icon: <path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" {...ic} /> },
+  { id: "ai", label: "AI models", short: "AI", icon: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" {...ic} /> },
   { id: "jobs", label: "My jobs", short: "Jobs", icon: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...ic} /> },
   { id: "keys", label: "API keys", short: "Keys", icon: <path d="M8 11a4 4 0 100 8 4 4 0 000-8zM11 12.5L20 4M16.5 7.5l2.5 2.5" {...ic} /> },
   { id: "earn", label: "Earn", short: "Earn", icon: <path d="M4 17l5-5 4 3 7-8M15 7h5v5" {...ic} /> },
@@ -80,6 +81,8 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
   const err = w?.err;
   const doConnect = () => w?.connect();
   const [tab, setTab] = useState<Tab>("credits");
+  // AI models show only where the backend has them on.
+  const tabs = TABS.filter((t) => t.id !== "ai" || cfg?.aiModels);
   const [me, setMe] = useState<Me>();
   const [bal, setBal] = useState<Bal>();
   const [listings, setListings] = useState<Listing[]>();
@@ -255,7 +258,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
           )}
 
           <nav className="glass mt-6 hidden gap-1 overflow-x-auto rounded-full p-1 md:flex" aria-label="App sections">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 onClick={() => pick(t.id)}
@@ -271,6 +274,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
             <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }} className="mt-4 md:mt-6">
               {tab === "credits" && <CreditsTab s={s} bal={bal} onChange={refresh} focusSend={sendFocus} onSendFocused={() => setSendFocus(false)} />}
               {tab === "rent" && <RentTab s={s} listings={listings} spendable={spendable} onRented={() => { void refresh(); setTab("jobs"); }} />}
+              {tab === "ai" && <AiModelsTab s={s} onChange={refresh} />}
               {tab === "jobs" && <JobsTab s={s} onChange={refresh} />}
               {tab === "keys" && <KeysTab s={s} onChange={refresh} />}
               {tab === "earn" && <EarnTab s={s} onChange={refresh} />}
@@ -282,9 +286,10 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
             <div aria-hidden className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-ink via-ink/80 to-transparent" />
             <nav
               aria-label="App sections"
-              className="glass glass-strong pointer-events-auto relative mx-3 mb-[max(12px,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 rounded-[26px] p-1.5"
+              className="glass glass-strong pointer-events-auto relative mx-3 mb-[max(12px,env(safe-area-inset-bottom))] grid gap-1 rounded-[26px] p-1.5"
+              style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
             >
-              {TABS.map((t) => {
+              {tabs.map((t) => {
                 const on = tab === t.id;
                 return (
                   <button
@@ -430,24 +435,6 @@ function Hero({ onConnect, busy, ready }: { onConnect: () => void; busy: boolean
       </p>
     </div>
   );
-}
-
-function useAction() {
-  const [busy, setBusy] = useState<string>();
-  const [msg, setMsg] = useState<{ kind: "ok" | "error" | "info"; text: React.ReactNode }>();
-  const run = async (name: string, fn: () => Promise<React.ReactNode | void>) => {
-    setBusy(name);
-    setMsg(undefined);
-    try {
-      const r = await fn();
-      if (r) setMsg({ kind: "ok", text: r });
-    } catch (e) {
-      setMsg({ kind: "error", text: friendlyError(e) });
-    } finally {
-      setBusy(undefined);
-    }
-  };
-  return { busy, msg, setMsg, run };
 }
 
 function TxLink({ cfg, hash, children = "View transaction" }: { cfg: AppConfig; hash?: string | null; children?: React.ReactNode }) {
@@ -879,11 +866,11 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
               <div className="flex items-center gap-3">
                 <span className="font-mono text-[13px] text-muted">#{j.jobId}</span>
                 <span className="text-[15px] font-medium">{j.gpu ?? "GPU"}</span>
-                <Badge tone="dim">{j.kind === "agent" ? "Agent" : "GPU"}</Badge>
+                <Badge tone="dim">{j.kind === "agent" ? "Agent" : j.kind === "ai" ? "Budget" : "GPU"}</Badge>
                 <Badge tone={STATUS_TONE[j.status] ?? "dim"}>{j.status}</Badge>
               </div>
               <div className="flex gap-2">
-                {j.status === "running" && (
+                {j.status === "running" && j.kind !== "ai" && (
                   <Btn variant="glass" onClick={() => showAccess(j.jobId)} busy={a.busy === `acc${j.jobId}`}>
                     Connect
                   </Btn>
@@ -900,7 +887,9 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
             </div>
             <div className="mt-2 flex flex-wrap justify-between gap-2 text-[13px] text-muted">
               <span>
-                {j.usedMinutes.toLocaleString()} / {j.maxMinutes.toLocaleString()} min · {num(Number(j.ccPerHour) / 60, 3)} {BRAND.credit}/min ({num(j.ccPerHour)} {BRAND.credit}/h)
+                {j.kind === "ai"
+                  ? `${j.usedMinutes.toLocaleString()} / ${j.maxMinutes.toLocaleString()} ${BRAND.credit} used`
+                  : `${j.usedMinutes.toLocaleString()} / ${j.maxMinutes.toLocaleString()} min · ${num(Number(j.ccPerHour) / 60, 3)} ${BRAND.credit}/min (${num(j.ccPerHour)} ${BRAND.credit}/h)`}
                 {j.autoRenew && " · auto-renew"}
               </span>
               {j.status === "closed" && (

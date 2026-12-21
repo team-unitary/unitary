@@ -106,6 +106,7 @@ Why it is different: one prepaid credit that works across providers, can be boug
 | 12 | Notifications | In app | Job started, low balance, renewed, stopped, refunded, node paused. |
 | 13 | Get test tokens (testnet) | Button in the deposit panel | 1000 USDG + 2 of each stock token, once a day. |
 | 14 | Use it from code / AI agents | `@unitary/sdk` | Sign in, buy, send, rent, wait for access, top up, stop, force-close. |
+| 15 | Use AI models with credits | AI models tab: lock a budget, then chat in the playground or call the API with a Unitary key | Any listed OpenAI, Claude, Gemini or Grok model, charged per token from the locked budget. Settled onchain every 15 minutes; closing the budget refunds the rest. |
 
 ---
 
@@ -179,7 +180,15 @@ Accounts, API keys and paying providers: see the provider guide, kept outside th
 
 **AI agents as customers:** with the SDK, an agent with its own wallet and CC can rent GPUs for itself, wait until they run, and stop them, with no human in the loop.
 
-**Not built yet:** a Unitary LLM inference gateway billed in CC (pay per token with CC). It is a v1.5 idea in the spec. Today LLM usage runs on the user's own key.
+**AI models paid with credits** (`backend/src/services/ai.ts`, `backend/src/providers/ai.ts`, web `AiModels.tsx`):
+1. **Supply:** one OpenAI-compatible AI gateway account with a prepaid USD balance (`AI_GATEWAY_API_KEY`). The feature is off while the key is empty. The model list is fixed in `ai.ts` (10 OpenAI, 10 Claude, 10 Gemini, 7 Grok); names, limits and prices are read from the gateway catalog every hour. A model without a price is not offered.
+2. **Price:** gateway cost + `MARGIN_BPS` (20%), shown in CC per 1M tokens.
+3. **Budget:** the user opens a job on the "AI models" listing in `JobEscrow`, priced at 1 CC per unit, so the "minutes" of that job are CC of budget (up to 43,200 per lock). No contract change. Bonus credits are locked first, as for GPUs.
+4. **Requests:** `POST /v1/ai/chat/completions` (OpenAI format, streaming supported), with a Unitary API key (`uk_...`, hashed at rest, shown once) or the wallet session. Before each request the worst case (estimated input + output-token limit) is reserved against the budget, so parallel requests can never spend more than was locked. A request the budget cannot cover is refused with 402.
+5. **Charging:** from the token usage in the answer; when the gateway's own cost record is available, the charge is corrected to exactly that cost + margin. Tracked offchain in micro-CC (`ai_budgets`, `ai_usage`).
+6. **Settlement:** the meter loop rounds usage up to whole CC and the settler burns it with `settle` on the GPU schedule. Stop calls `closeJob`: the rest is refunded and a `JobReceipt` is emitted. Force-close works as for any job.
+7. **Guards:** `AI_ALLOWED_WALLETS` (required where the faucet is on, because test tokens are free); the gateway balance is in the provider funding monitor and admin overview as provider `ai`.
+8. **Open before mainnet:** confirm the gateway's terms allow reselling access; decide whether bonus credits may pay for AI models (today they can).
 
 ---
 
@@ -308,7 +317,8 @@ Node 24 + TypeScript (runs .ts directly, no build), Fastify 5, zod 4, viem. Post
 |---|---|---|
 | indexer (`services/indexer.ts`) | 2 s | Reads contract events into the DB: purchases, jobs, settlements, receipts, nodes, payouts. |
 | orchestrator (`services/jobs.ts`) | 3 s | Starts machines for new jobs, finalizes stops, cancels failed starts. |
-| meter (`services/jobs.ts`) | 15 s | Counts used minutes, settles onchain every 15 min, auto-renews, sends low-balance alerts, stops jobs whose credits are used up. |
+| ai-models (`services/ai.ts`) | 1 h, only with `AI_GATEWAY_API_KEY` | Reads model prices from the AI gateway and applies the margin. |
+| meter (`services/jobs.ts`) | 15 s | Counts used minutes (for AI budgets: CC used), settles onchain every 15 min, auto-renews, sends low-balance alerts, stops jobs whose credits are used up. |
 | listings (`services/listings.ts`) | 1 h | Provider prices to onchain listings. |
 | nodes (`services/nodes.ts`) | 1 min | Marks nodes offline after 3 min without a heartbeat; schedules spot checks every 6 h; pauses a node after 3 failed checks. |
 | bonus-retry (`services/bonus.ts`) | 5 min | Retries failed bonus grants. |
@@ -377,6 +387,7 @@ Next.js 16, Tailwind 4, Motion, viem (no wagmi). Folder: `web/`.
 |---|---|
 | Credits | Balances, the deposit panel (`Deposit.tsx`: token grid with balances, amount + MAX, Review modal with countdown, faucet button), send CC |
 | Rent | GPU machine or AI agent 24/7, listing, minutes, image, SSH key, LLM key, auto-renew |
+| AI models | Shown when the backend has AI models on (`AiModels.tsx`): lock or top up a budget, close and refund, API keys, playground with streaming, model prices, recent usage |
 | My jobs | Status, access (SSH/Jupyter), stop, top up, auto-renew |
 | API keys | Connect, list and delete LLM keys; bonus status |
 | Earn | Register a node, enroll command, earnings, claim as CC or USDG |
@@ -563,7 +574,7 @@ Rough cost: Workers Paid $5/month + container ~$7–15/month + Neon free plan. F
 **Built and tested:**
 - All 8 contracts. 16 tests. Live on testnet.
 - Backend: every loop and route above.
-  - 15-step e2e test on a local chain: listings, sign-in, BYOK bonus, USDG purchase, TSLA + ETH + all 7 other stocks at the exact reviewed credits, GPU rent, metering, settlement, stop/refund, failed-start cancel, out-of-credit stop, community node, transfer, SDK, admin guards.
+  - 17-step e2e test on a local chain (the two AI-models steps run against a fake gateway): listings, sign-in, BYOK bonus, USDG purchase, TSLA + ETH + all 7 other stocks at the exact reviewed credits, GPU rent, metering, settlement, stop/refund, failed-start cancel, out-of-credit stop, community node, transfer, SDK, admin guards.
   - 7-step smoke test on real testnet, with PGlite and with Postgres.
 - Web app with every tab, driven in a browser.
 - Testnet tooling: wallet setup, funding, mainnet price mirror, faucet, smoke test.
@@ -638,7 +649,7 @@ cd web && npm run dev                                   # web/.env.local: NEXT_P
 cd contracts && npx hardhat test                        # 16 tests
 cd backend && npx tsc --noEmit
 cd web && npx tsc --noEmit && npx eslint .
-cd backend && npm run e2e                               # local chain must be running; 15 checks
+cd backend && npm run e2e                               # local chain must be running; 17 checks
 cd backend && node --env-file=../contracts/.env.testnet scripts/testnet-smoke.ts   # real testnet; 7 checks
 ```
 

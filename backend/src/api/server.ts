@@ -11,6 +11,7 @@ import { requestStop } from "../services/jobs.ts";
 import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment, reportBenchmark } from "../services/nodes.ts";
 import { syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
+import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
 import { assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
 
 declare module "fastify" {
@@ -115,6 +116,7 @@ export async function buildServer(ctx: Ctx) {
     economics: { supplierShareBps: Number(supplierShareBps), ccPayoutBonusBps: Number(ccPayoutBonusBps), usdgHoldSeconds: Number(usdgHoldPeriod) },
     creditDecimals: 18,
     usdgDecimals: 6,
+    aiModels: aiEnabled(ctx) && listAiModels().length > 0,
     llmProviders: Object.entries(LLM_PROVIDERS).map(([id, p]) => ({ id, label: p.label })),
     };
   });
@@ -122,7 +124,7 @@ export async function buildServer(ctx: Ctx) {
   app.get("/v1/listings", async () => {
     const rows = await db.query<Record<string, string | number | boolean | null>>(
       `SELECT listing_id, source, provider, gpu_name, vram_gb, region, onchain_cc_per_minute, node_id, available
-         FROM listings WHERE active = true AND onchain_cc_per_minute IS NOT NULL ORDER BY onchain_cc_per_minute DESC`,
+         FROM listings WHERE active = true AND source <> 'ai' AND onchain_cc_per_minute IS NOT NULL ORDER BY onchain_cc_per_minute DESC`,
     );
     return rows.map((r) => {
       const perMin = BigInt(String(r.onchain_cc_per_minute).split(".")[0]);
@@ -159,7 +161,7 @@ export async function buildServer(ctx: Ctx) {
     const s = await db.one<Record<string, string>>(
       `SELECT COUNT(*)::text AS jobs, COALESCE(SUM(settled_minutes),0)::text AS minutes,
               COUNT(*) FILTER (WHERE status = 'running')::text AS running
-         FROM jobs`,
+         FROM jobs WHERE provider IS DISTINCT FROM 'ai'`,
     );
     const n = await db.one<{ nodes: string }>("SELECT COUNT(*)::text AS nodes FROM nodes WHERE onchain_status = 2");
     return { jobs: Number(s?.jobs ?? 0), verifiedMinutes: Number(s?.minutes ?? 0), runningJobs: Number(s?.running ?? 0), activeCommunityNodes: Number(n?.nodes ?? 0) };
@@ -252,7 +254,7 @@ export async function buildServer(ctx: Ctx) {
   app.post("/v1/specs", { preHandler: requireUser }, async (req) => {
     const b = parse(
       z.object({
-        kind: z.enum(["gpu", "agent"]),
+        kind: z.enum(["gpu", "agent", "ai"]),
         listingId: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
         image: z.string().min(3).max(300).regex(/^[\w./:@-]+$/, "invalid image name").optional(),
         template: z.string().max(64).optional(),
@@ -264,6 +266,7 @@ export async function buildServer(ctx: Ctx) {
       }),
       req.body,
     );
+    if ((b.kind === "ai") !== (b.listingId.toLowerCase() === AI_LISTING_ID)) throw new HttpError(400, "kind \"ai\" goes with the AI models listing, and only with it");
     if (b.byokKeyId) {
       const k = await db.one("SELECT id FROM api_keys WHERE id = $1 AND wallet = $2 AND status = 'valid'", [b.byokKeyId, req.wallet]);
       if (!k) throw new HttpError(400, "API key not found or not valid");
@@ -294,7 +297,7 @@ export async function buildServer(ctx: Ctx) {
     status: r.status,
     listingId: r.listing_id,
     gpu: r.gpu_name ?? null,
-    kind: r.kind ?? "gpu",
+    kind: r.provider === "ai" || r.listing_id === AI_LISTING_ID ? "ai" : (r.kind ?? "gpu"),
     maxMinutes: r.max_minutes,
     usedMinutes: r.used_minutes,
     settledMinutes: r.settled_minutes,
@@ -406,6 +409,73 @@ export async function buildServer(ctx: Ctx) {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     if (!(await deleteKey(ctx, req.wallet!, id))) throw new HttpError(404, "key not found");
     return { ok: true };
+  });
+
+  // ------------------------------------------------------------------ AI models (OpenAI-compatible, paid from a locked budget)
+
+  const aiLimit = limiter(240, 60_000);
+  const aiFail = (reply: FastifyReply, e: unknown) => {
+    if (e instanceof AiError) return reply.status(e.status).send({ error: { message: e.message, type: e.status === 402 ? "insufficient_quota" : "invalid_request_error", code: e.code } });
+    if (e instanceof HttpError) return reply.status(e.status).send({ error: { message: e.message, type: "invalid_request_error", code: "error" } });
+    throw e;
+  };
+  /** A Unitary API key (uk_...) for programs, or the wallet session for the web app. */
+  const requireAiUser = async (req: FastifyRequest) => {
+    const h = req.headers.authorization;
+    const token = h?.startsWith("Bearer ") ? h.slice(7) : "";
+    if (token.startsWith("uk_")) {
+      const w = await walletForAiKey(ctx, token);
+      if (!w) throw new AiError(401, "invalid_api_key", "Invalid or deleted API key.");
+      req.wallet = w;
+      return;
+    }
+    const p = token ? verifySession(cfg.SESSION_SECRET, token) : null;
+    if (!p) throw new AiError(401, "invalid_api_key", "Send your Unitary API key as `Authorization: Bearer uk_...`.");
+    req.wallet = p.w;
+  };
+
+  /** OpenAI-style model list, with what each model costs in credits per 1M tokens (margin included). */
+  app.get("/v1/ai/models", async () => ({
+    object: "list",
+    data: listAiModels().map((m) => ({
+      id: m.id,
+      object: "model",
+      owned_by: m.provider,
+      name: m.name,
+      context_window: m.contextWindow,
+      max_output_tokens: m.maxOutputTokens,
+      cc_per_million_input_tokens: Number(m.inMicro.toFixed(4)),
+      cc_per_million_output_tokens: Number(m.outMicro.toFixed(4)),
+    })),
+  }));
+
+  app.get("/v1/ai/account", { preHandler: requireUser }, async (req) => ({ ...(await aiAccount(ctx, req.wallet!)), keys: await listAiKeys(ctx, req.wallet!) }));
+
+  app.post("/v1/ai/keys", { preHandler: requireUser }, async (req, reply: FastifyReply) => {
+    keyLimit(`aikeys:${req.wallet}`);
+    const b = parse(z.object({ label: z.string().max(60).optional() }), req.body ?? {});
+    try {
+      return { ...(await createAiKey(ctx, req.wallet!, b.label)), note: "Shown once. Store it now." };
+    } catch (e) {
+      if (e instanceof AiError) return reply.status(e.status).send({ error: e.message });
+      throw e;
+    }
+  });
+
+  app.delete("/v1/ai/keys/:id", { preHandler: requireUser }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    if (!(await revokeAiKey(ctx, req.wallet!, id))) throw new HttpError(404, "key not found");
+    return { ok: true };
+  });
+
+  app.post("/v1/ai/chat/completions", { bodyLimit: 8 * 1024 * 1024 }, async (req, reply: FastifyReply) => {
+    try {
+      await requireAiUser(req);
+      aiLimit(`ai:${req.wallet}`);
+      return await aiChat(ctx, req.wallet!, req.body as Record<string, unknown>, reply);
+    } catch (e) {
+      return aiFail(reply, e);
+    }
   });
 
   // ------------------------------------------------------------------ suppliers

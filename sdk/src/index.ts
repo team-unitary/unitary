@@ -7,6 +7,12 @@
  *   const job = await u.rent({ listingId: gpus[0].listingId, minutes: 60, kind: "gpu", sshPublicKey });
  *   const access = await u.waitUntilRunning(job.jobId);
  *   await u.stop(job.jobId);
+ *
+ * AI models, paid from a locked credit budget (unused credits come back when you close it):
+ *   const budget = await u.ai.lock(500);                       // lock 500 CC
+ *   const r = await u.ai.chat({ model: "anthropic/claude-sonnet-5.5", messages: [{ role: "user", content: "hi" }] });
+ *   await u.stop(budget.jobId);
+ * Or use any OpenAI client: baseURL `${api}/v1/ai`, apiKey from u.ai.createKey().
  */
 import { createPublicClient, http, parseAbi, parseEventLogs, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
 
@@ -39,7 +45,7 @@ export type Listing = {
 export type Job = {
   jobId: string;
   status: "opened" | "provisioning" | "running" | "stopping" | "closed" | "cancelled" | "failed";
-  kind: "gpu" | "agent";
+  kind: "gpu" | "agent" | "ai";
   gpu: string | null;
   maxMinutes: number;
   usedMinutes: number;
@@ -56,7 +62,7 @@ export type Access = { ssh?: string; urls?: Record<string, string>; note?: strin
 export type RentOptions = {
   listingId: Hex;
   minutes: number;
-  kind?: "gpu" | "agent";
+  kind?: "gpu" | "agent" | "ai";
   image?: string;
   env?: Record<string, string>;
   /** id from keys() — your own LLM key is injected into the container (BYOK). */
@@ -64,6 +70,35 @@ export type RentOptions = {
   sshPublicKey?: string;
   ports?: string[];
   autoRenew?: boolean;
+};
+
+export type AiModel = {
+  id: string;
+  owned_by: string;
+  name: string;
+  context_window: number;
+  max_output_tokens: number;
+  /** Price in CC (1 CC = $0.01) per 1M tokens, margin included. */
+  cc_per_million_input_tokens: number;
+  cc_per_million_output_tokens: number;
+};
+export type AiAccount = {
+  enabled: boolean;
+  allowed: boolean;
+  listingId: Hex;
+  autoRenewCC: number;
+  budgets: Array<{ jobId: string; budget: string; spent: string; remaining: string; autoRenew: boolean }>;
+  totals: { requests: number; spent: string };
+  usage: Array<{ jobId: string; model: string; inputTokens: number; outputTokens: number; cost: string; at: string }>;
+  keys: Array<{ id: string; last4: string; label: string | null; created_at: string }>;
+};
+export type ChatMessage = { role: "system" | "user" | "assistant" | "tool"; content: unknown; [k: string]: unknown };
+export type ChatRequest = { model: string; messages: ChatMessage[]; max_tokens?: number; temperature?: number; [k: string]: unknown };
+export type ChatResponse = {
+  id: string;
+  model: string;
+  choices: Array<{ index: number; message: { role: string; content: string | null; [k: string]: unknown }; finish_reason: string | null }>;
+  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens?: number };
 };
 
 export class UnitaryError extends Error {
@@ -102,8 +137,8 @@ export class Unitary {
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) throw new UnitaryError(res.status, data.error ?? res.statusText);
+    const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
+    if (!res.ok) throw new UnitaryError(res.status, (typeof data.error === "object" ? data.error?.message : data.error) ?? res.statusText);
     return data as T;
   }
 
@@ -211,6 +246,33 @@ export class Unitary {
       await new Promise((r) => setTimeout(r, 3000));
     }
   }
+
+  // ---------------------------------------------------------------- AI models
+
+  /** LLM inference paid with credits. Lock a budget once, then call any listed model until it is used up or you stop it. */
+  readonly ai = {
+    /** Models on offer and their price in CC per 1M tokens. */
+    models: async (): Promise<AiModel[]> => (await this.req<{ data: AiModel[] }>("/v1/ai/models", { auth: false })).data,
+    /** Your open budgets, recent usage and API keys. */
+    account: (): Promise<AiAccount> => this.req("/v1/ai/account"),
+    /**
+     * Lock `cc` credits (whole CC, up to 43,200) as an AI budget. One transaction; bonus credits are used first.
+     * Resolves once the budget is ready to use. Close it with stop(jobId) to get the unused credits back.
+     */
+    lock: async (cc: number, opts: { autoRenew?: boolean } = {}): Promise<{ jobId: string; txHash: Hex }> => {
+      const { listingId } = await this.ai.account();
+      const r = await this.rent({ listingId, minutes: cc, kind: "ai", autoRenew: opts.autoRenew });
+      await this.waitUntilRunning(r.jobId, 5 * 60_000);
+      return r;
+    },
+    /** Add `cc` credits to an open budget from your wallet. */
+    topUp: (jobId: string, cc: number) => this.topUp(jobId, cc),
+    /** Create an API key (shown once) for OpenAI-compatible clients: baseURL `${api}/v1/ai`. */
+    createKey: (label?: string) => this.req<{ id: string; key: string; last4: string }>("/v1/ai/keys", { body: { label } }),
+    deleteKey: (id: string) => this.req<{ ok: true }>(`/v1/ai/keys/${id}`, { method: "DELETE" }),
+    /** One chat completion (not streamed), charged to your open budget. For streaming, use an OpenAI client with an API key. */
+    chat: (body: ChatRequest): Promise<ChatResponse> => this.req("/v1/ai/chat/completions", { body: { ...body, stream: false } }),
+  };
 
   stop(jobId: string) {
     return this.req<{ ok: true }>(`/v1/jobs/${jobId}/stop`, { method: "POST", body: {} });

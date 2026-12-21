@@ -5,6 +5,7 @@
  * Runs the real API + workers in-process with the mock provider and 1-second "minutes".
  */
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import {
   createPublicClient,
   createWalletClient,
@@ -33,6 +34,46 @@ const rpc = (method: string, params: unknown[] = []) =>
   fetch("http://127.0.0.1:8545", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })
     .then((r) => r.json() as Promise<{ result: unknown }>)
     .then((r) => r.result);
+// Fake AI gateway (same wire format as the real one): model catalog, chat completions, cost lookup, balance.
+const gatewaySeen: Array<Record<string, unknown>> = [];
+const gateway = createServer((req, res) => {
+  const json = (status: number, body: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+  const url = new URL(req.url!, "http://x");
+  if (url.pathname === "/v1/models") {
+    return json(200, {
+      data: [
+        { id: "anthropic/claude-fable-5.2", name: "Claude Fable 5.2", type: "language", context_window: 1_000_000, max_tokens: 64_000, pricing: { input: "0.000008", output: "0.00004" } },
+        { id: "spacexai/grok-4.7", name: "Grok 4.7", type: "language", context_window: 500_000, max_tokens: 30_000, pricing: { input: "0.000002", output: "0.000006" } },
+        { id: "openai/gpt-6-luna", name: "No price, must not be listed", type: "language", pricing: {} },
+      ],
+    });
+  }
+  if (req.headers.authorization !== `Bearer ${process.env.AI_GATEWAY_API_KEY}`) return json(401, { error: { message: "bad key" } });
+  if (url.pathname === "/v1/credits") return json(200, { balance: "42.00", total_used: "1.00", token_pass: null });
+  if (url.pathname === "/v1/generation") return json(200, { data: { id: url.searchParams.get("id"), total_cost: 0.05 } }); // $0.05 -> 6 CC with margin
+  if (url.pathname === "/v1/chat/completions" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = JSON.parse(raw) as Record<string, unknown>;
+      gatewaySeen.push(body);
+      if (!body.stream) {
+        return json(200, { id: "chatcmpl-e2e", object: "chat.completion", model: body.model, choices: [{ index: 0, message: { role: "assistant", content: "hello from the model" }, finish_reason: "stop" }], usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 } });
+      }
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      const chunk = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+      res.write(": heartbeat\n\n");
+      chunk({ id: "gen_e2e1", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "hel" } }] });
+      chunk({ id: "gen_e2e1", object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: "lo" }, finish_reason: "stop" }] });
+      chunk({ id: "gen_e2e1", object: "chat.completion.chunk", choices: [], usage: { prompt_tokens: 10, completion_tokens: 2 } });
+      res.end("data: [DONE]\n\n");
+    });
+    return;
+  }
+  json(404, { error: { message: "not found" } });
+});
+await new Promise<void>((r) => gateway.listen(Number(new URL(process.env.AI_GATEWAY_URL!).port), "127.0.0.1", r));
+
 const snapshot = await rpc("evm_snapshot");
 const app = await startApp();
 const base = app.url.replace("0.0.0.0", "127.0.0.1");
@@ -336,6 +377,92 @@ try {
     assert.ok(j.settledMinutes >= 1 && spent >= 0n);
   });
 
+  await step("AI models: catalog priced at gateway cost + 20%, in CC", async () => {
+    type M = { id: string; cc_per_million_input_tokens: number; cc_per_million_output_tokens: number };
+    const models = await until("AI models", async () => {
+      const r = await api<{ data: M[] }>("/v1/ai/models");
+      return r.body.data.length > 0 && r.body.data;
+    });
+    assert.deepEqual(models.map((m) => m.id), ["anthropic/claude-fable-5.2", "xai/grok-4.7"], "only priced models from our list");
+    const fable = models[0];
+    assert.equal(fable.cc_per_million_input_tokens, 960); // $8 per 1M -> 800 CC -> +20%
+    assert.equal(fable.cc_per_million_output_tokens, 4800);
+    const gpus = await api<Array<{ gpu: string }>>("/v1/listings");
+    assert.ok(!gpus.body.some((g) => g.gpu === "AI models"), "the AI budget is not a GPU listing");
+  });
+
+  await step("AI models: lock budget -> chat charged per token -> settled onchain -> stop refunds the rest", async () => {
+    const u = new Unitary({ api: base, wallet: user as never, publicClient: pub as never });
+    await u.signIn();
+    const total = async () => (await ccOf(user.account.address)) + (await bonusOf(user.account.address));
+    const before = await total();
+    const acct = await u.ai.account();
+    assert.equal(acct.enabled, true);
+    const wrong = await api("/v1/specs", { token, body: { kind: "ai", listingId: gpuListing } });
+    assert.equal(wrong.status, 400, "kind ai only goes with the AI listing");
+
+    const noBudget = await api<{ error: { code: string } }>("/v1/ai/chat/completions", { token, body: { model: "anthropic/claude-fable-5.2", messages: [{ role: "user", content: "hi" }] } });
+    assert.equal(noBudget.status, 402);
+    assert.equal(noBudget.body.error.code, "no_budget");
+
+    const { jobId } = await u.ai.lock(100);
+    assert.equal(before - (await total()), CC(100), "100 CC locked");
+
+    // 1. SDK, not streamed: 1000 in + 500 out on Fable = 0.96 + 2.40 = 3.36 CC
+    const r = await u.ai.chat({ model: "anthropic/claude-fable-5.2", messages: [{ role: "user", content: "hi" }] });
+    assert.equal(r.choices[0].message.content, "hello from the model");
+    assert.equal(r.model, "anthropic/claude-fable-5.2");
+    const sent = gatewaySeen.at(-1)!;
+    assert.ok(Number(sent.max_tokens) > 0 && Number(sent.max_tokens) <= 64_000, "output is capped to what the budget can pay");
+    await until("first charge", async () => (await u.ai.account()).budgets[0]?.spent === "3.36");
+
+    // 2. API key, streamed, on a model the gateway lists under another name. Its cost record says $0.05 -> 6 CC.
+    const key = await u.ai.createKey("e2e");
+    assert.ok(key.key.startsWith("uk_"));
+    const res = await fetch(`${base}/v1/ai/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key.key}` },
+      body: JSON.stringify({ model: "xai/grok-4.7", stream: true, max_tokens: 50, messages: [{ role: "user", content: "hi" }] }),
+    });
+    assert.equal(res.status, 200);
+    const sse = await res.text();
+    assert.ok(sse.includes('"content":"hel"') && sse.trimEnd().endsWith("data: [DONE]"));
+    assert.equal(gatewaySeen.at(-1)!.model, "spacexai/grok-4.7");
+    assert.equal(gatewaySeen.at(-1)!.max_tokens, 50);
+    const after = await until("gateway cost applied", async () => {
+      const a = await u.ai.account();
+      return a.budgets[0]?.spent === "9.36" && a;
+    });
+    assert.equal(after.budgets[0].remaining, "90.64");
+    assert.equal(after.usage.length, 2);
+    assert.ok(!JSON.stringify(after).includes(key.key), "the API never returns a key again");
+
+    // Guards: more output than the budget can pay, unknown model, bad key, deleted key.
+    const tooBig = await api("/v1/ai/chat/completions", { token: key.key, body: { model: "anthropic/claude-fable-5.2", max_tokens: 60_000, messages: [{ role: "user", content: "hi" }] } });
+    assert.equal(tooBig.status, 402);
+    assert.equal((await api("/v1/ai/chat/completions", { token: key.key, body: { model: "acme/nope", messages: [{ role: "user", content: "hi" }] } })).status, 404);
+    assert.equal((await api("/v1/ai/chat/completions", { token: "uk_wrong", body: { model: "xai/grok-4.7", messages: [{ role: "user", content: "hi" }] } })).status, 401);
+    await u.ai.deleteKey(key.id);
+    assert.equal((await api("/v1/ai/chat/completions", { token: key.key, body: { model: "xai/grok-4.7", messages: [{ role: "user", content: "hi" }] } })).status, 401);
+
+    await until("AI usage settled onchain", async () => {
+      const j = (await pub.readContract({ address: C.JobEscrow, abi: ABI.JobEscrow, functionName: "getJob", args: [BigInt(jobId)] })) as { settledMinutes: bigint };
+      return j.settledMinutes >= 4n;
+    }, 20_000);
+
+    await u.stop(jobId);
+    const closed = await until("AI budget closed", async () => {
+      const j = await u.job(jobId);
+      return j.status === "closed" && !!j.closedTx && j;
+    });
+    assert.equal(closed.kind, "ai");
+    assert.equal(closed.settledMinutes, 10, "9.36 CC used -> 10 CC billed");
+    assert.equal(before - (await total()), CC(10), "everything else was refunded");
+
+    const ov = (await (await fetch(`${base}/v1/admin/overview`, { headers: { "x-admin-token": app.ctx.cfg.ADMIN_TOKEN } })).json()) as { providers: Array<{ provider: string; balanceUsd: number }> };
+    assert.equal(ov.providers.find((p) => p.provider === "ai")?.balanceUsd, 42);
+  });
+
   await step("admin overview + auth guards", async () => {
     const no = await api("/v1/admin/overview");
     assert.equal(no.status, 401);
@@ -351,5 +478,6 @@ try {
   process.exitCode = 1;
 } finally {
   await app.stop();
+  gateway.close();
   await rpc("evm_revert", [snapshot]);
 }

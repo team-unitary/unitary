@@ -2,6 +2,7 @@ import { zeroHash } from "viem";
 import type { Ctx } from "../context.ts";
 import { ProviderError, type LaunchSpec } from "../providers/types.ts";
 import { keyEnvFor } from "./byok.ts";
+import { aiAllowed, aiFinalUnits, meterAiJob } from "./ai.ts";
 
 type JobRow = {
   job_id: string;
@@ -91,7 +92,9 @@ async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; lau
   if (!listing) return { error: "unknown listing" };
   if (!listing.available) return { error: "no capacity for this GPU right now" };
   if (!ctx.providers.has(listing.provider)) return { error: `provider ${listing.provider} not enabled` };
-  if (listing.provider !== "mock" && listing.provider !== "community") {
+  if (listing.provider === "ai") {
+    if (!aiAllowed(ctx, j.wallet)) return { error: "AI models are limited to approved testers for now" };
+  } else if (listing.provider !== "mock" && listing.provider !== "community") {
     const allowed = ctx.cfg.REAL_PROVIDER_WALLETS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     if (allowed.length && !allowed.includes(j.wallet.toLowerCase())) return { error: "this GPU is limited to approved testers for now" };
   }
@@ -112,7 +115,7 @@ async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; lau
   const spec =
     j.spec_ref !== zeroHash
       ? await ctx.db.one<{
-          kind: "gpu" | "agent";
+          kind: "gpu" | "agent" | "ai";
           image: string | null;
           env_ciphertext: string | null;
           byok_key_id: string | null;
@@ -225,7 +228,14 @@ async function finalize(ctx: Ctx, j: JobRow) {
   if (j.status === "running") await ctx.db.query("UPDATE jobs SET status = 'stopping' WHERE job_id = $1", [j.job_id]);
   // Also for a job already 'stopping': an earlier stop may have failed (stop is safe to repeat; "not found" counts as stopped).
   if (!(await stopMachine(ctx, j))) return;
-  const minutes = Math.min(j.used_minutes, j.max_minutes);
+  let minutes = Math.min(j.used_minutes, j.max_minutes);
+  const isAi = j.provider === "ai";
+  if (isAi) {
+    // An AI budget is billed by what its requests cost. Wait for the ones still in flight, then bill the final total.
+    const units = await aiFinalUnits(ctx, j.job_id, j.max_minutes);
+    if (units === null) return;
+    minutes = Math.max(units, j.settled_minutes);
+  }
   const onchain = await ctx.chain.read<{ status: number }>("JobEscrow", "getJob", [BigInt(j.job_id)]);
   if (onchain.status !== 1) {
     // Already closed onchain (e.g. the user force-closed). The indexer records the receipt.
@@ -241,7 +251,8 @@ async function finalize(ctx: Ctx, j: JobRow) {
       : j.stop_reason === "instance_ended"
         ? "the machine stopped"
         : "you stopped it";
-  await notify(ctx, j.wallet, "job_closed", `Job #${j.job_id} closed after ${minutes} min (${reason}). Unused credits were refunded.`, j.job_id);
+  const what = isAi ? `AI budget #${j.job_id} closed after using ${minutes} CC` : `Job #${j.job_id} closed after ${minutes} min`;
+  await notify(ctx, j.wallet, "job_closed", `${what} (${reason}). Unused credits were refunded.`, j.job_id);
   ctx.log("orchestrator", "closed", { jobId: j.job_id, minutes, reason: j.stop_reason });
 }
 
@@ -255,6 +266,10 @@ export async function meterOnce(ctx: Ctx) {
     `SELECT j.*, s.auto_renew, s.kind FROM jobs j LEFT JOIN job_specs s ON s.spec_ref = j.spec_ref AND s.wallet = j.wallet
       WHERE j.status = 'running' AND j.stop_requested = false LIMIT 200`,
   )) {
+    if (j.provider === "ai") {
+      await meterAiJob(ctx, j, (units) => tryRenew(ctx, j, units));
+      continue;
+    }
     const adapter = ctx.providers.get(j.provider!)!;
     let st;
     try {
@@ -310,8 +325,8 @@ export async function meterOnce(ctx: Ctx) {
   }
 }
 
-async function tryRenew(ctx: Ctx, j: JobRow): Promise<boolean> {
-  const mins = BigInt(ctx.cfg.RENEW_BLOCK_MINUTES);
+async function tryRenew(ctx: Ctx, j: JobRow, units?: number): Promise<boolean> {
+  const mins = BigInt(units ?? ctx.cfg.RENEW_BLOCK_MINUTES);
   const need = BigInt(j.rate_cc_per_minute) * mins;
   const wallet = j.wallet as `0x${string}`;
   const [bal, allowance, bonus] = await Promise.all([
@@ -323,7 +338,7 @@ async function tryRenew(ctx: Ctx, j: JobRow): Promise<boolean> {
   if (bal < fromCC || allowance < fromCC) return false;
   try {
     await ctx.chain.write("settler", "JobEscrow", "topUp", [BigInt(j.job_id), mins]);
-    await notify(ctx, j.wallet, "renewed", `Job #${j.job_id} auto-renewed for ${mins} more minutes.`, j.job_id);
+    await notify(ctx, j.wallet, "renewed", units ? `AI budget #${j.job_id} was topped up with ${mins} CC.` : `Job #${j.job_id} auto-renewed for ${mins} more minutes.`, j.job_id);
     return true;
   } catch (e) {
     ctx.log("meter", "renew failed", { jobId: j.job_id, error: (e as Error).message });

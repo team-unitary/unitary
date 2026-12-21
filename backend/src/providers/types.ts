@@ -12,7 +12,7 @@ export type LaunchSpec = {
   jobId: string;
   /** Machine name at the provider. Unique per chain + escrow + job, so a machine can be found again by name. */
   name: string;
-  kind: "gpu" | "agent";
+  kind: "gpu" | "agent" | "ai";
   image: string;
   env: Record<string, string>;
   ports: string[]; // e.g. ["22/tcp", "8888/http"]

@@ -73,6 +73,20 @@ const Env = z.object({
   DEFAULT_GPU_IMAGE: z.string().default("runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04"),
   DEFAULT_AGENT_IMAGE: z.string().default("python:3.12-slim"),
 
+  // AI models (LLM inference resold for credits through an OpenAI-compatible gateway). Off unless the key is set.
+  AI_GATEWAY_API_KEY: z.string().optional(),
+  AI_GATEWAY_URL: z.string().url().default("https://ai-gateway.vercel.sh/v1"),
+  /**
+   * Wallets allowed to use AI models: a comma list, or "*" for everyone. Empty means everyone, except where the
+   * faucet is on: test tokens are free there, so empty means nobody (otherwise anyone could spend our gateway balance).
+   */
+  AI_ALLOWED_WALLETS: z.string().default(""),
+  /** Warn (and auto top-up, if the user turned it on) when an AI budget has this many CC left. */
+  AI_LOW_BALANCE_CC: z.coerce.number().int().min(1).default(50),
+  /** CC added by one auto top-up of an AI budget. */
+  AI_RENEW_CC: z.coerce.number().int().min(1).max(43_200).default(500),
+  AI_MODEL_SYNC_INTERVAL_MS: z.coerce.number().default(3_600_000),
+
   // Economics
   MARGIN_BPS: z.coerce.number().default(2000), // 20% on provider cost
   RATE_CHANGE_THRESHOLD_BPS: z.coerce.number().default(300), // only push onchain if price moved > 3%
