@@ -28,7 +28,7 @@ import {
   type Me,
   type Session,
 } from "@/lib/unitary";
-import { Badge, Btn, Field, Notice, Panel, Skeleton, Stat, inputCls, useAction } from "./kit";
+import { Badge, Btn, Field, Notice, Panel, Select, Skeleton, Stat, inputCls, useAction } from "./kit";
 import { AiModelsTab } from "./AiModels";
 import { Deposit } from "./Deposit";
 import { EarnGuide, RentGuide } from "./Guides";
@@ -664,11 +664,18 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
         title="Choose a GPU"
         sub="Live prices. Datacenter GPUs come from our providers; community GPUs are verified machines run by other users."
         right={
-          <select className="h-9 rounded-[10px] bg-white/[0.06] px-3 text-[13px] text-fg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] max-md:hidden" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
-            <option value="all">All</option>
-            <option value="provider">Datacenter</option>
-            <option value="community">Community</option>
-          </select>
+          <Select
+            compact
+            ariaLabel="GPU source"
+            className="max-md:hidden"
+            value={filter}
+            onChange={(v) => setFilter(v as typeof filter)}
+            options={[
+              { value: "all", label: "All" },
+              { value: "provider", label: "Datacenter" },
+              { value: "community", label: "Community" },
+            ]}
+          />
         }
       >
         {/* Phones: thumb-sized filter chips instead of a dropdown */}
@@ -786,14 +793,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
             </Field>
           )}
           <Field label="Use my LLM key" hint={keys.length ? "Injected into your container only. We never see your prompts." : "Add one in API keys to use your own LLM account."}>
-            <select className={inputCls} value={keyId} onChange={(e) => setKeyId(e.target.value)}>
-              <option value="">None</option>
-              {keys.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.provider} ····{k.last4}
-                </option>
-              ))}
-            </select>
+            <Select value={keyId} onChange={setKeyId} options={[{ value: "", label: "None" }, ...keys.map((k) => ({ value: k.id, label: `${k.provider} ····${k.last4}` }))]} />
           </Field>
           <label className="flex items-center gap-3 text-[14px] text-muted">
             <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="size-4 shrink-0 accent-[#2a5bf2] max-md:size-5" />
@@ -1006,13 +1006,7 @@ function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       <Panel title="Connect an LLM key" sub="Your agents use your own LLM account. The key is encrypted, never shown again, and only placed inside your own containers. First valid key earns bonus GPU credits.">
         <div className="space-y-4">
           <Field label="Provider">
-            <select className={inputCls} value={provider} onChange={(e) => setProvider(e.target.value)}>
-              {s.cfg.llmProviders.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+            <Select value={provider} onChange={setProvider} options={s.cfg.llmProviders.map((p) => ({ value: p.id, label: p.label }))} />
           </Field>
           <Field label="API key">
             <input className={clsx(inputCls, "font-mono text-[13px]")} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value.trim())} />
@@ -1190,13 +1184,14 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       <Panel title="List your GPU" sub="Your GPU shows up in the Rent list next to the datacenter GPUs, and other users pay for it in credits. Needs Linux with an NVIDIA GPU and Docker.">
         <div className="space-y-4">
           <Field label="GPU model">
-            <select className={inputCls} value={gpu} onChange={(e) => setGpu(e.target.value)}>
-              {gpus.map((g) => (
-                <option key={g.name} value={g.name}>
-                  {g.usdPerHour ? `${g.name} · earn $${((g.usdPerHour * eco.supplierShareBps) / 10_000).toFixed(g.usdPerHour < 0.2 ? 3 : 2)}/h` : g.name}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={gpu}
+              onChange={setGpu}
+              options={gpus.map((g) => ({
+                value: g.name,
+                label: g.usdPerHour ? `${g.name} · earn $${((g.usdPerHour * eco.supplierShareBps) / 10_000).toFixed(g.usdPerHour < 0.2 ? 3 : 2)}/h` : g.name,
+              }))}
+            />
           </Field>
           <p className="text-[12px] text-dim">
             Pick the closest match. The agent reads the real model from the machine, and that is what gets listed and priced.

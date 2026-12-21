@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseUnits, type Address, type Hex } from "viem";
 import { BRAND } from "@/lib/site";
 import { ABI, API_URL, api, authHeader, ensureAllowance, send, type Session } from "@/lib/unitary";
-import { Badge, Btn, Field, Notice, Panel, inputCls, useAction } from "./kit";
+import { Badge, Btn, Field, Notice, Panel, Select, inputCls, useAction } from "./kit";
 
 type Model = { id: string; owned_by: string; name: string; context_window: number; cc_per_million_input_tokens: number; cc_per_million_output_tokens: number };
 type Account = {
@@ -71,14 +71,7 @@ export function AiModelsTab({ s, onChange }: { s: Session; onChange: () => Promi
         title="Models and prices"
         sub={`${BRAND.credit} per 1M tokens (1 ${BRAND.credit} = $0.01). You pay only for the tokens you use.`}
         right={
-          <select className="h-9 rounded-[10px] bg-white/[0.06] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] px-3 text-[13px] text-fg" value={maker} onChange={(e) => setMaker(e.target.value)} aria-label="Filter by maker">
-            <option value="all">All</option>
-            {makers.map((m) => (
-              <option key={m} value={m}>
-                {MAKERS[m] ?? m}
-              </option>
-            ))}
-          </select>
+          <Select compact ariaLabel="Filter by maker" value={maker} onChange={setMaker} options={[{ value: "all", label: "All" }, ...makers.map((m) => ({ value: m, label: MAKERS[m] ?? m }))]} />
         }
       >
         {!models ? (
@@ -371,13 +364,7 @@ function Playground({ models, model, setModel, ready, onDone }: { models: Model[
       title="Playground"
       sub="Try a model. Each message is charged to your budget."
       right={
-        <select className="h-9 max-w-[52%] rounded-[10px] bg-white/[0.06] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] px-3 text-[13px] text-fg" value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model">
-          {models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
+        <Select compact ariaLabel="Model" className="max-w-[52%]" value={model} onChange={setModel} options={models.map((m) => ({ value: m.id, label: m.name }))} />
       }
       className="flex flex-col"
     >
