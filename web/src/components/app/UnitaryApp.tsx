@@ -196,7 +196,13 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: string; w?: Wal
         </div>
       </header>
 
-      <main className="lp-wrap px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+112px)] sm:px-6 md:min-h-[calc(100dvh-73px)] md:px-8 md:pt-4 md:pb-24">
+      <main
+        className={clsx(
+          "lp-wrap px-4 sm:px-6 md:min-h-[calc(100dvh-73px)] md:px-8",
+          // Signed out there is one thing on the page: it sits in the middle of the window, whatever its height.
+          s ? "pt-2 pb-[calc(env(safe-area-inset-bottom)+112px)] md:pt-4 md:pb-24" : "flex min-h-[calc(100dvh-65px)] flex-col pb-[env(safe-area-inset-bottom)]",
+        )}
+      >
         <span aria-hidden className="lp-plus -top-[6px] -left-[6px]" />
         <span aria-hidden className="lp-plus -top-[6px] -right-[6px]" />
       {cfgErr && <div className="mt-6"><Notice kind="error">{cfgErr}</Notice></div>}
@@ -401,44 +407,56 @@ function Hero({ onConnect, busy, ready }: { onConnect: () => void; busy: boolean
     () => !(globalThis as { ethereum?: unknown }).ethereum,
     () => false,
   );
+  const rise = (i: number) => ({
+    initial: { opacity: 0, y: 14 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.8, delay: 0.08 * i, ease: [0.22, 1, 0.36, 1] as const },
+  });
   return (
-    <div className="mx-auto mt-14 max-w-xl text-left md:mt-24 md:text-center">
-      <h1 className="font-display text-[44px] leading-[1.02] font-medium tracking-[-0.05em] text-balance sm:text-[60px] sm:leading-[1.02]">
-        Your compute, <span className="text-dim">one credit</span>
-      </h1>
-      <p className="mt-5 text-[16px] leading-[1.55] text-pretty text-muted">Connect a wallet on Robinhood Chain to buy credits, rent GPUs, host agents and earn from your own GPU.</p>
-      <div className="mt-8 flex md:justify-center">
+    <div className="mx-auto flex w-full max-w-[620px] flex-1 flex-col items-center justify-center py-10 text-center">
+      <motion.span
+        {...rise(0)}
+        className="inline-flex items-center gap-2.5 rounded-full bg-white/[0.05] py-1 pr-3.5 pl-1 text-[13px] text-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]"
+      >
+        <span className="rounded-full bg-fg px-2 py-0.5 text-[12px] font-medium text-ink">Live</span>
+        On Robinhood Chain
+      </motion.span>
+      <motion.h1 {...rise(1)} className="mt-6 font-display text-[42px] leading-[1.02] font-medium tracking-[-0.05em] text-balance sm:text-[60px]">
+        Your compute, <span className="block text-dim">one credit</span>
+      </motion.h1>
+      <motion.p {...rise(2)} className="mt-5 max-w-[460px] text-[15.5px] leading-[1.55] text-pretty text-muted">
+        Connect a wallet to buy credits, rent GPUs, host agents and earn from your own GPU.
+      </motion.p>
+      <motion.div {...rise(3)} className="mt-8 flex w-full justify-center">
         {noWallet && (
           <a
             href={`https://metamask.app.link/dapp/${window.location.host}${window.location.pathname}`}
             onClick={() => haptic()}
-            className="inline-flex h-[52px] w-full items-center justify-center rounded-[10px] bg-fg px-7 text-[15px] font-medium tracking-[-0.02em] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.5),0_8px_24px_-12px_rgba(125,162,255,0.55)] md:hidden"
+            className="inline-flex h-[52px] w-full max-w-[320px] items-center justify-center rounded-[10px] bg-fg px-7 text-[15px] font-medium tracking-[-0.02em] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.5),0_8px_24px_-12px_rgba(125,162,255,0.55)] md:hidden"
           >
             Open in MetaMask
           </a>
         )}
-        <Btn onClick={onConnect} busy={busy} disabled={!ready} className={clsx("h-12 px-7 text-[15px] max-md:h-[52px] max-md:w-full", noWallet && "max-md:hidden")}>
+        <Btn onClick={onConnect} busy={busy} disabled={!ready} className={clsx("h-12 px-8 text-[15px] max-md:h-[52px] max-md:w-full max-md:max-w-[320px]", noWallet && "max-md:hidden")}>
           Connect wallet
         </Btn>
-      </div>
-      <p className="mt-4 text-[12px] leading-relaxed text-dim">
+      </motion.div>
+      <motion.p {...rise(4)} className="mt-4 max-w-[380px] text-[12.5px] leading-relaxed text-dim">
         {noWallet && <span className="md:hidden">Phones need a wallet app: this reopens {BRAND.name} inside MetaMask&apos;s browser. </span>}
-        Signing in is one free signature. No gas, no email.
-      </p>
-      <ul className="glass mt-9 divide-y divide-white/[0.07] rounded-[22px] px-4 md:hidden">
+        One free signature. No gas, no email.
+      </motion.p>
+      <motion.ul {...rise(5)} className="mt-12 grid w-full grid-cols-3 border-t border-white/[0.07] pt-6 sm:mt-14">
         {STARTS.map(([a, b], i) => (
-          <li key={a} className="flex items-center gap-3.5 py-3.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-lp-blue font-display text-[12px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">0{i + 1}</span>
-            <span className="min-w-0">
-              <span className="block text-[14.5px] font-medium">{a}</span>
-              <span className="block text-[12.5px] text-dim">{b}</span>
-            </span>
+          <li key={a} className={clsx("px-2 sm:px-4", i > 0 && "border-l border-white/[0.07]")}>
+            <span className="block font-mono text-[11px] tracking-[0.04em] text-lp-sky">0{i + 1}</span>
+            <span className="mt-1.5 block text-[13.5px] font-medium tracking-[-0.02em] sm:text-[14.5px]">{a}</span>
+            <span className="mt-1 block text-[12.5px] leading-[1.45] text-dim max-sm:hidden">{b}</span>
           </li>
         ))}
-      </ul>
-      <p className="mt-6 text-[13px] leading-relaxed text-muted">
-        Did someone send you {BRAND.credit}? Connect the wallet that received it. Your balance is the {BRAND.credit} in that wallet, ready to spend.
-      </p>
+      </motion.ul>
+      <motion.p {...rise(6)} className="mt-8 max-w-[440px] text-[12.5px] leading-relaxed text-dim">
+        Did someone send you {BRAND.credit}? Connect the wallet that received it and it is ready to spend.
+      </motion.p>
     </div>
   );
 }

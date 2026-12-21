@@ -17,9 +17,16 @@ const instrumentSerif = Instrument_Serif({
 const inter = Inter({ variable: "--font-inter-face", subsets: ["latin"] });
 const spaceGrotesk = Space_Grotesk({ variable: "--font-space-grotesk", subsets: ["latin"] });
 
+const DESCRIPTION = "One onchain credit for GPUs, 24/7 AI agents and every AI workload. Buy with USDG or stock tokens on Robinhood Chain.";
+const OG_IMAGE = { url: "/og.png", width: 2400, height: 1260, alt: `${BRAND.name}: ${BRAND.tagline}` };
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://unitary.cloud"),
   title: `${BRAND.name}: ${BRAND.tagline}`,
-  description: "One onchain credit for GPUs, 24/7 AI agents and every AI workload. Buy with USDG or stock tokens on Robinhood Chain.",
+  description: DESCRIPTION,
+  // The picture a shared link shows (chat apps, X, search). One image for every page.
+  openGraph: { type: "website", siteName: BRAND.name, url: "/", title: `${BRAND.name}: ${BRAND.tagline}`, description: DESCRIPTION, images: [OG_IMAGE] },
+  twitter: { card: "summary_large_image", site: "@UnitaryCompute", title: `${BRAND.name}: ${BRAND.tagline}`, description: DESCRIPTION, images: [OG_IMAGE.url] },
 };
 
 export const viewport: Viewport = {
