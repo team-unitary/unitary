@@ -22,6 +22,7 @@ export const CONTRACTS: Array<{ name: string; address: string; role: Loc }> = [
   { name: "BonusLedger", address: "0x3b33550f000a9c09a3db60886e31191dc4dbfd57", role: L("Tracks non-transferable bonus credits.", "记录不可转让的奖励积分。") },
   { name: "SupplierRegistry", address: "0x94cc6e8ba48f8f4d97b051ca76b5232c357c7ade", role: L("Community GPU nodes, their status and reputation.", "社区 GPU 节点及其状态和信誉。") },
   { name: "PayoutVault", address: "0x23ba1389c03037cef7895438f1fcc06b032d4728", role: L("Supplier earnings and payouts in CC or USDG.", "供应方收益，以及以 CC 或 USDG 发放的结算。") },
+  { name: "TaskRewards", address: "0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089", role: L("Pays the USDG rewards for finished tasks from its own balance.", "用自身余额发放完成任务后的 USDG 奖励。") },
 ];
 
 export const PAYMENT_TOKENS: Array<{ symbol: string; name: string; nameZh?: string; address?: string }> = [

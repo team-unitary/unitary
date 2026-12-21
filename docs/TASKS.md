@@ -6,9 +6,34 @@ user's wallet. Added 2026-12-21.
 | Where | Status |
 |---|---|
 | Testnet (chain 46630) | **Deployed 2026-12-22**, funded with 2,000 test USDG, verified on Sourcify. The tab shows on any backend started with `backend/.env.testnet` |
-| Mainnet (chain 4663) | **Not deployed.** Needs the founder's numbers, a signer key made by the team, the founder's yes for the deploy, and USDG from the treasury |
+| Mainnet (chain 4663) | **Deployed 2026-12-22**, verified on Sourcify. **Holds no USDG yet**: until the treasury funds it, the Tasks tab shows the tasks but claims say the reward pool is being refilled |
 
 The tab stays hidden wherever the contract is not deployed or the backend has no signer key.
+
+## Mainnet deployment
+
+```
+TaskRewards   0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089
+USDG          0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168
+Admin         0x0791591E2Dac15fA9c41970e4fC05CBb80Ba6749   (the treasury wallet; it can set limits, pause and withdraw)
+Claim signer  0x4E3928CcFDeC87aCcFE257272738Ce9459dfB8da   (key in backend/.env.mainnet and on the unitary-api Worker)
+Deployer      0x89C2a012392F09dBAF9cf03Eda5d17994D4214f9   (holds no role on it)
+```
+
+| Limit | Value |
+|---|---|
+| Per claim | 5 USDG |
+| Per day | 50 USDG |
+| In total | 300 USDG |
+| Rewards | first purchase 1, first rental 1, LLM key 0.5 USDG (AI model 0.5 once AI models are on; own GPU 2 once community GPUs are on) |
+| Purchase gate (`TASK_MIN_PURCHASE_USD`) | 25 USD |
+
+**The one step left: fund it.** From the treasury wallet, send USDG (up to 300, the total cap) on Robinhood Chain to
+`0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089`. Claims open by themselves once it holds USDG. The contract is not audited,
+which is why the total cap starts small; raise it later with `setLimits` from the admin wallet.
+
+Checked after the deploy: limits read back as 5 / 50 / 300, the signer holds the claim role, the deployer holds no
+role, and a claim signed by the backend's key is accepted up to the point where the contract finds it has no USDG.
 
 ## Testnet deployment
 
@@ -84,7 +109,7 @@ Contract deploy (`contracts/.env.testnet` or `.env.mainnet`): `TASK_SIGNER_ADDRE
 `TASK_REWARDS_MAX_PER_CLAIM_USDG`, `TASK_REWARDS_DAILY_CAP_USDG`, `TASK_REWARDS_TOTAL_CAP_USDG` (whole USDG).
 The per-claim cap must be at least the largest reward in `TASK_REWARDS_USDG`.
 
-## Going live on mainnet (not done yet)
+## Going live on a new network (how mainnet was done)
 
 1. Decide the rewards, the purchase gate and the three caps.
 2. Make a new key for the task signer (mainnet: by the team, not by a script). Put its **address** in the contracts

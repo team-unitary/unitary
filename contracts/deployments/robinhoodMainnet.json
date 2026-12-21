@@ -15,7 +15,8 @@
     "JobEscrow": "0xf245dab9a6c16ef5f0e879e46371b3eeb91ad808",
     "UNTR": "0x638d22df6f049a1c56abe9ab0e72a561a14a8680",
     "UntrVault": "0x77c07b2e1d34ff6a2c1ff0d1e46b4a2989ece70c",
-    "UntrPayout": "0x0496c5f6eeae21a87f49d68678b27f18a71daf55"
+    "UntrPayout": "0x0496c5f6eeae21a87f49d68678b27f18a71daf55",
+    "TaskRewards": "0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089"
   },
   "payments": {
     "swapRouter": "0xcaf681a66d020601342297493863e78c959e5cb2",
@@ -90,7 +91,8 @@
     "bonusGranter": "0x58E65a4aE84f8bC713BEC3Cd9474B579E2150358",
     "oracle": "0xAA680ad656855ab3E9d6171ec3bAA79248A0D7a5",
     "rateSetter": "0x9beBB4461507aBAe1f26fea9bAe9bA790E6470e9",
-    "quoteSigner": "0x21da6a798D09c09385186B9635cA2F937b1B2CAb"
+    "quoteSigner": "0x21da6a798D09c09385186B9635cA2F937b1B2CAb",
+    "taskSigner": "0x4E3928CcFDeC87aCcFE257272738Ce9459dfB8da"
   },
   "untr": {
     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
@@ -114,6 +116,14 @@
       "minUsdg": "1000000",
       "maxUsdg": "100000000",
       "dailyCapUsdg": "500000000"
+    }
+  },
+  "taskRewards": {
+    "deployedAt": "2026-12-21T18:44:06.132Z",
+    "limits": {
+      "maxPerClaim": "5000000",
+      "dailyCap": "50000000",
+      "totalCap": "300000000"
     }
   }
 }
