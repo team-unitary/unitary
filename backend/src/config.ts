@@ -65,6 +65,11 @@ const Env = z.object({
   PROVIDERS: z.string().default("mock"), // comma list: mock,runpod,shadeform,community
   RUNPOD_API_KEY: z.string().optional(),
   SHADEFORM_API_KEY: z.string().optional(),
+  /** Community (supplier-owned) GPUs. Off = no enrollment and no node is activated; existing jobs still settle. */
+  COMMUNITY_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => v === undefined || v === "" || v === "1" || v === "true"),
   DEFAULT_GPU_IMAGE: z.string().default("runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04"),
   DEFAULT_AGENT_IMAGE: z.string().default("python:3.12-slim"),
 

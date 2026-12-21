@@ -8,7 +8,7 @@ Full product spec: [COMPUTE_CREDIT_PLATFORM_SPEC.md](COMPUTE_CREDIT_PLATFORM_SPE
 
 | Folder | What it is |
 |---|---|
-| `contracts/` | Solidity (Hardhat 3): ComputeCredit, CreditVault, PaymentRouter, PricingConfig, BonusLedger, JobEscrow, SupplierRegistry, PayoutVault. 16 tests. |
+| `contracts/` | Solidity (Hardhat 3): ComputeCredit, CreditVault, PaymentRouter, PricingConfig, BonusLedger, JobEscrow, SupplierRegistry, PayoutVault. 17 tests. |
 | `backend/` | Node 24 + TypeScript (no build step). REST API, chain indexer, job orchestrator, per-minute metering + onchain settlement, BYOK key vault, bonus grants, community node verification. Postgres in production, embedded Postgres (PGlite) in dev. |
 | `node-agent/` | Runs on a supplier's GPU box: heartbeat, benchmark, runs rented jobs in Docker. |
 | `sdk/` | `@unitary/sdk` for apps and AI agents: sign in, list GPUs, rent, wait, access, stop, trustless force-close. |
@@ -133,12 +133,22 @@ Step-by-step guide: [docs/DEPLOY_CLOUDFLARE.md](docs/DEPLOY_CLOUDFLARE.md). Web 
 
 ### Mainnet
 
+Before anything is deployed, two checks that send nothing to the real chain and need no key:
+
+```bash
+cd backend && node scripts/mainnet-preflight.ts                                   # addresses, pools and live liquidity for every accepted token
+cd contracts && npx hardhat run scripts/rehearse-mainnet.ts --network mainnetFork  # full launch path on an in-memory copy of mainnet
+```
+
+The rehearsal deploys with the real USDG, stock tokens and Uniswap, deposits every asset through the real pools, hits the deposit caps, rents and refunds, hands admin to a multisig and checks the deployer is left with no role.
+
 1. Generate the deployer and the four hot-wallet keys on the team's own hardware wallet / KMS (never reuse testnet keys). Store the deployer key in Hardhat's keystore: `cd contracts && npx hardhat keystore set DEPLOYER_PRIVATE_KEY`.
-2. Copy `contracts/.env.mainnet.example` to `contracts/.env.mainnet`, fill the role addresses, review, set `CONFIRM_MAINNET=yes`, then `npm run deploy:mainnet`.
-3. Point the backend at it (`.env.mainnet.example`): Postgres `DATABASE_URL`, real provider keys, `FAUCET_ENABLED=false`.
+2. Copy `contracts/.env.mainnet.example` to `contracts/.env.mainnet`. Fill the role addresses (six different addresses: treasury, settler, bonus granter, oracle, rate setter, and the deployer) and the launch deposit caps `DEPOSIT_CAP_USDG` and `MAX_PURCHASE_USDG` (required). Review, set `CONFIRM_MAINNET=yes`, then `npm run deploy:mainnet`.
+3. Point the backend at it (`.env.mainnet.example`): Postgres `DATABASE_URL`, real provider keys, `FAUCET_ENABLED` off, `COMMUNITY_ENABLED=false` at launch, an alert webhook. On mainnet the backend refuses to start with unsafe settings (mock provider, faucet, wrong or shared hot keys, no database, no alert webhook) and says which.
 4. Run real rentals with small amounts. Check `GET /v1/admin/overview` (`x-admin-token`) for stuck jobs, hot-wallet gas and provider balances.
-5. Hand admin roles to the multisig: `MULTISIG_ADDRESS=... npx hardhat run scripts/handover.ts --network robinhoodMainnet`.
-6. **Get an external audit of the contracts before taking real money**, and launch with deposit caps.
+5. Hand admin roles to the multisig: `MULTISIG_ADDRESS=... npx hardhat run scripts/handover.ts --network robinhoodMainnet`. The script verifies onchain that the multisig holds every admin role and the deployer none, and refuses an address that is not a deployed contract.
+6. Raise the caps from the multisig as confidence grows: `CreditVault.setDepositCap` / `setMaxPurchase`.
+7. **Get an external audit of the contracts before taking real money.**
 
 ## Status
 

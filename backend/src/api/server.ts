@@ -101,6 +101,7 @@ export async function buildServer(ctx: Ctx) {
       swapUrl: cfg.UNISWAP_URL,
     },
     faucet: cfg.FAUCET_ENABLED && !!chain.deployment.payments?.mock,
+    communityEnabled: cfg.COMMUNITY_ENABLED,
     contracts: chain.deployment.contracts,
     usdgPerCredit: (await chain.read<bigint>("PricingConfig", "usdgPerCredit")).toString(),
     creditDecimals: 18,

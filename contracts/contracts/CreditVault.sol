@@ -24,14 +24,25 @@ contract CreditVault is AccessControl, Pausable, ReentrancyGuard {
 
     /// @notice Smallest purchase, in USDG base units (prevents dust spam).
     uint256 public minPurchase = 1e6; // $1
+    /// @notice Largest single purchase, in USDG base units. Limits fat-finger deposits while caps are on.
+    uint256 public maxPurchase = type(uint256).max;
+    /// @notice Launch safety cap: the most USDG this vault will ever take in total. Raised (or lifted, with
+    ///         `type(uint256).max`) by the admin as confidence grows. Purchases that would pass it revert.
+    uint256 public depositCap = type(uint256).max;
+    /// @notice USDG taken in so far, counted against `depositCap`.
+    uint256 public totalDeposited;
 
     event CreditsPurchased(
         address indexed payer, address indexed recipient, uint256 usdgIn, uint256 ccOut, address paymentAsset
     );
     event TreasurySet(address treasury);
     event MinPurchaseSet(uint256 minPurchase);
+    event MaxPurchaseSet(uint256 maxPurchase);
+    event DepositCapSet(uint256 depositCap);
 
     error BelowMinimum();
+    error AboveMaximum();
+    error DepositCapReached(uint256 remaining);
     error ZeroAddress();
 
     constructor(address admin, IERC20 _usdg, ComputeCredit _credit, PricingConfig _pricing, address _treasury) {
@@ -53,6 +64,22 @@ contract CreditVault is AccessControl, Pausable, ReentrancyGuard {
     function setMinPurchase(uint256 m) external onlyRole(DEFAULT_ADMIN_ROLE) {
         minPurchase = m;
         emit MinPurchaseSet(m);
+    }
+
+    function setMaxPurchase(uint256 m) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        maxPurchase = m;
+        emit MaxPurchaseSet(m);
+    }
+
+    /// @notice Set the total-deposit cap. A cap below `totalDeposited` simply stops new purchases.
+    function setDepositCap(uint256 cap) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        depositCap = cap;
+        emit DepositCapSet(cap);
+    }
+
+    /// @notice USDG that can still be deposited before the cap is hit.
+    function remainingCap() public view returns (uint256) {
+        return depositCap > totalDeposited ? depositCap - totalDeposited : 0;
     }
 
     function pause() external onlyRole(PAUSER_ROLE) {
@@ -89,6 +116,10 @@ contract CreditVault is AccessControl, Pausable, ReentrancyGuard {
     {
         if (recipient == address(0)) revert ZeroAddress();
         if (usdgAmount < minPurchase) revert BelowMinimum();
+        if (usdgAmount > maxPurchase) revert AboveMaximum();
+        uint256 room = remainingCap();
+        if (usdgAmount > room) revert DepositCapReached(room);
+        totalDeposited += usdgAmount;
         usdg.safeTransferFrom(payer, treasury, usdgAmount);
         ccOut = pricing.creditsForUsdg(usdgAmount);
         credit.mint(recipient, ccOut);

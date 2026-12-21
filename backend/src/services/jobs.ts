@@ -84,8 +84,8 @@ async function sweepMachines(ctx: Ctx, provider: string, j: JobRow): Promise<boo
 }
 
 async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; launch: LaunchSpec } | { error: string }> {
-  const listing = await ctx.db.one<{ provider: string; provider_ref: string; region: string; available: boolean; source: string }>(
-    "SELECT provider, provider_ref, region, available, source FROM listings WHERE listing_id = $1",
+  const listing = await ctx.db.one<{ provider: string; provider_ref: string; region: string; available: boolean; source: string; cc_per_minute: string }>(
+    "SELECT provider, provider_ref, region, available, source, cc_per_minute FROM listings WHERE listing_id = $1",
     [j.listing_id],
   );
   if (!listing) return { error: "unknown listing" };
@@ -94,6 +94,19 @@ async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; lau
   if (listing.provider !== "mock" && listing.provider !== "community") {
     const allowed = ctx.cfg.REAL_PROVIDER_WALLETS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     if (allowed.length && !allowed.includes(j.wallet.toLowerCase())) return { error: "this GPU is limited to approved testers for now" };
+  }
+
+  // Never start a machine we pay real money for at a price below what it costs us. The price a job locks is the
+  // onchain listing price, which a leaked rate-setter key (or a bug) could set far too low. Community GPUs are
+  // exempt: the supplier is paid a share of the job's own price, so a low price costs the platform nothing.
+  if (listing.source === "provider") {
+    const ours = BigInt(String(listing.cc_per_minute).split(".")[0]); // provider cost + margin
+    const costFloor = (ours * 10_000n * 9n) / (BigInt(10_000 + ctx.cfg.MARGIN_BPS) * 10n); // 90% of provider cost
+    const locked = BigInt(String(j.rate_cc_per_minute).split(".")[0]);
+    if (locked < costFloor) {
+      ctx.log("orchestrator", "ALERT job price below provider cost, not starting", { jobId: j.job_id, listingId: j.listing_id, locked: locked.toString(), costFloor: costFloor.toString() });
+      return { error: "this GPU's price is being updated, please try again in a few minutes" };
+    }
   }
 
   const spec =

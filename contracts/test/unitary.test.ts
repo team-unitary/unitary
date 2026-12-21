@@ -63,6 +63,47 @@ describe("Unitary contracts", async () => {
     await assert.rejects(vault.write.buyWithUSDG([USD(0.5)]));
   });
 
+  it("deposit caps: total cap and per-purchase maximum, set by admin only", async () => {
+    const usdg = await as(c.USDG, "MockToken", user);
+    const vault = await as(c.CreditVault, "CreditVault", user);
+    await tx(usdg.write.approve([c.CreditVault.address, USD(1000)]));
+    // only the admin can set caps
+    await assert.rejects(vault.write.setDepositCap([USD(1)]));
+    await assert.rejects(vault.write.setMaxPurchase([USD(1)]));
+
+    await tx(c.CreditVault.write.setDepositCap([USD(100)]));
+    await tx(c.CreditVault.write.setMaxPurchase([USD(60)]));
+    await assert.rejects(vault.write.buyWithUSDG([USD(61)])); // above the per-purchase maximum
+    await tx(vault.write.buyWithUSDG([USD(60)]));
+    assert.equal(await c.CreditVault.read.totalDeposited(), USD(60));
+    assert.equal(await c.CreditVault.read.remainingCap(), USD(40));
+    await assert.rejects(vault.write.buyWithUSDG([USD(41)])); // would pass the total cap
+    await tx(vault.write.buyWithUSDG([USD(40)])); // exactly fills it
+    assert.equal(await c.CreditVault.read.remainingCap(), 0n);
+    await assert.rejects(vault.write.buyWithUSDG([USD(1)]));
+    assert.equal(await c.ComputeCredit.read.balanceOf([user.account.address]), CC(10_000));
+
+    // stock-token deposits go through the same vault, so the cap covers them too
+    const tsla = await as(c.MockTSLA, "MockToken", user);
+    await tx(c.MockTSLA.write.mint([user.account.address, CC(1)]));
+    await tx(tsla.write.approve([c.PaymentRouter.address, CC(1)]));
+    const router = await as(c.PaymentRouter, "PaymentRouter", user);
+    const deadline = BigInt((await pc.getBlock()).timestamp) + 120n;
+    const data = encodeFunctionData({
+      abi: parseAbi(["function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96) params) payable returns (uint256)"]),
+      functionName: "exactInputSingle",
+      args: [{ tokenIn: c.MockTSLA.address, tokenOut: c.USDG.address, fee: 500, recipient: c.PaymentRouter.address, amountIn: CC(1), amountOutMinimum: 0n, sqrtPriceLimitX96: 0n }],
+    });
+    await assert.rejects(router.write.buyWithToken([c.MockTSLA.address, CC(1), 0n, c.MockUniswapV3.address, data, user.account.address, deadline]));
+    assert.equal(await c.MockTSLA.read.balanceOf([user.account.address]), CC(1)); // the user keeps the token
+
+    // raising the cap reopens deposits
+    await tx(c.CreditVault.write.setDepositCap([USD(1_000_000)]));
+    await tx(c.CreditVault.write.setMaxPurchase([USD(1_000_000)]));
+    await tx(router.write.buyWithToken([c.MockTSLA.address, CC(1), 0n, c.MockUniswapV3.address, data, user.account.address, deadline]));
+    assert.ok((await c.CreditVault.read.totalDeposited()) > USD(100));
+  });
+
   const SWAP_ABI = parseAbi([
     "function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96) params) payable returns (uint256)",
   ]);
