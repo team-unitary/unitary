@@ -718,7 +718,7 @@ export const DOCS: DocPage[] = [
               "A Linux machine with an NVIDIA GPU.",
               "Docker with the NVIDIA container toolkit.",
               "A stable internet connection and a reachable public address.",
-              "A supported GPU family: H100, A100, L40S, RTX 5090, RTX 4090, RTX 4080 or RTX 3090.",
+              "A supported NVIDIA GPU, from datacenter cards (H200, H100, A100, L40S, L40, A40, A10, L4, T4, V100) and workstation cards (RTX 6000/5000/4000 Ada, RTX A6000/A5000/A4000) down to gaming cards (RTX 50, 40 and 30 series from the xx60 up, and the RTX 2080 Ti). The Earn tab shows the full list with what each one earns.",
             ]}
           />
         ),

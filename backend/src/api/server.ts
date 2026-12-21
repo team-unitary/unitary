@@ -9,7 +9,7 @@ import { randomToken, safeEqual, signSession, verifySession } from "../crypto.ts
 import { connectKey, deleteKey, LLM_PROVIDERS, type LlmProvider } from "../services/byok.ts";
 import { requestStop } from "../services/jobs.ts";
 import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment, reportBenchmark } from "../services/nodes.ts";
-import { syncListings } from "../services/listings.ts";
+import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
 import { rpcFailed, assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
@@ -111,6 +111,7 @@ export async function buildServer(ctx: Ctx) {
     },
     faucet: cfg.FAUCET_ENABLED && !!chain.deployment.payments?.mock,
     communityEnabled: cfg.COMMUNITY_ENABLED,
+    communityGpus: COMMUNITY_GPUS.map((g) => ({ name: g.name, vramGb: g.vramGb, usdPerHour: g.usdPerHour })),
     contracts: chain.deployment.contracts,
     usdgPerCredit: usdgPerCredit.toString(),
     economics: { supplierShareBps: Number(supplierShareBps), ccPayoutBonusBps: Number(ccPayoutBonusBps), usdgHoldSeconds: Number(usdgHoldPeriod) },

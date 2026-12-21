@@ -1,21 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Ctx } from "../context.ts";
 import { hmacHex, randomToken } from "../crypto.ts";
-import { ccPerMinute, communityListingId, communityUsdPerHour } from "./listings.ts";
+import { ccPerMinute, communityGpu, communityListingId, communityUsdPerHour } from "./listings.ts";
 
-/** Expected FP16 matmul TFLOPS from the node agent's benchmark, per GPU family. Tunable. */
-export const EXPECTED_TFLOPS: Array<[RegExp, number]> = [
-  [/H100/i, 600],
-  [/A100/i, 250],
-  [/L40S/i, 300],
-  [/5090/i, 200],
-  [/4090/i, 150],
-  [/4080/i, 95],
-  [/3090/i, 70],
-];
-
+/** Expected FP16 matmul TFLOPS from the node agent's benchmark for that GPU family. */
 export function expectedTflops(model: string): number | undefined {
-  return EXPECTED_TFLOPS.find(([re]) => re.test(model))?.[1];
+  return communityGpu(model)?.tflops;
 }
 
 /** Accept a benchmark within 0.5x..1.6x of the expected score for that GPU family. */

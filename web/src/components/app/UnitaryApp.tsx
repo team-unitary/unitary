@@ -1025,7 +1025,7 @@ const NODE_STATUS = ["None", "Pending", "Active", "Paused", "Banned"];
 
 function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> }) {
   const [data, setData] = useState<{ nodes: NodeRow[]; earnings: { unclaimedCC: string; claimableAsUsdgCC: string } }>();
-  const [gpu, setGpu] = useState("RTX 4090");
+  const [gpu, setGpu] = useState("RTX 4090 24GB");
   const [token, setToken] = useState<{ nodeId: string; token: string }>();
   const a = useAction();
   const c = s.cfg.contracts;
@@ -1093,6 +1093,9 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
   const eco = economics(s.cfg);
   const sharePct = num(eco.supplierShareBps / 100);
+  const gpus: Array<{ name: string; usdPerHour?: number }> = s.cfg.communityGpus?.length
+    ? s.cfg.communityGpus
+    : ["H100 80GB", "A100 80GB", "L40S 48GB", "RTX 5090 32GB", "RTX 4090 24GB", "RTX 4080 16GB", "RTX 3090 24GB"].map((name) => ({ name }));
   const bonusPct = num(eco.ccPayoutBonusBps / 100);
   const holdLabel = eco.usdgHoldSeconds >= 86_400 ? `${num(eco.usdgHoldSeconds / 86_400, 1)}-day` : `${num(eco.usdgHoldSeconds / 3600, 1)}-hour`;
   const unclaimed = Number(data?.earnings.unclaimedCC ?? 0);
@@ -1152,11 +1155,16 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
         <div className="space-y-4">
           <Field label="GPU model">
             <select className={inputCls} value={gpu} onChange={(e) => setGpu(e.target.value)}>
-              {["RTX 3090", "RTX 4080", "RTX 4090", "RTX 5090", "L40S", "A100 80GB", "H100 80GB"].map((g) => (
-                <option key={g}>{g}</option>
+              {gpus.map((g) => (
+                <option key={g.name} value={g.name}>
+                  {g.usdPerHour ? `${g.name} · earn $${((g.usdPerHour * eco.supplierShareBps) / 10_000).toFixed(g.usdPerHour < 0.2 ? 3 : 2)}/h` : g.name}
+                </option>
               ))}
             </select>
           </Field>
+          <p className="text-[12px] text-dim">
+            Pick the closest match. The agent reads the real model from the machine, and that is what gets listed and priced.
+          </p>
           <Btn onClick={register} busy={a.busy === "reg"} className="w-full">
             Register node
           </Btn>

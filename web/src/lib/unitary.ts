@@ -53,6 +53,8 @@ export type AppConfig = {
   chain: { id: number; name: string; rpcUrl: string; explorer: string; swapUrl: string };
   contracts: Record<string, Address>;
   usdgPerCredit: string;
+  /** Community GPU families the backend accepts, largest first, with the hourly price renters pay. Missing on older backends. */
+  communityGpus?: Array<{ name: string; vramGb: number; usdPerHour: number }>;
   /** Onchain supplier economics. Missing on older backends: use `economics(cfg)` for safe defaults. */
   economics?: { supplierShareBps: number; ccPayoutBonusBps: number; usdgHoldSeconds: number };
   llmProviders: Array<{ id: string; label: string }>;

@@ -5,19 +5,57 @@ import type { Offer } from "../providers/types.ts";
 export const listingIdFor = (provider: string, ref: string) => keccak256(toHex(`provider:${provider}:${ref}`));
 export const communityListingId = (nodeId: bigint | string) => keccak256(toHex(`community:node:${nodeId}`));
 
-/** Price a community GPU is listed at (USD/hour, what the renter pays). Tunable. */
-export const COMMUNITY_USD_PER_HOUR: Array<[RegExp, number]> = [
-  [/H100/i, 2.0],
-  [/A100/i, 1.2],
-  [/L40S/i, 0.75],
-  [/5090/i, 0.6],
-  [/4090/i, 0.4],
-  [/3090/i, 0.22],
-  [/4080/i, 0.3],
+/**
+ * Community GPU families we accept, from the largest to the smallest. Tunable.
+ *  - `re` is matched against the name the node agent reports (what nvidia-smi prints). Order matters: a more
+ *    specific name comes before the one it contains ("4070 Ti" before "4070", "L40S" before "L40").
+ *  - `usdPerHour` is what the renter pays; the supplier's share comes out of it.
+ *  - `tflops` is the expected score of the agent's FP16 matmul benchmark. Only the first seven families have
+ *    been set from known scores; the rest are estimates from relative GPU speed and want tuning on real nodes.
+ */
+export const COMMUNITY_GPUS: Array<{ name: string; re: RegExp; vramGb: number; usdPerHour: number; tflops: number }> = [
+  { name: "H200 141GB", re: /H200/i, vramGb: 141, usdPerHour: 2.6, tflops: 640 },
+  { name: "H100 80GB", re: /H100/i, vramGb: 80, usdPerHour: 2.0, tflops: 600 },
+  { name: "A100 80GB", re: /A100/i, vramGb: 80, usdPerHour: 1.2, tflops: 250 },
+  { name: "L40S 48GB", re: /L40S/i, vramGb: 48, usdPerHour: 0.75, tflops: 300 },
+  { name: "L40 48GB", re: /L40(?!S)/i, vramGb: 48, usdPerHour: 0.65, tflops: 270 },
+  { name: "RTX 6000 Ada 48GB", re: /6000 Ada/i, vramGb: 48, usdPerHour: 0.6, tflops: 150 },
+  { name: "RTX 5090 32GB", re: /5090/i, vramGb: 32, usdPerHour: 0.6, tflops: 200 },
+  { name: "RTX 4090 24GB", re: /4090/i, vramGb: 24, usdPerHour: 0.4, tflops: 150 },
+  { name: "RTX A6000 48GB", re: /A6000/i, vramGb: 48, usdPerHour: 0.4, tflops: 75 },
+  { name: "A40 48GB", re: /\bA40\b/i, vramGb: 48, usdPerHour: 0.35, tflops: 72 },
+  { name: "RTX 5080 16GB", re: /5080/i, vramGb: 16, usdPerHour: 0.32, tflops: 110 },
+  { name: "RTX 5000 Ada 32GB", re: /5000 Ada/i, vramGb: 32, usdPerHour: 0.3, tflops: 105 },
+  { name: "RTX 4080 16GB", re: /4080/i, vramGb: 16, usdPerHour: 0.3, tflops: 95 },
+  { name: "RTX 3090 24GB", re: /3090/i, vramGb: 24, usdPerHour: 0.22, tflops: 70 },
+  { name: "RTX 5070 Ti 16GB", re: /5070 Ti/i, vramGb: 16, usdPerHour: 0.22, tflops: 85 },
+  { name: "RTX A5000 24GB", re: /A5000/i, vramGb: 24, usdPerHour: 0.2, tflops: 55 },
+  { name: "A10 24GB", re: /\bA10G?\b/i, vramGb: 24, usdPerHour: 0.2, tflops: 60 },
+  { name: "RTX 4070 Ti 12GB", re: /4070 Ti/i, vramGb: 12, usdPerHour: 0.18, tflops: 75 },
+  { name: "RTX 5070 12GB", re: /5070/i, vramGb: 12, usdPerHour: 0.16, tflops: 65 },
+  { name: "L4 24GB", re: /\bL4\b/i, vramGb: 24, usdPerHour: 0.15, tflops: 40 },
+  { name: "RTX 3080 10GB", re: /3080/i, vramGb: 10, usdPerHour: 0.14, tflops: 60 },
+  { name: "RTX 4000 Ada 20GB", re: /4000 (SFF )?Ada/i, vramGb: 20, usdPerHour: 0.14, tflops: 55 },
+  { name: "RTX 4070 12GB", re: /4070/i, vramGb: 12, usdPerHour: 0.13, tflops: 55 },
+  { name: "V100 16GB", re: /V100/i, vramGb: 16, usdPerHour: 0.12, tflops: 55 },
+  { name: "RTX A4000 16GB", re: /A4000/i, vramGb: 16, usdPerHour: 0.1, tflops: 38 },
+  { name: "RTX 4060 Ti 16GB", re: /4060 Ti/i, vramGb: 16, usdPerHour: 0.09, tflops: 38 },
+  { name: "RTX 3070 8GB", re: /3070/i, vramGb: 8, usdPerHour: 0.08, tflops: 40 },
+  { name: "RTX 2080 Ti 11GB", re: /2080 Ti/i, vramGb: 11, usdPerHour: 0.08, tflops: 45 },
+  { name: "T4 16GB", re: /\bT4\b/i, vramGb: 16, usdPerHour: 0.08, tflops: 24 },
+  { name: "RTX 3060 Ti 8GB", re: /3060 Ti/i, vramGb: 8, usdPerHour: 0.07, tflops: 33 },
+  { name: "RTX 4060 8GB", re: /4060/i, vramGb: 8, usdPerHour: 0.06, tflops: 30 },
+  { name: "RTX 3060 12GB", re: /3060/i, vramGb: 12, usdPerHour: 0.06, tflops: 25 },
 ];
 
+/** The family a reported GPU name belongs to. The most specific match wins: "4070 Ti" is not a "4070". */
+export function communityGpu(gpuModel: string) {
+  const hits = COMMUNITY_GPUS.filter((g) => g.re.test(gpuModel));
+  return hits.sort((x, y) => y.re.source.length - x.re.source.length)[0];
+}
+
 export function communityUsdPerHour(gpuModel: string): number | undefined {
-  return COMMUNITY_USD_PER_HOUR.find(([re]) => re.test(gpuModel))?.[1];
+  return communityGpu(gpuModel)?.usdPerHour;
 }
 
 /** CC (18-dec integer) per minute for a USD/hour price, with margin, at `usdgPerCredit` (6-dec units per CC). */
