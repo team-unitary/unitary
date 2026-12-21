@@ -1,7 +1,8 @@
 # UNTR deposits: burn UNTR, get credits
 
-Status (2026-12-21): **built and tested on a fork of mainnet. Not deployed.** Nothing on the live site changes until
-`UntrVault` is deployed and the admin grants its roles.
+Status (2026-12-21): **`UntrVault` is deployed on mainnet at `0x77c07b2e1d34ff6a2c1ff0d1e46b4a2989ece70c`, but the admin has
+not granted its two roles yet (step 4 below), so deposits fail until then.** Everything about UNTR in one place:
+[UNTR_A_TO_Z.md](UNTR_A_TO_Z.md).
 
 ## What it does
 
