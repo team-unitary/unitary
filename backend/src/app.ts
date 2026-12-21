@@ -28,6 +28,9 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
   const server = await buildServer(ctx);
   const url = await server.listen({ port: cfg.PORT, host: cfg.HOST });
   log("app", "listening", { url, chainId: chain.deployment.chainId, providers: [...ctx.providers.keys()] });
+  if (cfg.FAUCET_ENABLED && !cfg.REAL_PROVIDER_WALLETS.trim() && [...ctx.providers.keys()].some((p) => p !== "mock" && p !== "community")) {
+    log("app", "WARNING: the faucet is on and paid providers are open to every wallet: anyone can rent real GPUs with free test tokens. Set REAL_PROVIDER_WALLETS, or do not expose this backend publicly.");
+  }
 
   const stops: Array<() => void> = [];
   if (opts.workers !== false) {

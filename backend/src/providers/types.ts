@@ -10,6 +10,8 @@ export type Offer = {
 
 export type LaunchSpec = {
   jobId: string;
+  /** Machine name at the provider. Unique per chain + escrow + job, so a machine can be found again by name. */
+  name: string;
   kind: "gpu" | "agent";
   image: string;
   env: Record<string, string>;
@@ -40,6 +42,11 @@ export interface ProviderAdapter {
   create(spec: LaunchSpec): Promise<{ instanceId: string }>;
   status(instanceId: string): Promise<InstanceStatus>;
   stop(instanceId: string): Promise<void>;
+  /**
+   * Ids of machines with exactly this name that still exist (and may be billing). Lets the orchestrator find a
+   * machine whose create answer was lost, instead of starting a second one or leaving it running unpaid for.
+   */
+  findByName?(name: string): Promise<string[]>;
   /** Prepaid USD left in our account at this provider, if the provider exposes it. */
   balanceUsd?(): Promise<number | undefined>;
 }

@@ -150,7 +150,7 @@ export class ShadeformProvider implements ProviderAdapter {
       shade_instance_type: type,
       shade_cloud: true,
       rental_type: "on_demand",
-      name: `unitary-job-${spec.jobId}`.slice(0, 50),
+      name: spec.name,
       // Persist which ports are HTTP so status() can build URLs after a restart.
       tags: ["unitary", ...httpPorts.map((p) => `http:${p}`)],
       launch_configuration: {
@@ -213,6 +213,27 @@ export class ShadeformProvider implements ProviderAdapter {
         // Unknown statuses: the API describes "an error state" generically.
         if (i?.status && /error|fail/i.test(i.status)) return { state: "failed", error: i.status_details || i.status };
         return { state: "provisioning" };
+    }
+  }
+
+  /** GET /v1/instances: instances with this exact name that are not deleted or on their way out. */
+  async findByName(name: string): Promise<string[]> {
+    const data = (await this.call(`/instances`, { method: "GET", op: "list instances" })) as { instances?: Array<ShadeInstance & { name?: string }> | null } | null;
+    if (!data || (data.instances != null && !Array.isArray(data.instances))) throw new ProviderError("shadeform list instances: unexpected response shape", true);
+    return (data.instances ?? []).filter((i) => i.id && i.name === name && i.status !== "deleted" && i.status !== "deleting").map((i) => i.id!);
+  }
+
+  /**
+   * Prepaid credit left: `GET /v1/account` -> { balance: "19.98", hourly_burn }. The endpoint is not in the public
+   * OpenAPI file; confirmed against a live key (2026-12-21). Unknown shape -> undefined (shown as "unknown").
+   */
+  async balanceUsd(): Promise<number | undefined> {
+    try {
+      const a = (await this.call(`/account`, { method: "GET", op: "get account" })) as { balance?: string | number } | null;
+      const v = Number(a?.balance);
+      return a?.balance != null && Number.isFinite(v) ? v : undefined;
+    } catch {
+      return undefined;
     }
   }
 

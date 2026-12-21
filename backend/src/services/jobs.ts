@@ -57,6 +57,32 @@ async function stopMachine(ctx: Ctx, j: JobRow): Promise<boolean> {
   }
 }
 
+/** Name of a job's machine at the provider: unique across chains and escrow deployments that share one provider account. */
+function machineName(ctx: Ctx, jobId: string | number): string {
+  const d = ctx.chain.deployment;
+  return `unitary-${d.chainId}-${d.contracts.JobEscrow!.slice(2, 8).toLowerCase()}-job-${jobId}`;
+}
+
+/**
+ * Delete every machine the provider still holds under this job's name. Used before a job is cancelled after a
+ * failed start: a create that answered with an error (or not at all) may still have started a machine.
+ * Returns false if the provider could not confirm, so the caller keeps the job and tries again next tick.
+ */
+async function sweepMachines(ctx: Ctx, provider: string, j: JobRow): Promise<boolean> {
+  const adapter = ctx.providers.get(provider)!;
+  if (!adapter.findByName) return true;
+  try {
+    for (const id of await adapter.findByName(machineName(ctx, j.job_id))) {
+      await adapter.stop(id);
+      ctx.log("orchestrator", "deleted a stray machine", { jobId: j.job_id, provider, instanceId: id });
+    }
+    return true;
+  } catch (e) {
+    ctx.log("orchestrator", "stray machine check failed, will retry", { jobId: j.job_id, provider, error: (e as Error).message });
+    return false;
+  }
+}
+
 async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; launch: LaunchSpec } | { error: string }> {
   const listing = await ctx.db.one<{ provider: string; provider_ref: string; region: string; available: boolean; source: string }>(
     "SELECT provider, provider_ref, region, available, source FROM listings WHERE listing_id = $1",
@@ -65,6 +91,10 @@ async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; lau
   if (!listing) return { error: "unknown listing" };
   if (!listing.available) return { error: "no capacity for this GPU right now" };
   if (!ctx.providers.has(listing.provider)) return { error: `provider ${listing.provider} not enabled` };
+  if (listing.provider !== "mock" && listing.provider !== "community") {
+    const allowed = ctx.cfg.REAL_PROVIDER_WALLETS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    if (allowed.length && !allowed.includes(j.wallet.toLowerCase())) return { error: "this GPU is limited to approved testers for now" };
+  }
 
   const spec =
     j.spec_ref !== zeroHash
@@ -92,6 +122,7 @@ async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; lau
     provider: listing.provider,
     launch: {
       jobId: String(j.job_id),
+      name: machineName(ctx, j.job_id),
       kind,
       image: spec?.image ?? (kind === "agent" ? ctx.cfg.DEFAULT_AGENT_IMAGE : ctx.cfg.DEFAULT_GPU_IMAGE),
       env,
@@ -119,8 +150,19 @@ export async function orchestrateOnce(ctx: Ctx) {
       await cancelOnchain(ctx, j, plan.error);
       continue;
     }
+    const adapter = ctx.providers.get(plan.provider)!;
+    if (j.provision_attempts >= MAX_PROVISION_ATTEMPTS) {
+      // Out of attempts, but the last tick could not confirm that no machine was left behind.
+      if (await sweepMachines(ctx, plan.provider, j)) await cancelOnchain(ctx, j, "provider could not start the machine");
+      continue;
+    }
     try {
-      const { instanceId } = await ctx.providers.get(plan.provider)!.create(plan.launch);
+      // An earlier create may have started a machine without us learning its id (lost answer, crash before the
+      // row was saved). Take that machine over instead of starting, and paying for, a second one.
+      const [adopted, ...extra] = (await adapter.findByName?.(plan.launch.name)) ?? [];
+      for (const id of extra) await adapter.stop(id);
+      if (adopted) ctx.log("orchestrator", "adopting existing machine", { jobId: j.job_id, provider: plan.provider, instanceId: adopted });
+      const instanceId = adopted ?? (await adapter.create(plan.launch)).instanceId;
       await db.query(
         "UPDATE jobs SET status = 'provisioning', provider = $2, instance_id = $3, provision_attempts = provision_attempts + 1 WHERE job_id = $1",
         [j.job_id, plan.provider, instanceId],
@@ -132,7 +174,11 @@ export async function orchestrateOnce(ctx: Ctx) {
       await db.query("UPDATE jobs SET provision_attempts = $2, last_error = $3 WHERE job_id = $1", [j.job_id, attempts, (e as Error).message]);
       // The user only sees a generic reason; the provider's own words must be in the log to debug a failed start.
       ctx.log("orchestrator", "provision failed", { jobId: j.job_id, provider: plan.provider, attempt: attempts, retryable, error: (e as Error).message });
-      if (!retryable || attempts >= MAX_PROVISION_ATTEMPTS) await cancelOnchain(ctx, j, "provider could not start the machine");
+      if (!retryable || attempts >= MAX_PROVISION_ATTEMPTS) {
+        // Not retryable still has to end in a cancel: park the job at the attempt limit until the sweep confirms.
+        if (await sweepMachines(ctx, plan.provider, j)) await cancelOnchain(ctx, j, "provider could not start the machine");
+        else await db.query("UPDATE jobs SET provision_attempts = $2 WHERE job_id = $1", [j.job_id, MAX_PROVISION_ATTEMPTS]);
+      }
     }
   }
 

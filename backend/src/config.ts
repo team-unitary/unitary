@@ -32,6 +32,11 @@ const Env = z.object({
   PRICE_MIRROR_INTERVAL_MS: z.coerce.number().int().default(300_000),
   /** Testnet only: lets testers mint mock USDG + stock tokens once a day. */
   FAUCET_ENABLED: bool,
+  /**
+   * Optional comma list of wallets allowed to rent from paid providers (runpod, shadeform). Empty = everyone.
+   * Set it on a public testnet: test tokens are free there, so open access would hand out real GPUs for nothing.
+   */
+  REAL_PROVIDER_WALLETS: z.string().default(""),
   /** Provider account alerts: warn below this many hours of runway or this balance. */
   PROVIDER_LOW_HOURS: z.coerce.number().default(72),
   PROVIDER_CRITICAL_HOURS: z.coerce.number().default(12),

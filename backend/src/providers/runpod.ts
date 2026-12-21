@@ -93,8 +93,18 @@ export class RunPodProvider implements ProviderAdapter {
       }));
   }
 
-  /** Account credit left: GraphQL `myself { clientBalance }`. Not yet confirmed against a live key. */
+  /**
+   * Prepaid credit left: REST v2 `GET /v2/billing/balance` -> { balanceAmount }, falling back to GraphQL
+   * `myself { clientBalance }`. Both confirmed against a live key (2026-12-21).
+   */
   async balanceUsd(): Promise<number | undefined> {
+    try {
+      const { body } = await this.call(`${this.api}/v2/billing/balance`, { method: "GET", op: "get balance" });
+      const v = (body as { balanceAmount?: number } | null)?.balanceAmount;
+      if (typeof v === "number") return v;
+    } catch {
+      // fall through to GraphQL
+    }
     try {
       const { body } = await this.call(this.gql, { method: "POST", body: JSON.stringify({ query: "query { myself { clientBalance } }" }), op: "graphql balance" });
       const v = (body as { data?: { myself?: { clientBalance?: number } } }).data?.myself?.clientBalance;
@@ -142,7 +152,7 @@ export class RunPodProvider implements ProviderAdapter {
       if (!ports.some((p) => p.startsWith("22/"))) ports.push("22/tcp");
     }
     const body = {
-      name: `unitary-job-${spec.jobId}`,
+      name: spec.name,
       image: spec.image,
       cloud: "SECURE", // on-demand, Runpod-owned hardware
       gpu: { id: spec.providerRef, count: 1 },
@@ -191,6 +201,22 @@ export class RunPodProvider implements ProviderAdapter {
         urls: Object.keys(urls).length ? urls : undefined,
       },
     };
+  }
+
+  /** GET /v2/pods (cursor pages of up to 1000): pods with this exact name that are not terminated. */
+  async findByName(name: string): Promise<string[]> {
+    const ids: string[] = [];
+    let cursor: string | null | undefined;
+    for (let page = 0; page < 20; page++) {
+      const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+      const { body } = await this.call(`${this.api}/v2/pods${qs}`, { method: "GET", op: "list pods" });
+      const data = body as { pods?: Array<RunPodPod & { name?: string }> | null; pagination?: { hasNextPage?: boolean; nextCursor?: string | null } } | null;
+      if (!Array.isArray(data?.pods)) throw new ProviderError("runpod list pods: unexpected response shape", true);
+      for (const p of data.pods) if (p.id && p.name === name && (p.status ?? "").toUpperCase() !== "TERMINATED") ids.push(p.id);
+      cursor = data.pagination?.hasNextPage ? data.pagination.nextCursor : undefined;
+      if (!cursor) return ids;
+    }
+    throw new ProviderError("runpod list pods: too many pages", true);
   }
 
   /** DELETE /v2/pods/{id} terminates the pod for good (stops billing). */
