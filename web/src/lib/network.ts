@@ -35,3 +35,12 @@ export const PAYMENT_TOKENS: Array<{ symbol: string; name: string; address?: str
 ];
 
 export const addressUrl = (address: string) => `${NETWORK.explorer}/address/${address}`;
+
+/**
+ * The command a supplier runs on their GPU box. It starts a stock Node image, adds the Docker client, and runs the
+ * agent served from this site, so the code a supplier runs always comes from our own domain.
+ */
+export function nodeAgentCommand(site: string, apiUrl: string, token: string): string {
+  const boot = `apt-get update -qq && apt-get install -y -qq docker.io curl >/dev/null && curl -fsSL ${site}/node-agent.ts -o /agent.ts && exec node /agent.ts`;
+  return `docker run -d --name unitary-node --restart unless-stopped --gpus all -v /var/run/docker.sock:/var/run/docker.sock -e UNITARY_API=${apiUrl} -e NODE_TOKEN=${token} -e PUBLIC_HOST=$(curl -s ifconfig.me) node:24-slim sh -c '${boot}'`;
+}

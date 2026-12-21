@@ -42,3 +42,6 @@ next-env.d.ts
 
 # example env is safe to commit
 !.env.example
+
+# copied from node-agent/src at build time (scripts/sync-agent.mjs)
+/public/node-agent.ts

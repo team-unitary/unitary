@@ -15,5 +15,6 @@ if (!url || /localhost|127\.0\.0\.1/.test(url) || !url.startsWith("https://")) {
 }
 console.log(`Deploying the web app against API ${url}\n`);
 const env = { ...process.env, NEXT_PUBLIC_API_URL: url };
+execSync("node scripts/sync-agent.mjs", { stdio: "inherit" });
 execSync("npx opennextjs-cloudflare build", { stdio: "inherit", env });
 execSync("npx opennextjs-cloudflare deploy", { stdio: "inherit", env });

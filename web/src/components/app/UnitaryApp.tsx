@@ -1,5 +1,6 @@
 "use client";
 
+import { nodeAgentCommand } from "@/lib/network";
 import { AnimatePresence, motion, useInView } from "motion/react";
 import clsx from "clsx";
 import dynamic from "next/dynamic";
@@ -1178,7 +1179,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
         <Panel className="lg:col-span-2" title={`Run this on node #${token.nodeId}`} sub="Shown once. Needs Docker with the NVIDIA container toolkit. Keep the token secret.">
           <div className="rounded-[14px] bg-black/30 p-4 font-mono text-[12.5px]">
             <CopyLine
-              text={`docker run -d --restart unless-stopped --gpus all -v /var/run/docker.sock:/var/run/docker.sock -e UNITARY_API=${apiUrl} -e NODE_TOKEN=${token.token} -e PUBLIC_HOST=$(curl -s ifconfig.me) unitary/node-agent`}
+              text={nodeAgentCommand(window.location.origin, apiUrl, token.token)}
             />
           </div>
         </Panel>

@@ -1,2 +1,5 @@
 /_next/static/*
   Cache-Control: public,max-age=31536000,immutable
+/node-agent.ts
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-cache

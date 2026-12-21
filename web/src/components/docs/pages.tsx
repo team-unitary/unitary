@@ -703,8 +703,8 @@ export const DOCS: DocPage[] = [
               it in {CC}.
             </P>
             <Callout>
-              Supplier onboarding is opening in stages. If the <B>Earn</B> tab tells you that listing is not open yet, registration on this network has not started.
-              Everything below describes how it works once it is open.
+              Listing is open to everyone. Community GPUs are run by other users, not by a datacenter: the owner of a machine can see what runs on it, so keep
+              private data and API keys on the datacenter GPUs.
             </Callout>
           </>
         ),

@@ -56,10 +56,11 @@ Anyone with a GPU can supply compute to the network, not only use it. Their mach
 2. **Get an enroll token.** The backend gives a one-time node token (`/v1/nodes/enroll`). The app shows a ready-made command for it.
 3. **Run the node agent on the GPU box.** This needs Linux with an NVIDIA GPU and Docker:
    ```bash
-   docker run -d --restart unless-stopped --gpus all \
+   docker run -d --name unitary-node --restart unless-stopped --gpus all \
      -v /var/run/docker.sock:/var/run/docker.sock \
      -e UNITARY_API=<api url> -e NODE_TOKEN=<token> \
-     -e PUBLIC_HOST=$(curl -s ifconfig.me) unitary/node-agent
+     -e PUBLIC_HOST=$(curl -s ifconfig.me) node:24-slim sh -c \
+     'apt-get update -qq && apt-get install -y -qq docker.io curl >/dev/null && curl -fsSL https://unitary.cloud/node-agent.ts -o /agent.ts && exec node /agent.ts'
    ```
    The agent sends heartbeats, reports the GPU model and VRAM, and pulls work from the backend.
 4. **Benchmark.** The agent runs an FP16 matmul test. The score must be within 0.5x–1.6x of what that GPU family should do. Supported families today: H100, A100, L40S, RTX 5090, 4090, 4080 and 3090.
