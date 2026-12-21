@@ -603,6 +603,19 @@ function UsesPanel({ className }: { className?: string }) {
 
 // ------------------------------------------------------------------ rent
 
+type GpuSort = "default" | "priceAsc" | "priceDesc" | "name" | "power";
+const byPrice = (x: Listing, y: Listing) => Number(x.ccPerHour) - Number(y.ccPerHour);
+const byName = (x: Listing, y: Listing) => x.gpu.localeCompare(y.gpu, undefined, { numeric: true, sensitivity: "base" });
+/** "Default" keeps the order the API sends. Power is GPU memory, the one capacity number every listing has. */
+const GPU_SORTS: Record<GpuSort, { label: string; cmp?: (x: Listing, y: Listing) => number }> = {
+  default: { label: "Sort: Default" },
+  priceAsc: { label: "Price: low to high", cmp: (x, y) => byPrice(x, y) || byName(x, y) },
+  priceDesc: { label: "Price: high to low", cmp: (x, y) => byPrice(y, x) || byName(x, y) },
+  name: { label: "Name: A to Z", cmp: (x, y) => byName(x, y) || byPrice(x, y) },
+  power: { label: "Power: most memory", cmp: (x, y) => (y.vramGb ?? 0) - (x.vramGb ?? 0) || byPrice(y, x) || byName(x, y) },
+};
+const GPU_SORT_OPTIONS = (Object.keys(GPU_SORTS) as GpuSort[]).map((value) => ({ value, label: GPU_SORTS[value].label }));
+
 function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: Listing[]; spendable?: number; onRented: () => void }) {
   const [sel, setSel] = useState<Listing>();
   const [kind, setKind] = useState<"gpu" | "agent">("gpu");
@@ -614,6 +627,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
   const [keys, setKeys] = useState<Array<{ id: string; provider: string; last4: string; status: string }>>([]);
   const [quote, setQuote] = useState<{ cost: string; fromBonus: string; fromCredits: string; costWei: string }>();
   const [filter, setFilter] = useState<"all" | "provider" | "community">("all");
+  const [sort, setSort] = useState<GpuSort>("default");
   const [guideOpen, setGuideOpen] = useState(false);
   const a = useAction();
   const configRef = useRef<HTMLDivElement>(null);
@@ -632,7 +646,12 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
     return () => clearTimeout(t);
   }, [sel, minutes, s.address]);
 
-  const shown = useMemo(() => (listings ?? []).filter((l) => filter === "all" || l.source === filter), [listings, filter]);
+  const shown = useMemo(() => {
+    const rows = (listings ?? []).filter((l) => filter === "all" || l.source === filter);
+    const by = GPU_SORTS[sort].cmp;
+    // A chosen sort keeps sold-out machines at the end, so the top of the list is always rentable.
+    return by ? rows.sort((x, y) => Number(y.available) - Number(x.available) || by(x, y)) : rows;
+  }, [listings, filter, sort]);
 
   const rent = () =>
     a.run("rent", async () => {
@@ -664,18 +683,20 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
         title="Choose a GPU"
         sub="Live prices. Datacenter GPUs come from our providers; community GPUs are verified machines run by other users."
         right={
-          <Select
-            compact
-            ariaLabel="GPU source"
-            className="max-md:hidden"
-            value={filter}
-            onChange={(v) => setFilter(v as typeof filter)}
-            options={[
-              { value: "all", label: "All" },
-              { value: "provider", label: "Datacenter" },
-              { value: "community", label: "Community" },
-            ]}
-          />
+          <div className="flex shrink-0 items-center gap-2 max-md:hidden">
+            <Select compact ariaLabel="Sort GPUs" value={sort} onChange={(v) => setSort(v as GpuSort)} options={GPU_SORT_OPTIONS} />
+            <Select
+              compact
+              ariaLabel="GPU source"
+              value={filter}
+              onChange={(v) => setFilter(v as typeof filter)}
+              options={[
+                { value: "all", label: "All" },
+                { value: "provider", label: "Datacenter" },
+                { value: "community", label: "Community" },
+              ]}
+            />
+          </div>
         }
       >
         {/* Phones: thumb-sized filter chips instead of a dropdown */}
@@ -701,6 +722,9 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
               <span className="relative">{label}</span>
             </button>
           ))}
+        </div>
+        <div className="mb-3 md:hidden">
+          <Select ariaLabel="Sort GPUs" value={sort} onChange={(v) => setSort(v as GpuSort)} options={GPU_SORT_OPTIONS} />
         </div>
         {!listings ? (
           <Skeleton rows={4} label="Loading prices" />
