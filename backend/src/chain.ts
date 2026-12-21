@@ -60,6 +60,8 @@ type Signer = "settler" | "bonusGranter" | "oracle" | "rateSetter";
 export type Chain = {
   deployment: Deployment;
   pub: PublicClient;
+  /** Reads event logs and the block they are complete up to. The same node as `pub` unless LOGS_RPC_URL is set. */
+  logs: PublicClient;
   addr: (name: ContractName | "USDG") => Address;
   read: <T = unknown>(name: ContractName, fn: string, args?: unknown[]) => Promise<T>;
   /** Sends a tx from one of the backend hot wallets, serialized per wallet, and waits for the receipt. */
@@ -85,6 +87,9 @@ export function connectChain(cfg: Config): Chain {
   // The public RPC answers 429 in bursts. Back off long enough to ride one out (0.2 s doubling, about 12 s in all).
   const transport = http(cfg.RPC_URL, { retryCount: 6, retryDelay: 200, timeout: 20_000 });
   const pub = createPublicClient({ chain, transport, pollingInterval: 1_000 }) as PublicClient;
+  const logs = cfg.LOGS_RPC_URL
+    ? (createPublicClient({ chain, transport: http(cfg.LOGS_RPC_URL, { retryCount: 6, retryDelay: 200, timeout: 20_000 }) }) as PublicClient)
+    : pub;
 
   const keys: Record<Signer, `0x${string}`> = {
     settler: cfg.SETTLER_PRIVATE_KEY as `0x${string}`,
@@ -122,6 +127,7 @@ export function connectChain(cfg: Config): Chain {
   return {
     deployment,
     pub,
+    logs,
     addr,
     signerAddress: (s) => wallets[s].account!.address,
     read: async <T>(name: ContractName, fn: string, args: unknown[] = []) =>

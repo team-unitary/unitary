@@ -11,7 +11,8 @@ type Decoded = Log & { eventName: string; args: Record<string, unknown> };
 /** Follows Unitary contract events into the database. Idempotent per (tx, logIndex). */
 export async function indexOnce(ctx: Ctx): Promise<number> {
   const { chain, db, cfg } = ctx;
-  const head = await chain.pub.getBlockNumber();
+  // Head and logs come from the same node, so a batch never runs past what that node has seen.
+  const head = await chain.logs.getBlockNumber();
   const safeHead = head - BigInt(cfg.CONFIRMATIONS);
   const cursorRaw = await kvGet(db, "indexer.cursor");
   let from = cursorRaw ? BigInt(cursorRaw) + 1n : BigInt(chain.deployment.startBlock);
@@ -23,7 +24,7 @@ export async function indexOnce(ctx: Ctx): Promise<number> {
   let handled = 0;
   while (from <= safeHead) {
     const to = from + BigInt(cfg.INDEXER_BATCH_BLOCKS) - 1n < safeHead ? from + BigInt(cfg.INDEXER_BATCH_BLOCKS) - 1n : safeHead;
-    const logs = await chain.pub.getLogs({ address: [...byAddr.keys()] as Address[], fromBlock: from, toBlock: to });
+    const logs = await chain.logs.getLogs({ address: [...byAddr.keys()] as Address[], fromBlock: from, toBlock: to });
     logs.sort((a, b) => (a.blockNumber === b.blockNumber ? a.logIndex! - b.logIndex! : Number(a.blockNumber! - b.blockNumber!)));
     for (const raw of logs) {
       const name = byAddr.get(raw.address.toLowerCase())!;

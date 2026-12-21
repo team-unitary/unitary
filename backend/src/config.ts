@@ -20,6 +20,11 @@ const Env = z.object({
   RPC_URL: z.string().default("http://127.0.0.1:8545"),
   /** Shown to wallets/browsers. Keep RPC_URL (private, paid node) separate from this public one. */
   PUBLIC_RPC_URL: z.string().optional(),
+  /**
+   * Node used only to read event logs (the indexer). Empty = RPC_URL. Set it when RPC_URL is a provider plan that
+   * limits eth_getLogs to a few blocks per request: the indexer reads INDEXER_BATCH_BLOCKS at a time.
+   */
+  LOGS_RPC_URL: z.string().optional(),
   CHAIN_NAME: z.string().default("Robinhood Chain (local)"),
   EXPLORER_URL: z.string().default(""),
   UNISWAP_URL: z.string().default("https://app.uniswap.org/swap"),
