@@ -87,6 +87,8 @@ export type Job = {
   settledMinutes: number;
   ccPerHour: string;
   autoRenew: boolean;
+  /** One-click template the job was started from, if any. */
+  template?: string | null;
   lastError: string | null;
   ccBurned: string | null;
   bonusUsed: string | null;
@@ -96,6 +98,24 @@ export type Job = {
   openedAt?: string | null;
   closedAt?: string | null;
 };
+/** A one-click template, as GET /v1/templates lists it. */
+export type RentTemplate = {
+  id: "jupyter" | "comfyui" | "llm";
+  image: string;
+  ports: string[];
+  minVramGb: number;
+  sources: Array<"provider" | "community">;
+  excludeGpu: string | null;
+  ssh: boolean;
+  models: Array<{ id: string; label: string; minVramGb: number; gated: boolean }> | null;
+  customModelMinVramGb: number | null;
+};
+/** Ready-made links and secrets of a running template job (owner only). */
+export type TemplateAccess =
+  | { id: "jupyter"; url?: string }
+  | { id: "comfyui"; url?: string; jupyterUrl?: string }
+  | { id: "llm"; baseUrl?: string; apiKey?: string; model?: string };
+export type JobAccess = { ssh?: string; urls?: Record<string, string>; template?: TemplateAccess };
 export type Me = { wallet: string; credits: string; bonusAvailable: string; bonusLocked: string; unreadNotifications: number };
 
 export class ApiError extends Error {
@@ -284,6 +304,19 @@ const SERVER_ZH: ZhRule[] = [
   [/^signature does not match wallet$/i, "签名与钱包不匹配，请重新登录。"],
   [/^The chain is busy( right now)?\. Try again in a (few seconds|moment)\.$/, "链上网络繁忙，请稍后重试。"],
   // rentals and jobs
+  // one-click templates
+  [/^unknown template$/i, "未知的模板，请刷新页面后重试。"],
+  [/^templates are for GPU machines$/i, "模板只能用于 GPU 机器。"],
+  [/^a template sets the image and ports itself/i, "模板会自行设置镜像和端口，无需填写。"],
+  [/^templateParams needs a template$/i, "模板选项需要先选择模板。"],
+  [/^listing not found$/i, "未找到该机型，请换一个。"],
+  [/^this template runs on datacenter GPUs only/i, "该模板只能在数据中心 GPU 上运行，请选择一台数据中心 GPU。"],
+  [/^this template does not run on (.+) yet/i, (m) => `该模板暂不支持 ${m[1]}，请换一台 GPU。`],
+  [/^this needs a GPU with at least (\d+) GB of memory, the one you picked has (\d+) GB$/i, (m) => `需要至少 ${m[1]} GB 显存的 GPU，你选的这台只有 ${m[2]} GB。`],
+  [/^model must be a Hugging Face repo id/i, "模型必须是 Hugging Face 仓库 ID，例如 Qwen/Qwen2.5-7B-Instruct。"],
+  [/^that does not look like a Hugging Face token/i, "这看起来不是 Hugging Face 令牌（应以 hf_ 开头）。"],
+  [/^(.+) is a gated model: add a Hugging Face token/i, (m) => `${m[1]} 是受限模型：请填写有访问权限的 Hugging Face 令牌。`],
+  [/^this template takes no options$/i, "该模板没有可选项。"],
   [/^listing not active$/i, "该机型暂时不可用，请换一个。"],
   [/^kind "ai" goes with/i, "任务类型与所选机型不匹配。"],
   [/^API key not found or not valid$/i, "未找到该 API 密钥，或密钥已失效。"],

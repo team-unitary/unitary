@@ -52,18 +52,44 @@ export type Job = {
   settledMinutes: number;
   ccPerHour: string;
   autoRenew: boolean;
+  /** One-click template the job was started from, if any. */
+  template?: string | null;
   lastError: string | null;
   ccBurned: string | null;
   bonusUsed: string | null;
   ccRefunded: string | null;
   closedTx: string | null;
 };
-export type Access = { ssh?: string; urls?: Record<string, string>; note?: string };
+/** Ready-made links and secrets of a job started from a one-click template. */
+export type TemplateAccess =
+  | { id: "jupyter"; url?: string }
+  | { id: "comfyui"; url?: string; jupyterUrl?: string }
+  | { id: "llm"; baseUrl?: string; apiKey?: string; model?: string };
+export type Access = { ssh?: string; urls?: Record<string, string>; note?: string; template?: TemplateAccess };
+/** A one-click template, as templates() lists it. */
+export type Template = {
+  id: "jupyter" | "comfyui" | "llm";
+  image: string;
+  ports: string[];
+  minVramGb: number;
+  sources: Array<"provider" | "community">;
+  excludeGpu: string | null;
+  ssh: boolean;
+  models: Array<{ id: string; label: string; minVramGb: number; gated: boolean }> | null;
+  customModelMinVramGb: number | null;
+};
 export type RentOptions = {
   listingId: Hex;
   minutes: number;
   kind?: "gpu" | "agent" | "ai";
   image?: string;
+  /**
+   * One-click template: "jupyter", "comfyui" or "llm" (see templates()). It sets the image and ports, so leave
+   * `image` and `ports` out. For "llm", pass the model in `templateParams`; the API address and key come back
+   * in access().template once the job runs.
+   */
+  template?: Template["id"];
+  templateParams?: { model?: string; hfToken?: string };
   env?: Record<string, string>;
   /** id from keys() — your own LLM key is injected into the container (BYOK). */
   byokKeyId?: string;
@@ -172,6 +198,10 @@ export class Unitary {
   listings(): Promise<Listing[]> {
     return this.req("/v1/listings", { auth: false });
   }
+  /** One-click templates a rental can start from: pass an id as `template` to rent(). */
+  templates(): Promise<Template[]> {
+    return this.req("/v1/templates", { auth: false });
+  }
   quote(listingId: Hex, minutes: number) {
     return this.req<{ cost: string; fromBonus: string; fromCredits: string }>("/v1/quote", { body: { listingId, minutes, wallet: this.address }, auth: false });
   }
@@ -220,6 +250,8 @@ export class Unitary {
         kind: o.kind ?? "gpu",
         listingId: o.listingId,
         image: o.image,
+        template: o.template,
+        templateParams: o.templateParams,
         env: o.env,
         byokKeyId: o.byokKeyId,
         sshPublicKey: o.sshPublicKey,

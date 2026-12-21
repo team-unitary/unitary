@@ -83,7 +83,7 @@ function containerName(assignmentId: string) {
 }
 
 async function startJob(a: Assignment) {
-  const p = a.payload as { image: string; env: Record<string, string>; ports: string[]; sshPublicKey?: string };
+  const p = a.payload as { image: string; env: Record<string, string>; ports: string[]; sshPublicKey?: string; cmd?: string[]; shmGb?: number };
   const name = containerName(a.id);
   const env = { ...p.env, ...(p.sshPublicKey ? { PUBLIC_KEY: p.sshPublicKey } : {}) };
   const args = [
@@ -105,7 +105,10 @@ async function startJob(a: Assignment) {
   if (RUNTIME) args.push("--runtime", RUNTIME);
   for (const [k, v] of Object.entries(env)) args.push("-e", `${k}=${v}`);
   for (const port of p.ports ?? []) args.push("-p", `0:${Number.parseInt(port, 10)}`); // random host port
+  if (p.shmGb) args.push("--shm-size", `${Math.floor(p.shmGb)}g`);
   args.push(p.image);
+  // Arguments for the image's entrypoint. Passed as an argv list, never through a shell.
+  if (Array.isArray(p.cmd)) args.push(...p.cmd.map(String));
 
   if (DRY) {
     running.set(a.id, { container: name, jobId: String(a.job_id) });

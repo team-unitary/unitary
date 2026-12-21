@@ -389,6 +389,34 @@ try {
     assert.ok(j.settledMinutes >= 1 && spent >= 0n);
   });
 
+  await step("one-click templates: listed -> LLM rented by id -> key and model come back with access -> bad fits refused", async () => {
+    const u = new Unitary({ api: base, wallet: user as never, publicClient: pub as never });
+    await u.signIn();
+    const tpls = await u.templates();
+    assert.deepEqual(tpls.map((x) => x.id), ["jupyter", "comfyui", "llm"]);
+    const gpus = await u.listings();
+    const l40 = gpus.find((g) => g.gpu.startsWith("L40S"))!;
+    const small = gpus.find((g) => g.gpu.startsWith("RTX 4090"))!;
+    // Refused before any credits are locked: a model too big for the card, and an image on top of a template.
+    await assert.rejects(u.rent({ listingId: small.listingId, minutes: 30, template: "llm", templateParams: { model: "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B" } }), /at least 48 GB/);
+    await assert.rejects(u.rent({ listingId: l40.listingId, minutes: 30, template: "jupyter", image: "x/y:z" }), /sets the image and ports itself/);
+    const { jobId } = await u.rent({ listingId: l40.listingId, minutes: 30, template: "llm", templateParams: { model: "Qwen/Qwen2.5-7B-Instruct" } });
+    const access = await u.waitUntilRunning(jobId, 30_000);
+    assert.equal(access.template?.id, "llm");
+    const llm = access.template as { apiKey?: string; model?: string };
+    assert.match(llm.apiKey ?? "", /^sk-/);
+    assert.equal(llm.model, "Qwen/Qwen2.5-7B-Instruct");
+    assert.equal((await u.job(jobId)).template, "llm");
+    await u.stop(jobId);
+    await until("template job closed", async () => (await u.job(jobId)).status === "closed");
+    // Jupyter: the link signs the owner in with the token generated for this job.
+    const j2 = await u.rent({ listingId: small.listingId, minutes: 30, template: "jupyter" });
+    const a2 = await u.waitUntilRunning(j2.jobId, 30_000);
+    assert.match((a2.template as { url?: string }).url ?? "", /\/lab\?token=[\w-]{20,}$/);
+    await u.stop(j2.jobId);
+    await until("jupyter job closed", async () => (await u.job(j2.jobId)).status === "closed");
+  });
+
   await step("AI models: catalog priced at gateway cost + 20%, in CC", async () => {
     type M = { id: string; cc_per_million_input_tokens: number; cc_per_million_output_tokens: number };
     const models = await until("AI models", async () => {

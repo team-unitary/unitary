@@ -157,6 +157,9 @@ export class ShadeformProvider implements ProviderAdapter {
         type: "docker",
         docker_configuration: {
           image: spec.image,
+          // One string appended to `docker run <image>`. Template commands hold no spaces or shell characters.
+          ...(spec.cmd?.length ? { args: spec.cmd.join(" ") } : {}),
+          ...(spec.shmGb ? { shared_memory_in_gb: spec.shmGb } : {}),
           envs: Object.entries(spec.env).map(([name, value]) => ({ name, value: String(value) })),
           // Containers run with --network=host by default, so container ports are already the VM's ports.
         },

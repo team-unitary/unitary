@@ -544,8 +544,8 @@ export function RentGuide({ open, onToggle, className }: { open: boolean; onTogg
             <>
         <Li>Billing is per started minute, at the price shown when you rented. It never changes during a job.</Li>
         <Li>
-          <B>Running your own LLM:</B> put a model-server image in Container image, for example <M>vllm/vllm-openai:latest</M>, and pick a GPU with enough memory for
-          the model.
+          <B>Running your own LLM:</B> pick the <B>Open LLM API</B> template at the top of the Rent tab and choose a model. Connect then shows your API address and
+          key. For any other model server, put its image in Container image, for example <M>vllm/vllm-openai:latest</M>.
         </Li>
         <Li>
           <B>Community GPUs</B> are run by other users, and the owner of a machine can see what runs on it. Keep private data and API keys on Datacenter GPUs.
@@ -561,7 +561,7 @@ export function RentGuide({ open, onToggle, className }: { open: boolean; onTogg
             <>
             <Li>按已开始的分钟计费，价格以租用时显示的为准，任务期间不会变动。</Li>
             <Li>
-              <B>运行自己的大模型：</B>在「容器镜像」中填入模型服务镜像，例如 <M>vllm/vllm-openai:latest</M>，并选择显存足够运行该模型的 GPU。
+              <B>运行自己的大模型：</B>在「租用」页顶部选择<B>开源大模型 API</B> 模板并选好模型，之后点击「连接」即可看到 API 地址和密钥。如需其他模型服务，可在「容器镜像」中填入它的镜像，例如 <M>vllm/vllm-openai:latest</M>。
             </Li>
             <Li>
               <B>社区 GPU</B> 由其他用户运行，机器的所有者可以看到上面运行的内容。私密数据和 API 密钥请放在数据中心 GPU 上。

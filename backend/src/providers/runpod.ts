@@ -154,6 +154,8 @@ export class RunPodProvider implements ProviderAdapter {
     const body = {
       name: spec.name,
       image: spec.image,
+      // Passed to the image's entrypoint. Runpod gives containers the host's shared memory, so shmGb needs nothing.
+      ...(spec.cmd?.length ? { cmd: spec.cmd } : {}),
       cloud: "SECURE", // on-demand, Runpod-owned hardware
       gpu: { id: spec.providerRef, count: 1 },
       disk: 40,

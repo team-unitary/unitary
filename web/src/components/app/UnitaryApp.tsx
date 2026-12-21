@@ -27,8 +27,10 @@ import {
   txUrl,
   type AppConfig,
   type Job,
+  type JobAccess,
   type Listing,
   type Me,
+  type RentTemplate,
   type Session,
 } from "@/lib/unitary";
 import { Badge, Btn, Field, Notice, Panel, Select, Skeleton, Stat, inputCls, useAction } from "./kit";
@@ -39,6 +41,7 @@ import { Deposit } from "./Deposit";
 import { TokenLogo } from "./TokenLogo";
 import { MyGpusTab } from "./MyGpus";
 import { EarnGuide, RentGuide } from "./Guides";
+import { CUSTOM_MODEL, LlmOptions, TemplateAccessView, TemplateNote, TemplatePicker, templateName, whyNot, type TemplateChoice } from "./Templates";
 import type { WalletCtl } from "./PrivyWallet";
 
 type Tab = "credits" | "rent" | "gpus" | "ai" | "jobs" | "keys" | "earn";
@@ -678,13 +681,29 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
   const [filter, setFilter] = useState<"all" | "provider" | "community">("all");
   const [sort, setSort] = useState<GpuSort>("default");
   const [guideOpen, setGuideOpen] = useState(false);
+  const [templates, setTemplates] = useState<RentTemplate[]>([]);
+  const [tplId, setTplId] = useState<TemplateChoice>("");
+  const [model, setModel] = useState("");
+  const [customModel, setCustomModel] = useState("");
+  const [hfToken, setHfToken] = useState("");
   const a = useAction();
   const configRef = useRef<HTMLDivElement>(null);
   const configSeen = useInView(configRef, { margin: "0px 0px -35% 0px" });
 
   useEffect(() => {
     api<typeof keys>("/v1/keys").then((k) => setKeys(k.filter((x) => x.status === "valid"))).catch(() => undefined);
+    // An older backend has no templates: the tab then simply shows the plain machine.
+    api<RentTemplate[]>("/v1/templates").then(setTemplates).catch(() => undefined);
   }, []);
+
+  const tpl = templates.find((x) => x.id === tplId);
+  const llmModel = tpl?.id === "llm" ? model || tpl.models?.[0]?.id || CUSTOM_MODEL : "";
+  const pickTemplate = (id: TemplateChoice) => {
+    setTplId(id);
+    if (id) setKind("gpu");
+  };
+  // A GPU picked earlier may be too small for the template or model chosen now.
+  const selBlocked = sel ? whyNot(tpl, sel, llmModel, t) : undefined;
 
   const minutes = Math.max(1, Math.round(Number(hours || "0") * 60));
   useEffect(() => {
@@ -706,15 +725,29 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
     a.run("rent", async () => {
       if (!sel) throw new Error(t("Pick a GPU first.", "请先选择一台 GPU。"));
       if (minutes > 43_200) throw new Error(t("Max 30 days per lock. Turn on auto-renew for longer.", "单次最多锁定 30 天。需要更久请开启自动续费。"));
+      if (selBlocked) throw new Error(t(`${sel.gpu} cannot run this: ${selBlocked}. Pick another GPU.`, `${sel.gpu} 无法运行：${selBlocked}。请换一台 GPU。`));
+      const llm = tpl?.id === "llm";
+      if (llm && llmModel === CUSTOM_MODEL && !/^[\w.-]+\/[\w.-]+$/.test(customModel)) {
+        throw new Error(t("Enter the Hugging Face model as owner/name, for example Qwen/Qwen2.5-7B-Instruct.", "请按「所有者/名称」的格式填写 Hugging Face 模型，例如 Qwen/Qwen2.5-7B-Instruct。"));
+      }
       const spec = await api<{ specRef: Hex; escrow: Address }>("/v1/specs", {
-        body: {
-          kind,
-          listingId: sel.listingId,
-          image: image || undefined,
-          sshPublicKey: ssh || undefined,
-          byokKeyId: keyId || undefined,
-          autoRenew,
-        },
+        body: tpl
+          ? {
+              kind: "gpu",
+              listingId: sel.listingId,
+              template: tpl.id,
+              templateParams: llm ? { model: llmModel === CUSTOM_MODEL ? customModel : llmModel, hfToken: hfToken || undefined } : undefined,
+              sshPublicKey: tpl.ssh ? ssh || undefined : undefined,
+              autoRenew,
+            }
+          : {
+              kind,
+              listingId: sel.listingId,
+              image: image || undefined,
+              sshPublicKey: ssh || undefined,
+              byokKeyId: keyId || undefined,
+              autoRenew,
+            },
       });
       const q = await api<{ costWei: string }>("/v1/quote", { body: { listingId: sel.listingId, minutes } });
       // Approve enough for this job plus auto-renew top-ups.
@@ -728,6 +761,15 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
+      {templates.length > 0 && (
+        <Panel
+          className="lg:col-span-2"
+          title={t("What do you want to run?", "你想运行什么？")}
+          sub={t("Start from a ready-made setup, or take a blank machine and set it up yourself.", "从现成的环境一键开始，或者选一台空白机器自行配置。")}
+        >
+          <TemplatePicker templates={templates} value={tplId} onChange={pickTemplate} />
+        </Panel>
+      )}
       <Panel
         title={t("Choose a GPU", "选择 GPU")}
         sub={t("Live prices. Datacenter GPUs come from our providers; community GPUs are verified machines run by other users.", "实时价格。数据中心 GPU 来自我们的云服务商；社区 GPU 是其他用户运行的已验证机器。")}
@@ -771,10 +813,12 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
           <p className="text-[14px] text-muted">{t("No GPUs available right now.", "目前没有可用的 GPU。")}</p>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
-            {shown.map((l) => (
+            {shown.map((l) => {
+              const blocked = whyNot(tpl, l, llmModel, t);
+              return (
               <li key={l.listingId}>
                 <button
-                  disabled={!l.available}
+                  disabled={!l.available || !!blocked}
                   onClick={() => setSel(l)}
                   className={clsx(
                     "w-full rounded-[14px] border p-4 text-left transition disabled:opacity-40",
@@ -799,10 +843,15 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
                       {num(l.ccPerHour)} {BRAND.credit}/{t("h", "小时")} · ≈ {usd(l.ccPerHour)}/{t("h", "小时")}
                     </span>
                   </div>
-                  {!l.available && <div className="mt-1 text-[12px] text-amber-200">{t("Sold out right now", "暂时售罄")}</div>}
+                  {!l.available ? (
+                    <div className="mt-1 text-[12px] text-amber-200">{t("Sold out right now", "暂时售罄")}</div>
+                  ) : (
+                    blocked && <div className="mt-1 text-[12px] text-amber-200">{tpl ? `${templateName(tpl.id, t)}: ${blocked}` : blocked}</div>
+                  )}
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </Panel>
@@ -843,6 +892,16 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
         }
       >
         <div className="space-y-4">
+          {tpl && (
+            <div className="flex items-center justify-between gap-3 rounded-[14px] border border-cyan/30 bg-lp-blue/[0.1] px-4 py-3 text-[14px]">
+              <span className="min-w-0 truncate text-fg">{templateName(tpl.id, t)}</span>
+              <button className="shrink-0 text-[13px] text-cyan" onClick={() => pickTemplate("")}>
+                {t("Use a blank machine", "改用空白机器")}
+              </button>
+            </div>
+          )}
+          {tpl?.id === "llm" && <LlmOptions tpl={tpl} model={llmModel} onModel={setModel} custom={customModel} onCustom={setCustomModel} hfToken={hfToken} onHfToken={setHfToken} />}
+          {!tpl && (
           <div className="grid grid-cols-2 gap-2">
             {(["gpu", "agent"] as const).map((k) => (
               <button
@@ -854,12 +913,14 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
               </button>
             ))}
           </div>
+          )}
           <Field
             label={t("Hours", "时长（小时）")}
             hint={t(`Credits for ${minutes.toLocaleString()} minutes are locked now. Unused minutes are refunded when you stop.`, `现在会锁定 ${minutes.toLocaleString()} 分钟所需的积分。停止后，未使用的分钟数会退还。`)}
           >
             <input className={inputCls} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value.trim())} />
           </Field>
+          {!tpl && (
           <Field
             label={t("Container image (optional)", "容器镜像（可选）")}
             hint={t(
@@ -869,11 +930,13 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
           >
             <input className={clsx(inputCls, "font-mono text-[13px]")} placeholder={t("e.g. vllm/vllm-openai:latest", "例如 vllm/vllm-openai:latest")} value={image} onChange={(e) => setImage(e.target.value.trim())} />
           </Field>
-          {kind === "gpu" && (
+          )}
+          {(tpl ? tpl.ssh : kind === "gpu") && (
             <Field label={t("SSH public key (optional)", "SSH 公钥（可选）")}>
               <input className={clsx(inputCls, "font-mono text-[12px]")} placeholder="ssh-ed25519 AAAA…" value={ssh} onChange={(e) => setSsh(e.target.value)} />
             </Field>
           )}
+          {!tpl && (
           <Field
             label={t("Use my LLM key", "使用我的 LLM 密钥")}
             hint={
@@ -884,6 +947,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
           >
             <Select value={keyId} onChange={setKeyId} options={[{ value: "", label: t("None", "不使用") }, ...keys.map((k) => ({ value: k.id, label: `${k.provider} ····${k.last4}` }))]} />
           </Field>
+          )}
           <label className="flex items-center gap-3 text-[14px] text-muted">
             <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="size-4 shrink-0 accent-[#2a5bf2] max-md:size-5" />
             {t("Auto-renew from my credits when time runs low", "时间快用完时，自动用我的积分续费")}
@@ -907,8 +971,10 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
               )}
             </Notice>
           )}
-          <Btn onClick={rent} busy={a.busy === "rent"} disabled={!sel || (!!quote && spendable !== undefined && Number(quote.cost) > spendable)} className="w-full">
-            {t("Rent now", "立即租用")}
+          <TemplateNote id={tpl ? tpl.id : ""} />
+          {sel && selBlocked && <Notice kind="info">{t(`${sel.gpu} cannot run this: ${selBlocked}. Pick another GPU from the list.`, `${sel.gpu} 无法运行：${selBlocked}。请从列表中换一台 GPU。`)}</Notice>}
+          <Btn onClick={rent} busy={a.busy === "rent"} disabled={!sel || !!selBlocked || (!!quote && spendable !== undefined && Number(quote.cost) > spendable)} className="w-full">
+            {tpl ? t(`Start ${templateName(tpl.id, t)}`, `启动 ${templateName(tpl.id, t)}`) : t("Rent now", "立即租用")}
           </Btn>
           {a.msg && <Notice kind={a.msg.kind}>{a.msg.text}</Notice>}
         </div>
@@ -960,7 +1026,7 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
   const t = useT();
   const locale = useLocale();
   const [jobs, setJobs] = useState<Job[]>();
-  const [access, setAccess] = useState<Record<string, { ssh?: string; urls?: Record<string, string> }>>({});
+  const [access, setAccess] = useState<Record<string, JobAccess>>({});
   const [guideOpen, setGuideOpen] = useState<boolean>();
   const a = useAction();
 
@@ -973,7 +1039,7 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
 
   const showAccess = (id: string) =>
     a.run(`acc${id}`, async () => {
-      const r = await api<{ ssh?: string; urls?: Record<string, string> }>(`/v1/jobs/${id}/access`);
+      const r = await api<JobAccess>(`/v1/jobs/${id}/access`);
       setAccess((p) => ({ ...p, [id]: r }));
     });
   const stop = (id: string) =>
@@ -1005,7 +1071,7 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
               <div className="flex items-center gap-3">
                 <span className="font-mono text-[13px] text-muted">#{j.jobId}</span>
                 <span className="text-[15px] font-medium">{j.gpu ?? "GPU"}</span>
-                <Badge tone="dim">{j.kind === "agent" ? t("Agent", "智能体") : j.kind === "ai" ? t("Budget", "预算") : "GPU"}</Badge>
+                <Badge tone="dim">{j.kind === "agent" ? t("Agent", "智能体") : j.kind === "ai" ? t("Budget", "预算") : templateName(j.template, t) || "GPU"}</Badge>
                 <Badge tone={STATUS_TONE[j.status] ?? "dim"}>{t(j.status, JOB_STATUS_ZH[j.status] ?? j.status)}</Badge>
               </div>
               <div className="flex gap-2">
@@ -1047,6 +1113,11 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
             {j.lastError && j.status !== "running" && <p className="mt-2 text-[13px] text-red-300">{serverText(j.lastError, locale)}</p>}
             {acc && (
               <div className="mt-4 space-y-2 rounded-[14px] bg-black/30 p-4 font-mono text-[12.5px]">
+                {acc.template && (
+                  <div className="mb-3 border-b border-white/[0.07] pb-3">
+                    <TemplateAccessView access={acc.template} />
+                  </div>
+                )}
                 {acc.ssh && <CopyLine text={acc.ssh} />}
                 {Object.entries(acc.urls ?? {}).map(([port, url]) => (
                   <div key={port} className="flex justify-between gap-3">

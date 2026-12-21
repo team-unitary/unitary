@@ -16,6 +16,7 @@ import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
 import { creditHistory } from "../services/ledger.ts";
 import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
 import { publicJobError, publicNotification } from "../services/public-errors.ts";
+import { TemplateError, publicTemplates, resolveTemplate, templateAccess, templateById } from "../services/templates.ts";
 import { rpcFailed, assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
 
 declare module "fastify" {
@@ -126,6 +127,9 @@ export async function buildServer(ctx: Ctx) {
     llmProviders: Object.entries(LLM_PROVIDERS).map(([id, p]) => ({ id, label: p.label })),
     };
   });
+
+  /** One-click templates a GPU rental can start from (pass the id as `template` to POST /v1/specs). */
+  app.get("/v1/templates", async () => publicTemplates(cfg.DEFAULT_GPU_IMAGE));
 
   app.get("/v1/listings", async () => {
     const rows = await db.query<Record<string, string | number | boolean | null>>(
@@ -294,6 +298,7 @@ export async function buildServer(ctx: Ctx) {
         listingId: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
         image: z.string().min(3).max(300).regex(/^[\w./:@-]+$/, "invalid image name").optional(),
         template: z.string().max(64).optional(),
+        templateParams: z.object({ model: z.string().max(200).optional(), hfToken: z.string().max(200).optional() }).optional(),
         env: z.record(z.string().regex(/^[A-Z_][A-Z0-9_]{0,63}$/), z.string().max(4096)).optional(),
         byokKeyId: z.string().uuid().optional(),
         sshPublicKey: z.string().max(2000).regex(/^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) /, "invalid ssh public key").optional(),
@@ -307,6 +312,31 @@ export async function buildServer(ctx: Ctx) {
       const k = await db.one("SELECT id FROM api_keys WHERE id = $1 AND wallet = $2 AND status = 'valid'", [b.byokKeyId, req.wallet]);
       if (!k) throw new HttpError(400, "API key not found or not valid");
     }
+    // A one-click template fills in the image, the ports and its own secrets; the renter's env is kept alongside.
+    let image = b.image ?? null;
+    let ports = b.ports;
+    let env = b.env;
+    if (b.template) {
+      const tpl = templateById(b.template);
+      if (!tpl) throw new HttpError(400, "unknown template");
+      if (b.kind !== "gpu") throw new HttpError(400, "templates are for GPU machines");
+      if (b.image || b.ports) throw new HttpError(400, "a template sets the image and ports itself: leave them out");
+      const listing = await db.one<{ source: string; gpu_name: string | null; vram_gb: number | null }>("SELECT source, gpu_name, vram_gb FROM listings WHERE listing_id = $1", [
+        b.listingId.toLowerCase(),
+      ]);
+      if (!listing) throw new HttpError(404, "listing not found");
+      try {
+        const r = resolveTemplate(tpl, listing, b.templateParams);
+        image = r.image;
+        ports = r.ports;
+        env = { ...b.env, ...r.env };
+      } catch (e) {
+        if (e instanceof TemplateError) throw new HttpError(400, e.message);
+        throw e;
+      }
+    } else if (b.templateParams) {
+      throw new HttpError(400, "templateParams needs a template");
+    }
     const specRef = keccak256(toHex(`${req.wallet}:${randomUUID()}`));
     await db.query(
       `INSERT INTO job_specs (spec_ref, wallet, kind, listing_id, image, template, env_ciphertext, byok_key_id, ssh_public_key, ports, auto_renew)
@@ -316,12 +346,12 @@ export async function buildServer(ctx: Ctx) {
         req.wallet,
         b.kind,
         b.listingId.toLowerCase(),
-        b.image ?? null,
+        image,
         b.template ?? null,
-        b.env ? ctx.box.encrypt(JSON.stringify(b.env)) : null,
+        env ? ctx.box.encrypt(JSON.stringify(env)) : null,
         b.byokKeyId ?? null,
         b.sshPublicKey ?? null,
-        b.ports ? JSON.stringify(b.ports) : null,
+        ports ? JSON.stringify(ports) : null,
         b.autoRenew ?? false,
       ],
     );
@@ -339,6 +369,7 @@ export async function buildServer(ctx: Ctx) {
     settledMinutes: r.settled_minutes,
     ccPerHour: ccFmt((BigInt(String(r.rate_cc_per_minute).split(".")[0]) * 60n).toString()),
     autoRenew: Boolean(r.auto_renew),
+    template: templateById(r.template as string | null)?.id ?? null,
     stopRequested: r.stop_requested,
     lastError: publicJobError(r.last_error, r.status),
     ccBurned: ccFmt(r.cc_burned as string),
@@ -349,7 +380,7 @@ export async function buildServer(ctx: Ctx) {
     openedAt: r.opened_at,
     closedAt: r.closed_at ?? null,
   });
-  const JOB_SELECT = `SELECT j.*, l.gpu_name, s.kind, s.auto_renew FROM jobs j
+  const JOB_SELECT = `SELECT j.*, l.gpu_name, s.kind, s.auto_renew, s.template FROM jobs j
     LEFT JOIN listings l ON l.listing_id = j.listing_id
     LEFT JOIN job_specs s ON s.spec_ref = j.spec_ref AND s.wallet = j.wallet`;
 
@@ -366,13 +397,17 @@ export async function buildServer(ctx: Ctx) {
 
   app.get("/v1/jobs/:id/access", { preHandler: requireUser }, async (req) => {
     const { id } = parse(z.object({ id: z.string().regex(/^\d+$/) }), req.params);
-    const r = await db.one<{ status: string; access_json: string | null }>("SELECT status, access_json FROM jobs WHERE job_id = $1 AND wallet = $2", [
-      id,
-      req.wallet,
-    ]);
+    const r = await db.one<{ status: string; access_json: string | null; template: string | null; env_ciphertext: string | null }>(
+      `SELECT j.status, j.access_json, s.template, s.env_ciphertext FROM jobs j
+         LEFT JOIN job_specs s ON s.spec_ref = j.spec_ref AND s.wallet = j.wallet WHERE j.job_id = $1 AND j.wallet = $2`,
+      [id, req.wallet],
+    );
     if (!r) throw new HttpError(404, "job not found");
     if (r.status !== "running") throw new HttpError(409, `job is ${r.status}`);
-    return r.access_json ? JSON.parse(r.access_json) : {};
+    const access = r.access_json ? JSON.parse(r.access_json) : {};
+    // A template job also gets its ready-made links and the secrets generated for it (owner only).
+    const template = templateById(r.template) ? templateAccess(r.template, r.env_ciphertext ? JSON.parse(ctx.box.decrypt(r.env_ciphertext)) : {}, access) : undefined;
+    return template ? { ...access, template } : access;
   });
 
   app.post("/v1/jobs/:id/stop", { preHandler: requireUser }, async (req) => {

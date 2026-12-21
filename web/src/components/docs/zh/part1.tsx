@@ -538,6 +538,28 @@ export const ZH_DOCS_1: DocPage[] = [
         ),
       },
       {
+        id: "templates",
+        title: "一键模板",
+        body: (
+          <>
+            <P>
+              在<B>租用</B>页顶部，你可以不从空白机器开始，而是直接选用现成的环境。模板会替你设置好镜像、端口和它自己的密码。列表中无法运行该模板的机器会变灰。
+            </P>
+            <Table
+              head={["模板", "你会得到", "可运行于"]}
+              rows={[
+                [<B key="j">Jupyter + PyTorch</B>, "浏览器里的 Notebook，已装好 PyTorch 和 CUDA。点击「连接」会给出一个自动登录的链接。", "任意 GPU"],
+                [<B key="c">ComfyUI</B>, "已装好管理器的 ComfyUI，另附管理文件用的 Jupyter。任何拿到链接的人都能使用，请勿外传。", "12 GB 及以上显存；暂不支持 RTX 50 系列"],
+                [<B key="l">开源大模型 API</B>, "把开源模型（Qwen、DeepSeek、Llama 或任意 Hugging Face 仓库）跑成你专属的 OpenAI 风格 API。点击「连接」会显示地址、密钥和一条测试调用。", "显存足够运行该模型的数据中心 GPU"],
+              ]}
+            />
+            <P>
+              模板任务的计费与普通租用相同：按 GPU 已开始的分钟计费，停止后未使用的分钟数会退还。大模型模板在首次启动时需要下载模型，因此机器变为<Mono>running</Mono>（运行中）之后还要等几分钟 API 才会响应。受限模型需要填写有访问权限的账户的 Hugging Face 令牌。
+            </P>
+          </>
+        ),
+      },
+      {
         id: "starting",
         title: "启动任务",
         body: (

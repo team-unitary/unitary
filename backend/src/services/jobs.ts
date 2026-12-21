@@ -4,6 +4,7 @@ import type { Ctx } from "../context.ts";
 import { ProviderError, type LaunchSpec } from "../providers/types.ts";
 import { keyEnvFor } from "./byok.ts";
 import { aiAllowed, aiFinalUnits, meterAiJob } from "./ai.ts";
+import { launchExtras, templateById } from "./templates.ts";
 
 type JobRow = {
   job_id: string;
@@ -119,11 +120,12 @@ async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; lau
       ? await ctx.db.one<{
           kind: "gpu" | "agent" | "ai";
           image: string | null;
+          template: string | null;
           env_ciphertext: string | null;
           byok_key_id: string | null;
           ssh_public_key: string | null;
           ports: string | null;
-        }>("SELECT kind, image, env_ciphertext, byok_key_id, ssh_public_key, ports FROM job_specs WHERE spec_ref = $1 AND wallet = $2", [
+        }>("SELECT kind, image, template, env_ciphertext, byok_key_id, ssh_public_key, ports FROM job_specs WHERE spec_ref = $1 AND wallet = $2", [
           j.spec_ref,
           j.wallet,
         ])
@@ -135,6 +137,7 @@ async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; lau
   if (spec?.byok_key_id) Object.assign(env, await keyEnvFor(ctx, j.wallet, spec.byok_key_id));
   // job_id comes back from Postgres as a number; providers reject non-string env values (Shadeform: 400 Bad Request).
   env.UNITARY_JOB_ID = String(j.job_id);
+  const template = templateById(spec?.template);
 
   return {
     provider: listing.provider,
@@ -145,7 +148,9 @@ async function buildLaunch(ctx: Ctx, j: JobRow): Promise<{ provider: string; lau
       image: spec?.image ?? (kind === "agent" ? ctx.cfg.DEFAULT_AGENT_IMAGE : ctx.cfg.DEFAULT_GPU_IMAGE),
       env,
       ports: spec?.ports ? JSON.parse(spec.ports) : kind === "agent" ? ["8080/http"] : ["22/tcp", "8888/http"],
-      sshPublicKey: spec?.ssh_public_key ?? undefined,
+      // A template whose image has no SSH server must not ask the provider to wait for one.
+      sshPublicKey: template && !template.ssh ? undefined : (spec?.ssh_public_key ?? undefined),
+      ...launchExtras(spec?.template, env),
       providerRef: listing.provider_ref,
       region: listing.region,
       nodeId: j.node_id !== "0" ? j.node_id : undefined,

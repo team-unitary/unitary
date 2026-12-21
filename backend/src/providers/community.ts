@@ -31,7 +31,7 @@ export class CommunityProvider implements ProviderAdapter {
         id,
         spec.nodeId,
         spec.jobId,
-        JSON.stringify({ image: spec.image, env: spec.env, ports: spec.ports, sshPublicKey: spec.sshPublicKey, kind: spec.kind }),
+        JSON.stringify({ image: spec.image, env: spec.env, ports: spec.ports, sshPublicKey: spec.sshPublicKey, kind: spec.kind, cmd: spec.cmd, shmGb: spec.shmGb }),
       ],
     );
     return { instanceId: id };

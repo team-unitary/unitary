@@ -16,6 +16,10 @@ export type LaunchSpec = {
   image: string;
   env: Record<string, string>;
   ports: string[]; // e.g. ["22/tcp", "8888/http"]
+  /** Arguments for the image's entrypoint (Docker CMD). Unset: the image's own default. */
+  cmd?: string[];
+  /** Shared memory (/dev/shm) the container needs, in GB. Unset: the provider's default. */
+  shmGb?: number;
   sshPublicKey?: string;
   providerRef: string;
   region: string;

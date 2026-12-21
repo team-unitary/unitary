@@ -577,6 +577,31 @@ export const DOCS: DocPage[] = [
         ),
       },
       {
+        id: "templates",
+        title: "One-click templates",
+        body: (
+          <>
+            <P>
+              At the top of the <B>Rent</B> tab you can start from a ready-made setup instead of a blank machine. A template sets the image, the ports and its own
+              passwords for you. Machines that cannot run it are greyed out in the list.
+            </P>
+            <Table
+              head={["Template", "What you get", "Runs on"]}
+              rows={[
+                [<B key="j">Jupyter + PyTorch</B>, "A notebook in your browser with PyTorch and CUDA. Connect gives one link that signs you in.", "Any GPU"],
+                [<B key="c">ComfyUI</B>, "ComfyUI with its manager installed, plus Jupyter for files. Anyone who has the link can use it, so keep it to yourself.", "12 GB or more; not RTX 50-series yet"],
+                [<B key="l">Open LLM API</B>, "An open model (Qwen, DeepSeek, Llama or any Hugging Face repo) served as your own OpenAI-style API. Connect shows the address, the key and a test call.", "Datacenter GPUs with enough memory for the model"],
+              ]}
+            />
+            <P>
+              A template job is billed like any other rental: per started minute of the GPU, with unused minutes refunded when you stop. The model of an LLM template
+              downloads on first start, so its API answers a few minutes after the machine turns <Mono>running</Mono>. Gated models need a Hugging Face token from an
+              account that has access to them.
+            </P>
+          </>
+        ),
+      },
+      {
         id: "starting",
         title: "Starting a job",
         body: (
