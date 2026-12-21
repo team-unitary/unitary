@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { BRAND, FAQS, SOCIAL, SUPPLIER_RATES } from "@/lib/site";
 import { haptic } from "@/components/ui/Button";
 import { Arrow, Btn, Icon, Pill, Reveal, Section, Title, Toggle, Words, ease, soft, type IconName } from "./kit";
-import { Shapes } from "./Iso";
+import { BigMark } from "./Iso";
 import { Stars } from "./Stars";
 import { Logo } from "./Top";
 
@@ -470,7 +470,7 @@ export function Cta() {
               </div>
             </div>
             <div className="flex justify-center max-lg:hidden">
-              <Shapes />
+              <BigMark />
             </div>
           </div>
         </div>

@@ -438,25 +438,52 @@ export function PayScene() {
   );
 }
 
-/** The quiet geometric mark beside the closing call to action. */
-export function Shapes() {
+/** The Unitary mark, large: drawn as a hairline first, then filled, with a soft blue light behind it. */
+export function BigMark() {
   const reduce = useReducedMotion();
-  const s = { fill: "none", stroke: "rgba(255,255,255,0.22)", strokeWidth: 1 };
-  const draw = (i: number) => ({
-    initial: reduce ? { opacity: 0 } : { pathLength: 0, opacity: 0 },
-    whileInView: reduce ? { opacity: 1 } : { pathLength: 1, opacity: 1 },
-    viewport: { once: true, margin: "-80px" },
-    transition: { duration: 1.6, delay: i * 0.15, ease: [0.22, 1, 0.36, 1] as const },
-  });
+  const paths = ["M151 0h152L152 261H0z", "M456 0l76 131-151 263H228l-76-132h153z"];
+  const view = { once: true, margin: "-80px" };
   return (
-    <svg viewBox="-2 -2 334 334" className="h-auto w-full max-w-[330px]" aria-hidden>
-      <motion.path d="M165 0A165 165 0 000 165h165z" {...s} {...draw(0)} />
-      <motion.path d="M165 82.500L247.500 0 330 82.500z" {...s} {...draw(1)} />
-      <motion.path d="M165 165L247.500 82.500 330 165z" {...s} {...draw(2)} />
-      <motion.circle cx="82.500" cy="247.500" r="82.500" {...s} {...draw(3)} />
-      <motion.path d="M165 165a82.500 82.500 0 010 165z" {...s} {...draw(4)} />
-      <motion.path d="M330 165a82.500 82.500 0 000 165z" {...s} {...draw(5)} />
-      <motion.path d="M165 165h165v165H165z" {...s} {...draw(6)} stroke="rgba(125,162,255,0.55)" />
-    </svg>
+    <div className="relative w-full max-w-[360px]">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-[-18%] rounded-full opacity-70 blur-3xl"
+        style={{ background: "radial-gradient(closest-side, rgba(42,91,242,0.38), rgba(42,91,242,0) 72%)" }}
+      />
+      <svg viewBox="-6 -6 544 406" className={reduce ? "relative h-auto w-full" : "lp-bob relative h-auto w-full"} aria-hidden>
+        <defs>
+          <linearGradient id="bigmark-fill" x1="0" y1="0" x2="0.35" y2="1">
+            <stop offset="0" stopColor="#ffffff" stopOpacity="0.96" />
+            <stop offset="0.55" stopColor="#dbe5ff" stopOpacity="0.9" />
+            <stop offset="1" stopColor="#7da2ff" stopOpacity="0.78" />
+          </linearGradient>
+        </defs>
+        {paths.map((d, i) => (
+          <motion.path
+            key={`f${i}`}
+            d={d}
+            fill="url(#bigmark-fill)"
+            initial={{ opacity: 0, y: reduce ? 0 : 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={view}
+            transition={{ duration: 0.9, delay: reduce ? 0 : 0.7 + i * 0.14, ease: [0.22, 1, 0.36, 1] }}
+          />
+        ))}
+        {paths.map((d, i) => (
+          <motion.path
+            key={`s${i}`}
+            d={d}
+            fill="none"
+            stroke="rgba(255,255,255,0.55)"
+            strokeWidth={1.25}
+            strokeLinejoin="round"
+            initial={reduce ? { opacity: 0 } : { pathLength: 0, opacity: 0 }}
+            whileInView={reduce ? { opacity: 1 } : { pathLength: 1, opacity: 1 }}
+            viewport={view}
+            transition={{ duration: 1.5, delay: i * 0.16, ease: [0.22, 1, 0.36, 1] }}
+          />
+        ))}
+      </svg>
+    </div>
   );
 }
