@@ -37,6 +37,7 @@ contract PayoutVault is AccessControl, Pausable, ReentrancyGuard {
     event ClaimedUSDG(address indexed supplier, uint256 earned, uint256 usdgPaid);
 
     error NothingToClaim();
+    error AmountTooLarge();
 
     constructor(address admin, IERC20 _usdg, ComputeCredit _credit, PricingConfig _pricing) {
         usdg = _usdg;
@@ -56,6 +57,7 @@ contract PayoutVault is AccessControl, Pausable, ReentrancyGuard {
 
     function accrue(address supplier, uint256 nodeId, bytes32 jobId, uint256 amount) external onlyRole(ESCROW_ROLE) {
         if (amount == 0) return;
+        if (amount > type(uint128).max) revert AmountTooLarge();
         _accruals[supplier].push(Accrual(uint128(amount), uint64(block.timestamp)));
         unclaimed[supplier] += amount;
         emit EarningsAccrued(supplier, nodeId, jobId, amount);

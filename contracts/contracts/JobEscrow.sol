@@ -94,6 +94,7 @@ contract JobEscrow is AccessControl, Pausable, ReentrancyGuard {
     error NotJobOwner();
     error TooEarly();
     error AlreadySettled();
+    error TimeoutTooLong();
 
     constructor(
         address admin,
@@ -114,7 +115,11 @@ contract JobEscrow is AccessControl, Pausable, ReentrancyGuard {
 
     // ---------------------------------------------------------------- admin
 
+    /// @notice The wait before a user may force-close. Bounded so an admin can never switch the exit off.
+    uint64 public constant MAX_CLOSE_TIMEOUT = 7 days;
+
     function setCloseTimeout(uint64 t) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (t > MAX_CLOSE_TIMEOUT) revert TimeoutTooLong();
         closeTimeout = t;
         emit CloseTimeoutSet(t);
     }

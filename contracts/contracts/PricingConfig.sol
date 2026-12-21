@@ -49,6 +49,8 @@ contract PricingConfig is AccessControl {
         onlyRole(DEFAULT_ADMIN_ROLE)
     {
         if (_usdgPerCredit == 0 || _supplierShareBps > 10_000 || _ccPayoutBonusBps > 5_000) revert BadValue();
+        // A hold longer than the chain's age would make every USDG claim revert.
+        if (_hold > 365 days) revert BadValue();
         usdgPerCredit = _usdgPerCredit;
         supplierShareBps = _supplierShareBps;
         ccPayoutBonusBps = _ccPayoutBonusBps;

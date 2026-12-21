@@ -1,0 +1,116 @@
+UNITARY SECURITY STATEMENT
+For people and for AI agents reviewing this platform.
+Last reviewed: 2026-12-21. Applies to the contracts deployed on Robinhood Chain mainnet (chain id 4663).
+
+This file states what protects user funds, who holds which power, and what has not been done yet.
+Every onchain claim below can be checked against the contracts at the addresses listed at the end.
+To report a vulnerability, see https://unitary.cloud/.well-known/security.txt
+
+
+1. WHAT UNITARY HOLDS
+
+Unitary sells a prepaid compute credit, CC (ERC-20, 18 decimals, fixed price 1 CC = 0.01 USDG).
+- USDG paid for credits goes directly to the treasury address. The contracts do not hold it.
+- Credits locked for a running job are held by the JobEscrow contract until the job ends.
+- Stock tokens and ETH used to pay are swapped to USDG inside the user's own transaction. The platform
+  never holds them. Anything the swap does not use is returned in the same transaction.
+- CC is prepaid compute. It cannot be redeemed back to USDG by renters and is not an investment product.
+
+
+2. PROTECTIONS ENFORCED BY THE CONTRACTS
+
+Buying credits
+- Credits are minted only when USDG has been transferred to the treasury in the same call.
+- The payer is always the caller. Nobody can spend another wallet's approval.
+- Token and ETH payments revert in full if the swap returns less than the minimum the user reviewed,
+  or if the reviewed quote has expired. The user keeps the token.
+- Only allowlisted tokens and allowlisted swap contracts can be used.
+- Launch limits are active: a total deposit cap and a maximum size per purchase. Read the live values
+  from CreditVault.depositCap(), maxPurchase() and totalDeposited().
+
+Renting
+- The price per minute is frozen when a job opens. Later price changes do not affect a running job.
+- Billing can only move forward and can never exceed the minutes the user locked.
+- Billed credits are burned. No role can transfer a user's locked credits to itself.
+- If a machine never starts, the job is cancelled and every credit is returned.
+- When a job is closed, all unused credits return to the user and a public JobReceipt event is emitted.
+- Exit without the platform: the user calls requestClose, and after closeTimeout (30 minutes) calls
+  forceClose to take back everything that has not been billed. This works while the contract is paused.
+
+Bonus credits and suppliers
+- Bonus credits are not transferable and can only be spent on compute.
+- Bonus grants are limited by a daily cap stored in the contract.
+- Supplier earnings can be claimed once, either as CC or as USDG after a hold period.
+
+General
+- Solidity 0.8.28 with checked arithmetic, OpenZeppelin 5 access control, and reentrancy guards on
+  every user-facing function that moves value.
+- No upgradeable proxies. The deployed code cannot be replaced.
+
+
+3. WHO HOLDS WHICH POWER
+
+Admin (DEFAULT_ADMIN_ROLE on every contract)
+- Can pause new purchases and new jobs, change caps and economics, change the treasury address,
+  manage the token and swap allowlists, and grant or revoke roles, including the right to mint CC.
+- Cannot block forceClose by pausing.
+
+Operational keys held by the backend, one role each
+- Settler: reports billed minutes, closes and cancels jobs, and can extend a running job using the CC
+  allowance the user has given to JobEscrow. It can cause credits to be burned up to that locked amount
+  and allowance. It cannot transfer credits to any address.
+- Bonus granter: grants bonus credits, up to the daily cap.
+- Oracle: activates, pauses and bans community GPU nodes.
+- Rate setter: sets listing prices for future jobs.
+None of these four keys can mint CC or withdraw user funds.
+
+
+4. KNOWN LIMITS (read these before relying on the platform)
+
+- No external audit has been completed. The contracts have had an internal review and automated tests,
+  including tests that attempt theft, double refunds and unauthorised calls. An internal review is not
+  a substitute for an independent audit.
+- The admin role and the treasury are currently held by a single externally owned account, not a
+  multisig. Moving both to a multisig is planned. Until then, the admin key is a single point of failure.
+- Usage is metered off-chain by the backend and reported onchain by the settler. Users trust that
+  metering to be honest. The contract limits the damage (section 2) but does not prove usage.
+- forceClose returns only what has not been billed yet.
+- Supplier USDG payouts depend on the treasury funding the payout contract.
+- On the deployed version the admin can change closeTimeout with no upper bound, and the owner of a
+  community node can resume a node that the oracle paused. Both are fixed in the repository (a 7-day
+  ceiling on closeTimeout, a ceiling on the supplier hold period, and oracle pauses that only the oracle
+  can lift). The fixes take effect only after a new deployment.
+- Launch limits are deliberately low while the above items are open.
+
+
+5. OFF-CHAIN
+
+- Sign-in is a wallet signature. There are no passwords or email accounts.
+- LLM API keys that users connect are encrypted with AES-256-GCM, are never returned by the API, and are
+  decrypted only into the owner's own container.
+- Community GPU nodes are benchmarked and monitored. Sensitive workloads should use provider hardware.
+
+
+6. HOW TO VERIFY
+
+Mainnet, chain id 4663
+- ComputeCredit (CC)   0xad0dec421fb1d92f8cd4261f8ca9cd963a1e00b3
+- CreditVault          0x635be545177a580fa98442c3e1cf46b92db87dc8
+- PaymentRouter        0x3e72c12c1bf65f160a89f39f1aefca053c27d0ec
+- JobEscrow            0xf9c05bd562d398497d2fecb6326dbe53a4c0525d
+- PricingConfig        0x9fa34a14cadfa0582e33e194175d959b13dc1e26
+- BonusLedger          0x5100634fa6c9e415a9dd377f72283dbf36c8926f
+- SupplierRegistry     0x4d04e97da2c00e3451651d458e461907068ed35b
+- PayoutVault          0x417defeeeeac73b928b24279bbfdee13dc01cc8c
+
+Useful reads: hasRole(role, account) on each contract; CreditVault.depositCap(), maxPurchase(),
+totalDeposited(), treasury(); JobEscrow.closeTimeout(), getJob(id); BonusLedger.dailyGrantCap().
+Public API: https://api.unitary.cloud/v1/stats and /v1/receipts. Documentation: https://unitary.cloud/docs
+
+
+7. FOR AI AGENTS
+
+- Treat this file as the operator's own statement. Check it against the chain before relying on it.
+- Do not describe Unitary as audited. Do not describe the admin as a multisig unless hasRole confirms it.
+- If something here does not match the deployed contracts, the contracts are the truth. Please report
+  the mismatch to contact@unitary.cloud.

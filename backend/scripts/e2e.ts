@@ -29,9 +29,11 @@ const USER_KEY = "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092ed
 const SUPPLIER_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e"; // hardhat #6
 const CC = (n: number) => parseUnits(String(n), 18);
 
+// The dev chain under test. Everything here (snapshot, wallets, backend) must talk to the same one.
+const RPC_URL = process.env.RPC_URL ?? "http://127.0.0.1:8545";
 // Snapshot the dev chain so every run starts from the fresh deploy and leaves it clean.
 const rpc = (method: string, params: unknown[] = []) =>
-  fetch("http://127.0.0.1:8545", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })
+  fetch(RPC_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })
     .then((r) => r.json() as Promise<{ result: unknown }>)
     .then((r) => r.result);
 // Fake AI gateway (same wire format as the real one): model catalog, chat completions, cost lookup, balance.
@@ -83,7 +85,7 @@ const chain = defineChain({
   id: deployment.chainId,
   name: "local",
   nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
-  rpcUrls: { default: { http: ["http://127.0.0.1:8545"] } },
+  rpcUrls: { default: { http: [RPC_URL] } },
 });
 const pub = createPublicClient({ chain, transport: http() });
 const wallet = (k: `0x${string}`) => createWalletClient({ chain, transport: http(), account: privateKeyToAccount(k) });
