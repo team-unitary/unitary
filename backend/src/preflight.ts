@@ -23,7 +23,6 @@ export function productionChecks(cfg: Config, deployment: Deployment): { errors:
   if (!cfg.DATABASE_URL) errors.push("DATABASE_URL (hosted Postgres) is required on mainnet; the embedded database is for development");
   if (local.test(cfg.RPC_URL)) errors.push("RPC_URL points at a local node");
   if (!/^https:\/\//.test(cfg.PUBLIC_ORIGIN) || local.test(cfg.PUBLIC_ORIGIN)) errors.push("PUBLIC_ORIGIN must be the real https web address");
-  if (!cfg.ALERT_WEBHOOK_URL) errors.push("ALERT_WEBHOOK_URL is required on mainnet: low provider balance stops every running machine");
   if (cfg.MARGIN_BPS < 0) errors.push("MARGIN_BPS must not be negative");
 
   // Each hot key holds one role. They must be four different keys, and the ones the contracts were deployed for.
@@ -44,6 +43,9 @@ export function productionChecks(cfg: Config, deployment: Deployment): { errors:
   }
 
   if (!providers.includes("runpod") && !providers.includes("shadeform")) warnings.push("no real GPU provider is enabled");
+  // Founder decision 2026-12-21: launch without a Slack/Discord webhook. Low provider balance then only shows in the
+  // log and in /v1/admin/overview, so somebody has to look there.
+  if (!cfg.ALERT_WEBHOOK_URL) warnings.push("ALERT_WEBHOOK_URL is not set: nobody is alerted when a provider balance runs low, and at $0 every running machine stops");
   if (cfg.COMMUNITY_ENABLED) warnings.push("community GPUs are enabled: node benchmarks are self-reported, so only enable this once suppliers are vetted");
   if (cfg.BONUS_REQUIRES_PURCHASE_USD <= 0) warnings.push("BONUS_REQUIRES_PURCHASE_USD is 0: the API-key bonus is granted without any purchase and can be farmed");
   if (/rpc\.mainnet\.chain\.robinhood\.com/.test(cfg.RPC_URL)) warnings.push("RPC_URL is the public rate-limited RPC; use a paid RPC for production");
