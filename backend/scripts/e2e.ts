@@ -475,6 +475,25 @@ try {
     assert.equal(ov.providers.find((p) => p.provider === "ai")?.balanceUsd, 42);
   });
 
+  await step("credit history: every movement is listed and adds up to the wallet's onchain balance", async () => {
+    const { ledgerIndexOnce, creditHistory } = await import("../src/services/ledger.ts");
+    await ledgerIndexOnce(app.ctx);
+    for (const [who, name] of [[user.account.address, "user"], [supplier.account.address, "supplier"]] as const) {
+      const h = await creditHistory(app.ctx, who);
+      const sum = h.entries.filter((e) => !e.bonus).reduce((t, e) => t + parseUnits(e.amount, 18), 0n);
+      const onchain = (await pub.readContract({ address: deployment.contracts.ComputeCredit, abi: ABI.ERC20, functionName: "balanceOf", args: [who] })) as bigint;
+      assert.equal(sum, onchain, `${name}: history sums to the CC balance`);
+      assert.equal(parseUnits(h.totals.credited, 18) - parseUnits(h.totals.deducted, 18) + parseUnits(h.totals.refunded, 18), onchain, `${name}: totals add up`);
+    }
+    const h = await creditHistory(app.ctx, user.account.address);
+    const kinds = new Set(h.entries.map((e) => e.kind));
+    for (const k of ["mint", "lock", "refund", "sent", "bonus"]) assert.ok(kinds.has(k), `the user's history has a ${k} entry`);
+    assert.ok(h.entries.some((e) => /^Bought with (USDG|ETH|[A-Z]+)$/.test(e.title)), "purchases name the token paid with");
+    assert.ok(h.entries.some((e) => e.kind === "refund" && /Job #\d+: .* CC used/.test(e.detail ?? "")), "refunds say what the job used");
+    assert.ok(Number(h.totals.usedOnCompute) + Number(h.totals.bonusUsedOnCompute) > 0, "compute use is counted (bonus is spent first)");
+    console.log(`      user: ${h.totals.count} entries, credited ${h.totals.credited}, deducted ${h.totals.deducted}, refunded ${h.totals.refunded}, used on compute ${h.totals.usedOnCompute} CC + ${h.totals.bonusUsedOnCompute} bonus`);
+  });
+
   await step("admin overview + auth guards", async () => {
     const no = await api("/v1/admin/overview");
     assert.equal(no.status, 401);

@@ -13,6 +13,7 @@ import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
+import { creditHistory } from "../services/ledger.ts";
 import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
 import { publicJobError, publicNotification } from "../services/public-errors.ts";
 import { rpcFailed, assetBalances, faucet, paymentAssets, QuoteError, quoteDeposit } from "../services/payments.ts";
@@ -541,6 +542,9 @@ export async function buildServer(ctx: Ctx) {
     ]);
     return { nodes, earnings: { unclaimedCC: formatUnits(unclaimed, 18), claimableAsUsdgCC: formatUnits(matured, 18), untr: await untrPayoutStatus(ctx, w) } };
   });
+
+  // Credit history of the signed-in wallet: every credit added, locked, refunded, sent or received.
+  app.get("/v1/credits/history", { preHandler: requireUser }, async (req) => creditHistory(ctx, req.wallet!));
 
   // Earnings paid in UNTR: a signed quote to turn USDG the supplier claimed into UNTR (UntrPayout.convert).
   app.post("/v1/payouts/untr/quote", { preHandler: requireUser }, async (req) => {

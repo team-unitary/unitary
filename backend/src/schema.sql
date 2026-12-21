@@ -59,6 +59,21 @@ CREATE TABLE IF NOT EXISTS untr_payouts (
 );
 CREATE INDEX IF NOT EXISTS untr_payouts_wallet ON untr_payouts (wallet);
 
+-- Credit history (services/ledger.ts): one row per movement of credits in or out of a wallet, from CC Transfer
+-- events and bonus grants. amount is signed, 18 decimals. kind: mint | lock | refund | sent | received | bonus | burn.
+CREATE TABLE IF NOT EXISTS credit_ledger (
+  tx_hash TEXT NOT NULL,
+  log_index INTEGER NOT NULL,
+  wallet TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  amount NUMERIC NOT NULL,
+  counterparty TEXT,
+  block_number BIGINT NOT NULL,
+  at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (tx_hash, log_index, wallet)
+);
+CREATE INDEX IF NOT EXISTS credit_ledger_wallet ON credit_ledger (wallet, block_number DESC);
+
 CREATE TABLE IF NOT EXISTS listings (
   listing_id TEXT PRIMARY KEY,          -- bytes32 hex, as onchain
   source TEXT NOT NULL,                 -- provider | community

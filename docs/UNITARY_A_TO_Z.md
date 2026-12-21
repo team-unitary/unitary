@@ -394,7 +394,7 @@ Next.js 16, Tailwind 4, Motion, viem (no wagmi). Folder: `web/`.
 
 | Tab | Contents |
 |---|---|
-| Credits | Balances, the deposit panel (`Deposit.tsx`: token grid with balances, amount + MAX, Review modal with countdown, faucet button), send CC |
+| Credits | Balances, the deposit panel (`Deposit.tsx`: token grid with balances, amount + MAX, Review modal with countdown, faucet button), send CC; **Credit history** (`CreditHistory.tsx`, `GET /v1/credits/history`, `backend/src/services/ledger.ts`): every credit added, locked, refunded, sent or received for the wallet, with totals, filters and a link to each transaction. Built from CC Transfer events and bonus grants by its own indexer (`credit_ledger` table, cursor `ledger.cursor`), so it backfills from the deployment block |
 | Rent | GPU machine or AI agent 24/7, listing, minutes, image, SSH key, LLM key, auto-renew |
 | AI models | Shown when the backend has AI models on (`AiModels.tsx`): lock or top up a budget, close and refund, API keys, playground with streaming, model prices, recent usage |
 | My GPUs | `MyGpus.tsx`: every machine the wallet is renting now (status, price, time used and left, spent so far, Connect, Stop, auto-renew switch) and the machines it rented before with their receipts |

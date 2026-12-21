@@ -11,6 +11,7 @@ import { retryFailedBonuses } from "./services/bonus.ts";
 import { revalidateKeys } from "./services/byok.ts";
 import { nodeMaintenance } from "./services/nodes.ts";
 import { mirrorMainnetPrices } from "./services/payments.ts";
+import { ledgerIndexOnce } from "./services/ledger.ts";
 import { sampleUntrPrice, untrConfigured, untrEnabled } from "./services/untr.ts";
 import { checkProviderFunding } from "./services/treasury.ts";
 import { aiAllowed, aiEnabled, ensureAiListing, startAiModelSync } from "./services/ai.ts";
@@ -71,6 +72,7 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     // Catch up with the chain before metering/orchestrating so no worker acts on stale state.
     await indexOnce(ctx).catch((e) => log("indexer", "initial index failed", { error: (e as Error).message }));
     stops.push(every(ctx, "indexer", cfg.INDEXER_INTERVAL_MS, async () => void (await indexOnce(ctx))));
+    stops.push(every(ctx, "ledger", cfg.INDEXER_INTERVAL_MS * 3, async () => void (await ledgerIndexOnce(ctx))));
     stops.push(every(ctx, "listings", cfg.LISTING_SYNC_INTERVAL_MS, async () => void (await syncListings(ctx))));
     stops.push(every(ctx, "orchestrator", cfg.ORCHESTRATOR_INTERVAL_MS, () => orchestrateOnce(ctx)));
     stops.push(every(ctx, "meter", cfg.METER_INTERVAL_MS, () => meterOnce(ctx)));

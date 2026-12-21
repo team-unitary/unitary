@@ -31,6 +31,7 @@ import {
 import { Badge, Btn, Field, Notice, Panel, Select, Skeleton, Stat, inputCls, useAction } from "./kit";
 import { AiModelsTab } from "./AiModels";
 import { detectGpu, matchGpu, type DetectedGpu } from "@/lib/gpu-detect";
+import { CreditHistory } from "./CreditHistory";
 import { Deposit } from "./Deposit";
 import { MyGpusTab } from "./MyGpus";
 import { EarnGuide, RentGuide } from "./Guides";
@@ -580,6 +581,8 @@ function CreditsTab({
           <Notice kind={a.msg.kind}>{a.msg.text}</Notice>
         </div>
       )}
+
+      <CreditHistory className="lg:col-span-2" s={s} version={bal?.cc} />
 
       <UsesPanel className="lg:col-span-2" />
     </div>
