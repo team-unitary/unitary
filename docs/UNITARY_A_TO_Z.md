@@ -444,7 +444,7 @@ PAYING COMMUNITY SUPPLIERS (onchain)
 | CC price | $0.01 fixed | `PricingConfig.usdgPerCredit` |
 | Margin on provider GPUs | 20% | `MARGIN_BPS=2000` |
 | Price update threshold | 3% | `RATE_CHANGE_THRESHOLD_BPS` |
-| Minimum deposit | $1 | `CreditVault.minPurchase` |
+| Minimum deposit | $1 on testnet, $2 on mainnet (`MIN_PURCHASE_USDG` at deploy) | `CreditVault.minPurchase` |
 | Deposit slippage | 0.5% | `DEPOSIT_SLIPPAGE_BPS=50` |
 | Quote validity | 120 s | `QUOTE_TTL_SEC` |
 | Settlement | every 15 min | `SETTLE_EVERY_MINUTES` |

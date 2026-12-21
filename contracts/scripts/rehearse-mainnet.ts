@@ -73,11 +73,13 @@ await step("deploy the suite with the real USDG, stock tokens and Uniswap, six s
     payments: P,
     depositCapUsdg: CAP,
     maxPurchaseUsdg: MAX,
+    minPurchaseUsdg: 2n,
   });
   contracts = d.contracts;
   for (const [k, a] of Object.entries(contracts)) if (k !== "USDG") c[k] = await viem.getContractAt(k, a);
   assert.equal(d.contracts.MockUSDG, undefined, "no mock may be deployed on mainnet");
   assert.equal(await c.CreditVault.read.depositCap(), parseUnits(CAP.toString(), 6));
+  assert.equal(await c.CreditVault.read.minPurchase(), parseUnits("2", 6));
   for (const t of P.tokens) assert.equal(await c.PaymentRouter.read.allowedToken([t.address]), true);
   assert.equal(await c.PaymentRouter.read.allowedSwapTarget([P.swapRouter]), true);
   return `total cap $${CAP}, per deposit $${MAX}`;
@@ -99,6 +101,7 @@ await step("user gets real USDG by selling ETH on Uniswap (as a real user would)
 await step("buy credits with USDG: 1 USDG = 100 CC, USDG lands in the treasury", async () => {
   const before = await bal(USDG, treasury.account.address);
   await tx(user.writeContract({ address: USDG, abi: erc20, functionName: "approve", args: [contracts.CreditVault, parseUnits("100", 6)] }));
+  await assert.rejects(vaultU.write.buyWithUSDG([parseUnits("1.99", 6)]), "below the $2 minimum must revert");
   await tx(vaultU.write.buyWithUSDG([parseUnits("100", 6)]));
   assert.equal(await c.ComputeCredit.read.balanceOf([U]), parseUnits("10000", 18));
   assert.equal((await bal(USDG, treasury.account.address)) - before, parseUnits("100", 6));

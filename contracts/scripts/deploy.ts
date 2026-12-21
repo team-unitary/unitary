@@ -37,10 +37,10 @@ if (isMainnetNetwork() && process.env.CONFIRM_MAINNET !== "yes") {
 
 const isMainnet = networkName === "robinhoodMainnet";
 /** Whole-dollar cap from the environment. Mainnet must set both: launching uncapped is a decision, not a default. */
-function cap(name: string): bigint | undefined {
+function cap(name: string, required = true): bigint | undefined {
   const v = process.env[name];
   if (v === undefined || v === "") {
-    if (isMainnet) throw new Error(`Set ${name} (whole USDG) for mainnet: the launch deposit caps are required`);
+    if (isMainnet && required) throw new Error(`Set ${name} (whole USDG) for mainnet: the launch deposit caps are required`);
     return undefined;
   }
   if (!/^[1-9]\d*$/.test(v)) throw new Error(`${name} must be a whole number of USDG`);
@@ -76,6 +76,7 @@ const params = isDev
       payments: isMainnet ? MAINNET_PAYMENTS : undefined,
       depositCapUsdg: cap("DEPOSIT_CAP_USDG"),
       maxPurchaseUsdg: cap("MAX_PURCHASE_USDG"),
+      minPurchaseUsdg: cap("MIN_PURCHASE_USDG", false),
     };
 
 console.log(`Deploying to ${networkName} from ${deployer}`);
