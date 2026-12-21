@@ -232,6 +232,13 @@ try {
     jobId = job.jobId;
     const access = await api<{ ssh?: string }>(`/v1/jobs/${jobId}/access`, { token });
     assert.ok(access.body.ssh?.startsWith("ssh "));
+    // The public "who is renting" list shows it as running, with the wallet and the GPU but no access details.
+    const live = await api<Array<Record<string, unknown>>>("/v1/rentals");
+    const mine = live.body.find((x) => x.jobId === jobId);
+    assert.ok(mine, "running job missing from /v1/rentals");
+    assert.equal(mine.status, "running");
+    assert.equal(String(mine.wallet).toLowerCase(), user.account.address.toLowerCase());
+    assert.ok(mine.gpu && !("access" in mine) && !("ssh" in mine));
   });
 
   await step("per-minute metering + periodic onchain settlement (bonus burns first)", async () => {
@@ -255,6 +262,9 @@ try {
     assert.equal(await bonusOf(user.account.address), CC(500) - CC(5 * used));
     const receipts = await api<Array<{ jobId: string }>>("/v1/receipts");
     assert.ok(receipts.body.some((r) => r.jobId === jobId));
+    const rentals = await api<Array<{ jobId: string; status: string; endedAt: string | null }>>("/v1/rentals");
+    const ended = rentals.body.find((x) => x.jobId === jobId);
+    assert.ok(ended?.status === "ended" && !!ended.endedAt, "closed job should show as ended in /v1/rentals");
   });
 
   await step("failed start -> cancelled onchain, nothing charged", async () => {

@@ -334,6 +334,7 @@ Node 24 + TypeScript (runs .ts directly, no build), Fastify 5, zod 4, viem. Post
   - `POST /v1/quote`: price for a rental.
   - `GET /v1/stats`
   - `GET /v1/receipts`
+  - `GET /v1/rentals` (who is renting now, and recent rentals; shown on the landing page)
   - `GET /v1/payments/assets?wallet=`: accepted tokens and balances.
   - `POST /v1/payments/quote`: the Review quote with transaction data.
 - **Sign-in:** `POST /v1/auth/nonce`, `POST /v1/auth/verify`. Wallet signature, single-use nonce, rate-limited per IP.

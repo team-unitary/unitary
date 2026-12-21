@@ -191,6 +191,33 @@ export async function buildServer(ctx: Ctx) {
     }));
   });
 
+  // Who is renting: GPU rentals that are live now, then the ones that ended most recently. Everything here is already
+  // public onchain (JobOpened carries the wallet and the listing), so no access details or specs are included.
+  app.get("/v1/rentals", async (req) => {
+    const q = parse(z.object({ limit: z.coerce.number().int().min(1).max(50).default(12) }), req.query);
+    const rows = await db.query<Record<string, string | number | null>>(
+      `SELECT j.job_id, j.wallet, j.status, j.used_minutes, j.opened_at, j.running_since, j.closed_at, j.opened_tx,
+              l.gpu_name, l.vram_gb, l.source
+         FROM jobs j LEFT JOIN listings l ON l.listing_id = j.listing_id
+        WHERE j.provider IS DISTINCT FROM 'ai' AND l.source IS DISTINCT FROM 'ai'
+          AND (j.status IN ('opened', 'provisioning', 'running', 'stopping') OR (j.status = 'closed' AND j.used_minutes > 0))
+        ORDER BY (j.status <> 'closed') DESC, COALESCE(j.closed_at, j.opened_at) DESC LIMIT $1`,
+      [q.limit],
+    );
+    return rows.map((r) => ({
+      jobId: String(r.job_id),
+      wallet: r.wallet,
+      gpu: r.gpu_name,
+      vramGb: r.vram_gb,
+      source: r.source,
+      status: r.status === "closed" ? "ended" : r.status === "running" || r.status === "stopping" ? "running" : "starting",
+      minutes: Number(r.used_minutes ?? 0),
+      since: r.running_since ?? r.opened_at,
+      endedAt: r.closed_at,
+      tx: r.opened_tx,
+    }));
+  });
+
   // ------------------------------------------------------------------ auth (sign-in with wallet)
 
   app.post("/v1/auth/nonce", async (req) => {

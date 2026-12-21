@@ -1120,6 +1120,7 @@ export const DOCS: DocPage[] = [
                 [<Mono key="4">GET /v1/payments/assets</Mono>, "The tokens accepted for deposits"],
                 [<Mono key="5">GET /v1/stats</Mono>, "Platform totals: jobs, settled minutes, running jobs"],
                 [<Mono key="6">GET /v1/receipts?limit=20</Mono>, "Recent closed jobs with their onchain receipt transaction"],
+                [<Mono key="6b">GET /v1/rentals?limit=12</Mono>, "GPU rentals that are live now, then the most recent ones that ended: wallet, GPU, minutes used"],
               ]}
             />
             <Code title="List prices">{`curl ${NETWORK.apiUrl}/v1/listings`}</Code>
