@@ -272,12 +272,13 @@ Solidity 0.8.28, OpenZeppelin 5, in `contracts/contracts/`. Access control is ro
   - `maturedOf`.
   - Admin `withdrawUSDG`.
 
-### UntrPayout (built 2026-12-21, **not deployed yet**)
+### UntrPayout (deployed on mainnet 2026-12-21 at `0x0496c5f6eeae21a87f49d68678b27f18a71daf55`, verified on Sourcify, **holds no UNTR yet**)
 - **What:** supplier earnings paid in UNTR. `PayoutVault` is fixed and only pays CC or USDG, so UNTR is a second step: the supplier claims USDG, hands it to `UntrPayout.convert(...)` and receives UNTR from this contract's own balance. The USDG goes to the treasury. It mints nothing.
 - **Price:** a quote signed by the backend (`backend/src/services/untr-payout.ts`): the lower of what the USDG buys from the UNTR pool right now and its value at the 30-minute median price, minus the haircut. Same signer key as `UntrVault` (`UNTR_QUOTE_SIGNER_PRIVATE_KEY`).
 - **Onchain bounds:** a price floor (most UNTR one USDG may buy), a cap per payout, a cap per day, and its own UNTR balance. Admin: `setLimits`, `setTreasury`, `withdraw`, pause.
 - **Who can use it:** the backend only signs for USDG a wallet really claimed from `PayoutVault` (`supplier_earnings`), minus what it already converted (`untr_payouts`).
-- **To switch it on:** set the `UNTR_PAYOUT_*` values in `contracts/.env.mainnet`, run `CONFIRM_MAINNET=yes npm run deploy:untr-payout` in `contracts/`, send UNTR to the contract from the treasury, then redeploy the backend. Until then the Earn tab shows the UNTR choice as "Opening soon". Rehearse on a mainnet fork first, the way `backend/scripts/untr-fork-check.ts` does for deposits.
+- **Launch limits:** price floor $0.000006 per UNTR (about half the market price on the day), $1 to $100 per payout, $500 per day. Admin and treasury are the `0x0791…6749` wallet; the deployer holds no role.
+- **To switch it on:** send UNTR to the contract from any wallet. While it holds none, the Earn tab shows the UNTR choice as "Opening soon"; once funded it opens by itself. Unused UNTR comes back with `withdraw` (admin). Rehearsal: `backend/scripts/untr-payout-fork-check.ts` (7 steps on a mainnet fork).
 
 ### Mocks (testnet and local only), `contracts/contracts/mocks/`
 - `MockToken`: mock USDG and the 8 mock stocks.

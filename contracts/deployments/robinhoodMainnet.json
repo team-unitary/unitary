@@ -14,7 +14,8 @@
     "PayoutVault": "0x23ba1389c03037cef7895438f1fcc06b032d4728",
     "JobEscrow": "0xf245dab9a6c16ef5f0e879e46371b3eeb91ad808",
     "UNTR": "0x638d22df6f049a1c56abe9ab0e72a561a14a8680",
-    "UntrVault": "0x77c07b2e1d34ff6a2c1ff0d1e46b4a2989ece70c"
+    "UntrVault": "0x77c07b2e1d34ff6a2c1ff0d1e46b4a2989ece70c",
+    "UntrPayout": "0x0496c5f6eeae21a87f49d68678b27f18a71daf55"
   },
   "payments": {
     "swapRouter": "0xcaf681a66d020601342297493863e78c959e5cb2",
@@ -103,6 +104,16 @@
       "dailyCapCredits": "55000",
       "totalCapCredits": "220000",
       "bonusBps": 1000
+    }
+  },
+  "untrPayout": {
+    "deployedAt": "2026-12-21T12:22:08.860Z",
+    "minUsdPerUntr": "0.000006",
+    "limits": {
+      "maxUntrPerUsdgUnit": "166666666666666666",
+      "minUsdg": "1000000",
+      "maxUsdg": "100000000",
+      "dailyCapUsdg": "500000000"
     }
   }
 }
