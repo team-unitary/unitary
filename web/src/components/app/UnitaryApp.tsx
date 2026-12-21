@@ -1164,7 +1164,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           <div className="flex flex-col rounded-[14px] border border-transparent bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[14px] font-medium">Get paid in USDG</span>
-              <Badge tone="dim">{holdLabel} hold</Badge>
+              <Badge tone="ok">Live · {holdLabel} hold</Badge>
             </div>
             <div className="mt-2 text-[22px] font-medium tracking-[-0.02em] tabular-nums">
               {data ? usd(matured) : "…"} <span className="text-[13px] text-muted">ready now</span>
@@ -1172,6 +1172,7 @@ function EarnTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
             <p className="mt-1 flex-1 text-[12px] leading-relaxed text-dim">
               {data && unclaimed > matured ? `${usd(unclaimed - matured)} more is still in the ${holdLabel} hold. ` : ""}
               Stable dollars to your wallet, no bonus.
+              {data && matured === 0 ? ` Each earning unlocks for USDG ${holdLabel.replace("-", " ")}s after you earn it, and the button turns on then.` : ""}
             </p>
             <Btn variant="glass" className="mt-3 w-full" onClick={() => claim("usdg")} busy={a.busy === "usdg"} disabled={!data || matured === 0}>
               Claim USDG
