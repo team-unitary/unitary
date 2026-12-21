@@ -911,10 +911,7 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
       </div>
     );
 
-  return (
-    <div className="space-y-3">
-      {a.msg && <Notice kind={a.msg.kind}>{a.msg.text}</Notice>}
-      {jobs.map((j) => {
+  const card = (j: Job) => {
         const pct = Math.min(100, (j.usedMinutes / Math.max(1, j.maxMinutes)) * 100);
         const live = ["opened", "provisioning", "running"].includes(j.status);
         const acc = access[j.jobId];
@@ -973,7 +970,31 @@ function JobsTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
             )}
           </Panel>
         );
-      })}
+  };
+
+  // Machines the user is renting right now get their own section, so they are never lost among budgets and old jobs.
+  const active = (j: Job) => ["opened", "provisioning", "running", "stopping"].includes(j.status);
+  const rented = jobs.filter((j) => j.kind !== "ai" && active(j));
+  const budgets = jobs.filter((j) => j.kind === "ai" && active(j));
+  const past = jobs.filter((j) => !active(j));
+  const heading = (title: string, count: number, sub?: string) => (
+    <div className="flex flex-wrap items-baseline justify-between gap-2 px-1 pt-2">
+      <h3 className="text-[15px] font-medium">
+        {title} <span className="ml-1 font-mono text-[13px] text-muted">{count}</span>
+      </h3>
+      {sub && <span className="text-[13px] text-muted">{sub}</span>}
+    </div>
+  );
+
+  return (
+    <div className="space-y-3">
+      {a.msg && <Notice kind={a.msg.kind}>{a.msg.text}</Notice>}
+      {heading("Rented GPUs", rented.length, rented.length ? "Running now, billed by the minute" : undefined)}
+      {rented.length ? rented.map(card) : <Panel><p className="text-[13.5px] text-muted">No GPU is rented right now. Pick one in the Rent tab and it shows up here.</p></Panel>}
+      {budgets.length > 0 && heading("AI model budgets", budgets.length)}
+      {budgets.map(card)}
+      {past.length > 0 && heading("History", past.length, "Closed and cancelled jobs")}
+      {past.map(card)}
       {guide}
     </div>
   );
