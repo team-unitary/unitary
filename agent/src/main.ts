@@ -33,7 +33,7 @@ Options
   --help  --version
 
 Environment
-  UNITARY_API_KEY       your Unitary API key (uk_…), instead of pasting it
+  UNITARY_API_KEY       your Unitary API key (uni_…), instead of pasting it
   UNITARY_PRIVATE_KEY   the wallet key, instead of the saved wallet
   UNITARY_HOME          where the wallet and settings are kept (default ~/.unitary)
 
@@ -93,7 +93,7 @@ function sshPublicKey(): string | undefined {
 async function setupApiKey(interactive: boolean): Promise<string | undefined> {
   const env = process.env.UNITARY_API_KEY?.trim();
   if (env) {
-    if (!isApiKey(env)) throw new UsageError("UNITARY_API_KEY does not look like a Unitary API key (it starts with uk_).");
+    if (!isApiKey(env)) throw new UsageError("UNITARY_API_KEY does not look like a Unitary API key (one starts with uni_).");
     return env;
   }
   const saved = loadSettings().apiKey;
@@ -103,7 +103,7 @@ async function setupApiKey(interactive: boolean): Promise<string | undefined> {
   }
   if (!interactive) return undefined;
   out(c.bold("Unitary API key"));
-  note("  Paste your key (uk_…). Get one in the AI models tab at unitary.cloud/app, or with: unitary ai key");
+  note("  Paste your key (uni_…). Get one in the API keys tab at unitary.cloud/app, or with: unitary ai key");
   note("  It is saved on this computer only.");
   note("  No key yet? Press Enter and the agent runs from your wallet's AI budget instead.");
   for (;;) {
@@ -114,7 +114,7 @@ async function setupApiKey(interactive: boolean): Promise<string | undefined> {
       note("  Saved.");
       return key;
     }
-    fail("That is not a Unitary API key: it starts with uk_. Try again, or press Enter to skip.");
+    fail("That does not look like a Unitary API key. One starts with uni_ and is about 47 characters. Try again, or press Enter to skip.");
   }
 }
 

@@ -9,7 +9,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const APP = fileURLToPath(new URL("../src/main.ts", import.meta.url));
-const KEY = "uk_" + "k".repeat(43);
+const KEY = "uni_" + "k".repeat(43);
 const LISTINGS = [
   { listingId: `0x${"11".repeat(32)}`, source: "provider", provider: "unitary", gpu: "RTX 4090 24GB", vramGb: 24, region: "global", nodeId: "0", available: true, ccPerMinute: "1", ccPerHour: "60" },
   { listingId: `0x${"22".repeat(32)}`, source: "provider", provider: "unitary", gpu: "A4000 16GB", vramGb: 16, region: "global", nodeId: "0", available: true, ccPerMinute: "0.3", ccPerHour: "18" },

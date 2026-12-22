@@ -12,7 +12,7 @@ Paste your Unitary API key, pick an agent, set a budget, and say what you want t
  ╚██████╔╝██║ ╚████║██║   ██║   ██║  ██║██║  ██║   ██║
   ╚═════╝ ╚═╝  ╚═══╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝
 ╭─────────────────────────────────────────────────────────╮
-│ ✻ Unitary Agent v0.1.1                                  │
+│ ✻ Unitary Agent v0.1.2                                  │
 │ An AI agent that finds, rents and sets up GPUs for you. │
 │ Paid per minute in Compute Credits. 1 CC = $0.01.       │
 ╰─────────────────────────────────────────────────────────╯
@@ -71,7 +71,7 @@ npx @useunitary/agent
 
 | | What | Where it comes from |
 |---|---|---|
-| 1 | A **Unitary API key** (`uk_…`). It pays for the agent's own thinking from your AI budget. | The AI models tab at [unitary.cloud/app](https://unitary.cloud/app), or `unitary ai key` with [`@useunitary/cli`](https://github.com/team-unitary/cli). |
+| 1 | A **Unitary API key** (`uni_…`). It pays for the agent's own thinking from your AI budget. | The API keys tab at [unitary.cloud/app](https://unitary.cloud/app), or `unitary ai key` with [`@useunitary/cli`](https://github.com/team-unitary/cli). |
 | 2 | A **wallet** with credits (CC) and a little ETH for gas on Robinhood Chain. It pays for the GPUs. | Create one in the agent, or use your own private key. Buy credits with `/buy` inside the agent. |
 
 No API key? Press Enter at that step and the agent runs from your wallet's AI budget instead; it offers to lock one for you.
@@ -130,7 +130,7 @@ When you leave, the agent tells you about anything it started that is still runn
 For scripts and CI, give the task with `-p`. The answer goes to stdout and the steps go to stderr.
 
 ```bash
-export UNITARY_API_KEY=uk_…
+export UNITARY_API_KEY=uni_…
 export UNITARY_PRIVATE_KEY=0x…
 
 unitary-agent -p "Start a Jupyter notebook on the best GPU for one hour" --agent notebook --budget 2 --yes

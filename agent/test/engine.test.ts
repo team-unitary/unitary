@@ -99,7 +99,9 @@ test("chatWithKey: sends the key as a bearer token, never streams, and turns API
 test("settings: the API key is saved for the owner only, and its shape is checked", async () => {
   process.env.UNITARY_HOME = mkdtempSync(join(tmpdir(), "unitary-agent-"));
   const { isApiKey, loadSettings, saveSettings } = await import("../src/store.ts");
-  assert.ok(isApiKey("uk_" + "a".repeat(43)));
+  assert.ok(isApiKey("uni_" + "a".repeat(43)), "keys from the API keys tab");
+  assert.ok(isApiKey("uk_" + "a".repeat(43)), "older keys still pass");
+  assert.ok(!isApiKey("unix_" + "a".repeat(43)) && !isApiKey("uni_short"));
   assert.ok(!isApiKey("sk-abc") && !isApiKey("uk_short") && !isApiKey(`0x${"a".repeat(64)}`));
   saveSettings({ apiKey: "uk_" + "b".repeat(43) });
   saveSettings({ agent: "scout", budgetUsd: 3 });

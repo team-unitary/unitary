@@ -88,5 +88,5 @@ export function saveSettings(patch: AgentSettings) {
   writePrivate(agentPath(), { ...loadSettings(), ...patch });
 }
 
-/** Unitary AI keys start with uk_. */
-export const isApiKey = (v: string) => /^uk_[A-Za-z0-9_-]{16,}$/.test(v);
+/** Unitary API keys start with uni_. Keys made before 2026-12-22 start with uk_ and still work. */
+export const isApiKey = (v: string) => /^(uni|uk)_[A-Za-z0-9_-]{16,}$/.test(v);

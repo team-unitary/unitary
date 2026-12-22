@@ -10,7 +10,7 @@ export class ChatError extends Error {
   }
 }
 
-/** Chat through Unitary's OpenAI-compatible endpoint with an API key (uk_…). */
+/** Chat through Unitary's OpenAI-compatible endpoint with an API key (uni_…). */
 export function chatWithKey(api: string, apiKey: string, fetchImpl: typeof fetch = fetch): Chat {
   return async (request) => {
     let res: Response;
