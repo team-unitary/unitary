@@ -107,6 +107,7 @@ Why it is different: one prepaid credit that works across providers, can be boug
 | 13 | Get test tokens (testnet) | Button in the deposit panel | 1000 USDG + 2 of each stock token, once a day. |
 | 14 | Use it from code / AI agents | `@unitary/sdk` | Sign in, buy, send, rent, wait for access, top up, stop, force-close. |
 | 15 | Use AI models with credits | AI models tab: lock a budget, then chat in the playground or call the API with a Unitary key | Any listed OpenAI, Claude, Gemini or Grok model, charged per token from the locked budget. Settled onchain every 15 minutes; closing the budget refunds the rest. |
+| 16 | Agent automation | Automation tab: write one prompt; the agent names it, picks the schedule and runs it on its own | Each run is an agent with tools (public web pages, GPU prices, the owner's account, stop a machine if asked), paid per token from the AI budget. It cannot spend credits or sign. See `docs/AGENT_AUTOMATION.md`. |
 
 ---
 

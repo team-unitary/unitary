@@ -64,6 +64,8 @@ export type AppConfig = {
   faucet?: boolean;
   /** AI models (LLM inference paid with credits) are on for this deployment. */
   aiModels?: boolean;
+  /** Agent automation (one prompt, the agent schedules and runs itself) is on for this deployment. */
+  automations?: boolean;
   /** Supplier earnings can be paid in UNTR on this deployment (the UntrPayout contract is deployed). */
   untrPayout?: boolean;
   /** Tasks with USDG rewards are on for this deployment. */
@@ -342,6 +344,17 @@ const SERVER_ZH: ZhRule[] = [
   [/^`n` must be 1\.$/, "`n` 只能为 1。"],
   [/^`max_tokens` must be a positive integer\.$/, "`max_tokens` 必须是正整数。"],
   [/^Unknown model "(.*)"\. See GET \/v1\/ai\/models\.$/, (m) => `未知模型「${m[1]}」。可通过 GET /v1/ai/models 查看可用模型。`],
+  // agent automation
+  [/^Lock credits for AI models first/, "请先为 AI 模型锁定积分（在「AI 模型」页操作）。智能体的思考费用从这份预算中扣除。"],
+  [/^Your AI budget is empty/, "你的 AI 预算已用完或不足。请到「AI 模型」页锁定积分后再试。"],
+  [/^You already have (\d+) automations\. Delete one first\.$/, (m) => `你已有 ${m[1]} 个自动化。请先删除一个。`],
+  [/^An automation can run at most every (\d+) minutes\./, (m) => `自动化最快每 ${m[1]} 分钟运行一次。请改用更慢的频率。`],
+  [/^The agent could not turn that into a plan\./, "智能体没能把这句话变成计划。请换个说法，写清要做什么、什么时候做。"],
+  [/^The agent cannot do that with the tools it has\.$/, "智能体现有的工具做不到这件事。"],
+  [/^This automation is already running\.$/, "这个自动化正在运行。"],
+  [/^The agents are busy right now\./, "智能体现在比较忙，请一分钟后再试。"],
+  [/^Agent automation is not available on this network yet\.$/, "当前网络暂未开放智能体自动化。"],
+  [/say a little more about what you want done$/i, "请再多说一点你想做的事。"],
   [/^No active AI budget\./, "还没有可用的 AI 预算。请先为 AI 模型锁定积分（在「AI 模型」页操作，或调用 sdk.ai.lock）。"],
   [/^Your AI budget is too low for this request\./, "AI 预算不足，无法完成本次请求。请充值或重新锁定预算。"],
   [/^Your AI budget covers about (\d+) output tokens on this model, less than max_tokens \((\d+)\)\./, (m) => `你的 AI 预算在该模型上大约只够 ${m[1]} 个输出 token，低于 max_tokens（${m[2]}）。请充值或调低 max_tokens。`],

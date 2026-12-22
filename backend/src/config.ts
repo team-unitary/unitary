@@ -120,6 +120,16 @@ const Env = z.object({
   AI_RENEW_CC: z.coerce.number().int().min(1).max(43_200).default(500),
   AI_MODEL_SYNC_INTERVAL_MS: z.coerce.number().default(3_600_000),
 
+  // Agent automation (one prompt -> an agent that schedules and runs itself). On wherever AI models are on.
+  /** Automations one wallet can have at a time (active or paused). */
+  AUTOMATION_MAX_PER_WALLET: z.coerce.number().int().min(1).default(10),
+  /** A repeating automation cannot run more often than this. */
+  AUTOMATION_MIN_INTERVAL_MIN: z.coerce.number().int().min(1).default(15),
+  /** One run is stopped when it has used about this many CC of the owner's AI budget. */
+  AUTOMATION_MAX_CC_PER_RUN: z.coerce.number().min(1).default(25),
+  /** How often the scheduler looks for automations that are due. */
+  AUTOMATION_TICK_MS: z.coerce.number().int().min(250).default(20_000),
+
   // Economics
   MARGIN_BPS: z.coerce.number().default(2000), // 20% on provider cost
   RATE_CHANGE_THRESHOLD_BPS: z.coerce.number().default(300), // only push onchain if price moved > 3%

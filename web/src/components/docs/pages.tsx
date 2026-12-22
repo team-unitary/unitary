@@ -762,6 +762,139 @@ export const DOCS: DocPage[] = [
     ],
   },
   {
+    slug: "automation",
+    group: "Compute",
+    title: "Agent automation",
+    summary: "Write one prompt. An agent plans it, schedules it and runs it for you.",
+    sections: [
+      {
+        id: "what-it-is",
+        title: "What agent automation is",
+        body: (
+          <>
+            <P>
+              In the <B>Automation</B> tab you write what you want done in plain words, once. An AI agent reads it and sets everything up itself: it names the
+              automation, decides when it should run, and writes its own step-by-step instructions. From then on it runs on that schedule without you.
+            </P>
+            <P>There are no forms and no cron expressions. If your prompt has no schedule, the agent does the job once, right away.</P>
+          </>
+        ),
+      },
+      {
+        id: "examples",
+        title: "Things you can ask for",
+        body: (
+          <UL
+            items={[
+              "Every morning at 9, tell me the three cheapest GPUs with at least 24 GB.",
+              "Every hour, check my machines and stop any that has less than 10 minutes left.",
+              "Watch a web page and tell me when something changes on it.",
+              "Every Monday at 10, summarise how many credits I have left and what my machines cost per hour.",
+              "Tomorrow at 18:00, read this article and send a five-line summary to my Discord webhook.",
+            ]}
+          />
+        ),
+      },
+      {
+        id: "how-to",
+        title: "Setting one up",
+        body: (
+          <Steps
+            items={[
+              {
+                title: "Lock an AI budget",
+                body: (
+                  <>
+                    The agent pays for its own thinking from your AI budget. Lock some {CC} in the <B>AI models</B> tab first.
+                  </>
+                ),
+              },
+              { title: "Write your prompt", body: "Open the Automation tab, say what you want and when, and press Create automation. You can also pick which model the agent uses." },
+              { title: "Read what the agent planned", body: "The new card shows the name, the schedule in your time zone and the next run. Open Details to read the instructions the agent wrote for itself." },
+              { title: "Let it run", body: "Each result appears on the card and in your alerts. Run now starts a run at once; Pause, Resume and Delete are on the card too." },
+            ]}
+          />
+        ),
+      },
+      {
+        id: "what-it-can-do",
+        title: "What the agent can and cannot do",
+        body: (
+          <>
+            <Table
+              head={["The agent can", "The agent cannot"]}
+              rows={[
+                ["Read public web pages and public JSON or RSS feeds", "Log in anywhere or open private links"],
+                [`Read ${N}'s live GPU list and prices`, `Spend, send or move your ${CC}`],
+                ["Read your balance, your running machines and your AI budget", "Rent a machine or buy anything"],
+                ["Stop one of your machines, if your prompt asks for that", "Sign a transaction with your wallet"],
+                ["Keep a short note from one run to the next", "Send email or SMS"],
+                ["Post the result to a webhook URL that you wrote in the prompt", "Post to any address you did not give it"],
+              ]}
+            />
+            <Callout>
+              Renting and paying always need your own wallet signature, so an automation can never spend more than the AI budget you locked. If you ask for something
+              the agent cannot do, it tells you so instead of creating the automation.
+            </Callout>
+          </>
+        ),
+      },
+      {
+        id: "schedules",
+        title: "Schedules",
+        body: (
+          <UL
+            items={[
+              "Once: now, or at a date and time you name.",
+              "Repeating: every so many minutes, hours or days. The fastest rhythm is every 15 minutes.",
+              "At set times: every day, only on some weekdays, or on certain days of the month.",
+              "Times are in your own time zone (the one your browser reports when you create the automation).",
+              "A watch that finds nothing to tell you stays quiet: the run is recorded, but you get no alert.",
+            ]}
+          />
+        ),
+      },
+      {
+        id: "cost",
+        title: "What it costs",
+        body: (
+          <>
+            <P>
+              You pay only for the model tokens the agent uses, at the same per-token prices as the <B>AI models</B> tab, taken from your locked budget. Setting up an
+              automation is one model call; each run is usually two to four. Every run shows what it cost.
+            </P>
+            <UL
+              items={[
+                `One run is stopped when it has used about 25 ${CC}.`,
+                "If your AI budget runs out, the automation is paused and you get an alert. Add credits and press Resume.",
+                "An automation that fails three times in a row is paused as well.",
+                "Each wallet can have up to 10 automations.",
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: "from-code",
+        title: "From your own code",
+        body: (
+          <>
+            <P>The same thing with the SDK:</P>
+            <Code>{`await unitary.ai.lock(200); // an AI budget for the agent
+
+const a = await unitary.automations.create(
+  "Every morning at 9, tell me the three cheapest GPUs with at least 24 GB."
+);
+console.log(a.name, a.schedule, a.nextRunAt);
+
+const runs = await unitary.automations.runs(a.id); // results, tools used, cost
+await unitary.automations.pause(a.id);`}</Code>
+          </>
+        ),
+      },
+    ],
+  },
+  {
     slug: "keys",
     group: "Compute",
     title: "LLM keys",

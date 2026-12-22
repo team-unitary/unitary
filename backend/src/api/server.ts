@@ -12,6 +12,7 @@ import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment
 import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
+import { AutomationError, automationRuns, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
 import { creditHistory } from "../services/ledger.ts";
 import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
@@ -125,6 +126,7 @@ export async function buildServer(ctx: Ctx) {
     creditDecimals: 18,
     usdgDecimals: 6,
     aiModels: aiEnabled(ctx) && listAiModels().length > 0,
+    automations: automationsEnabled(ctx),
     untrPayout: untrPayoutConfigured(ctx),
     tasks: tasksEnabled(ctx),
     llmProviders: Object.entries(LLM_PROVIDERS).map(([id, p]) => ({ id, label: p.label })),
@@ -561,6 +563,45 @@ export async function buildServer(ctx: Ctx) {
     }
   });
 
+  // ------------------------------------------------------------------ agent automation (one prompt -> scheduled agent runs)
+
+  const autoLimit = limiter(10, 60_000);
+  const auto = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (e) {
+      if (e instanceof AutomationError) throw new HttpError(e.status, e.message);
+      throw e;
+    }
+  };
+  const autoId = (req: FastifyRequest) => parse(z.object({ id: z.string().uuid() }), req.params).id;
+
+  app.get("/v1/automations", { preHandler: requireUser }, async (req) => listAutomations(ctx, req.wallet!));
+
+  /** The whole setup is this one call: the agent reads the prompt and decides the name, the schedule and its own instructions. */
+  app.post("/v1/automations", { preHandler: requireUser }, async (req) => {
+    autoLimit(`auto:${req.wallet}`);
+    const b = parse(z.object({ prompt: z.string().trim().min(8, "say a little more about what you want done").max(2000), timezone: z.string().max(64).optional(), model: z.string().max(80).optional() }), req.body);
+    return auto(() => createAutomation(ctx, req.wallet!, b));
+  });
+
+  app.get("/v1/automations/:id/runs", { preHandler: requireUser }, async (req) => auto(() => automationRuns(ctx, req.wallet!, autoId(req))));
+
+  app.post("/v1/automations/:id/run", { preHandler: requireUser }, async (req) => {
+    autoLimit(`auto:${req.wallet}`);
+    return auto(() => runAutomationNow(ctx, req.wallet!, autoId(req)));
+  });
+
+  app.post("/v1/automations/:id/status", { preHandler: requireUser }, async (req) => {
+    const { status } = parse(z.object({ status: z.enum(["active", "paused"]) }), req.body);
+    return auto(() => setAutomationStatus(ctx, req.wallet!, autoId(req), status));
+  });
+
+  app.delete("/v1/automations/:id", { preHandler: requireUser }, async (req) => {
+    if (!(await deleteAutomation(ctx, req.wallet!, autoId(req)))) throw new HttpError(404, "automation not found");
+    return { ok: true };
+  });
+
   // ------------------------------------------------------------------ suppliers
 
   app.post("/v1/nodes/enroll", { preHandler: requireUser }, async (req) => {
@@ -681,7 +722,7 @@ export async function buildServer(ctx: Ctx) {
     const treasuryUsdg = treasury
       ? formatUnits((await chain.pub.readContract({ address: chain.addr("USDG"), abi: ABI.ERC20, functionName: "balanceOf", args: [treasury] })) as bigint, 6)
       : null;
-    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), untrPayout: await untrPayoutOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), tasks: await tasksOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
+    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), untrPayout: await untrPayoutOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), tasks: await tasksOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), automations: await automationsOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
   });
 
   app.addHook("onSend", async (_req, reply) => {

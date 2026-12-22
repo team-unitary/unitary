@@ -463,6 +463,97 @@ export async function aiChat(ctx: Ctx, wallet: string, body: ChatBody, reply: Fa
   return undefined;
 }
 
+// ---------------------------------------------------------------- calls made by the platform for a wallet (automations)
+
+export type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+export type AiMessage = { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: ToolCall[]; tool_call_id?: string };
+export type AiCompletion = { message: AiMessage; costMicro: number };
+
+/** CC a wallet still has locked for AI models, across its open budgets. */
+export async function aiBudgetLeft(ctx: Ctx, wallet: string): Promise<number> {
+  return (await activeBudgets(ctx, wallet)).reduce((n, b) => n + freeMicro(b), 0) / MICRO;
+}
+
+/**
+ * One chat completion made by the backend itself on a wallet's behalf (an automation run), not streamed. It is
+ * reserved and charged against the wallet's locked AI budget exactly like a request through the public endpoint.
+ * `runId` tags the usage rows so a run's cost can be added up later. Returns once the charge is recorded.
+ */
+export async function aiComplete(
+  ctx: Ctx,
+  wallet: string,
+  req: { model: string; messages: AiMessage[]; tools?: unknown[]; maxTokens: number; json?: boolean; runId?: string },
+): Promise<AiCompletion> {
+  if (!aiEnabled(ctx)) throw new AiError(503, "ai_disabled", "AI models are not enabled on this deployment.");
+  if (!aiAllowed(ctx, wallet)) throw new AiError(403, "not_allowed", "AI models are limited to approved testers for now.");
+  const model = models.get(req.model);
+  if (!model) throw new AiError(404, "model_not_found", `Unknown model "${req.model}". See GET /v1/ai/models.`);
+
+  const out: Record<string, unknown> = { model: model.gatewayId, messages: req.messages };
+  if (req.tools?.length) out.tools = req.tools;
+  if (req.json) out.response_format = { type: "json_object" };
+  const inTokens = Math.ceil(Buffer.byteLength(JSON.stringify(out)) / 3);
+  const inCost = inTokens * model.inMicro;
+
+  const budgets = await activeBudgets(ctx, wallet);
+  if (!budgets.length) throw new AiError(402, "no_budget", "No active AI budget. Lock credits for AI models first (AI models tab, or sdk.ai.lock).");
+  const b = budgets.find((x) => freeMicro(x) - inCost >= model.outMicro * req.maxTokens) ?? budgets.find((x) => freeMicro(x) - inCost >= model.outMicro) ?? budgets[0]!;
+  const affordable = Math.floor((freeMicro(b) - inCost) / model.outMicro);
+  if (affordable < 1) throw new AiError(402, "insufficient_budget", "Your AI budget is too low for this request. Top it up or lock a new one.");
+  const maxOut = Math.max(1, Math.min(req.maxTokens, model.maxOutputTokens, affordable));
+  out.max_tokens = maxOut;
+
+  const reserve = Math.ceil(inCost + maxOut * model.outMicro);
+  bump(reserved, b.jobId, reserve);
+  bump(inflight, b.jobId, 1);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    bump(reserved, b.jobId, -reserve);
+  };
+  const done = () => {
+    release();
+    bump(inflight, b.jobId, -1);
+  };
+
+  let json: { id?: string; usage?: Usage; choices?: Array<{ message?: AiMessage }> };
+  try {
+    const up = await fetch(`${ctx.cfg.AI_GATEWAY_URL}/chat/completions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${ctx.cfg.AI_GATEWAY_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify(out),
+      signal: AbortSignal.timeout(5 * 60_000),
+    });
+    if (!up.ok) {
+      const errText = await up.text().catch(() => "");
+      ctx.log("ai", PASS_THROUGH.has(up.status) ? "gateway rejected a platform request" : "ALERT gateway refused a request", { status: up.status, body: errText.slice(0, 300) });
+      throw new AiError(up.status === 429 ? 429 : 502, "upstream_error", "The model could not answer right now. You were not charged.");
+    }
+    json = (await up.json()) as typeof json;
+  } catch (e) {
+    done();
+    if (e instanceof AiError) throw e;
+    ctx.log("ai", "gateway unreachable", { error: (e as Error).message });
+    throw new AiError(502, "upstream_error", "The model provider could not be reached. You were not charged.");
+  }
+
+  const message = json.choices?.[0]?.message ?? { role: "assistant" as const, content: "" };
+  const outChars = (typeof message.content === "string" ? message.content.length : 0) + (message.tool_calls ? JSON.stringify(message.tool_calls).length : 0);
+  const inT = Number(json.usage?.prompt_tokens);
+  const outT = Number(json.usage?.completion_tokens);
+  const known = Number.isFinite(inT) && Number.isFinite(outT);
+  const costMicro = Math.max(1, Math.ceil((known ? inT : inTokens) * model.inMicro + (known ? outT : Math.ceil(outChars / 3)) * model.outMicro));
+
+  // The reservation is let go as soon as the usage row is written; the gateway's exact cost is applied after that.
+  await new Promise<void>((recorded) => {
+    void charge(ctx, b.jobId, wallet, model, json.usage, inTokens, outChars, json.id, () => (release(), recorded()), req.runId)
+      .catch((e) => ctx.log("ai", "ALERT could not record usage", { jobId: b.jobId, model: model.id, error: (e as Error).message }))
+      .finally(() => (done(), recorded()));
+  });
+  return { message: { role: "assistant", content: typeof message.content === "string" ? message.content : null, ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}) }, costMicro };
+}
+
 async function charge(
   ctx: Ctx,
   jobId: string,
@@ -473,6 +564,7 @@ async function charge(
   outChars: number,
   genId: string | undefined,
   release: () => void,
+  runId?: string,
 ) {
   let inT = Number(usage?.prompt_tokens);
   let outT = Number(usage?.completion_tokens);
@@ -486,8 +578,8 @@ async function charge(
   let cost = Math.max(1, Math.ceil(inT * model.inMicro + outT * model.outMicro));
   const id = randomUUID();
   await ctx.db.query(
-    "INSERT INTO ai_usage (id, job_id, wallet, model, input_tokens, output_tokens, cost_micro, basis, generation_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-    [id, jobId, wallet, model.id, Math.round(inT), Math.round(outT), cost, basis, genId ?? null],
+    "INSERT INTO ai_usage (id, job_id, wallet, model, input_tokens, output_tokens, cost_micro, basis, generation_id, run_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+    [id, jobId, wallet, model.id, Math.round(inT), Math.round(outT), cost, basis, genId ?? null, runId ?? null],
   );
   await addSpent(ctx, jobId, cost);
   release();

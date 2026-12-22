@@ -35,6 +35,7 @@ import {
 } from "@/lib/unitary";
 import { Badge, Btn, Field, Notice, Panel, Select, Skeleton, Stat, inputCls, useAction } from "./kit";
 import { AiModelsTab } from "./AiModels";
+import { AutomationsTab } from "./Automations";
 import { detectGpu, matchGpu, type DetectedGpu } from "@/lib/gpu-detect";
 import { CreditHistory } from "./CreditHistory";
 import { TasksTab } from "./Tasks";
@@ -45,7 +46,7 @@ import { EarnGuide, RentGuide } from "./Guides";
 import { CUSTOM_MODEL, LlmOptions, TemplateAccessView, TemplateNote, TemplatePicker, templateName, whyNot, type TemplateChoice } from "./Templates";
 import type { WalletCtl } from "./PrivyWallet";
 
-type Tab = "credits" | "rent" | "gpus" | "ai" | "jobs" | "keys" | "earn" | "tasks";
+type Tab = "credits" | "rent" | "gpus" | "ai" | "auto" | "jobs" | "keys" | "earn" | "tasks";
 const ic = { stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 // `short` and `icon` are for the phone tab bar.
 const TABS: Array<{ id: Tab; label: Loc; short: Loc; icon: ReactNode }> = [
@@ -53,6 +54,7 @@ const TABS: Array<{ id: Tab; label: Loc; short: Loc; icon: ReactNode }> = [
   { id: "rent", label: L("Rent", "租用"), short: L("Rent", "租用"), icon: <path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" {...ic} /> },
   { id: "gpus", label: L("My GPUs", "我的 GPU"), short: L("GPUs", "GPU"), icon: <path d="M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01M11 8h6M11 16h6" {...ic} /> },
   { id: "ai", label: L("AI models", "AI 模型"), short: L("AI", "AI"), icon: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" {...ic} /> },
+  { id: "auto", label: L("Automation", "自动化"), short: L("Agent", "代理"), icon: <path d="M12 7.5V4.5M12 4.5h.01M6.5 7.5h11a2 2 0 012 2v7a2 2 0 01-2 2h-11a2 2 0 01-2-2v-7a2 2 0 012-2zM2.5 12v3M21.5 12v3M9.2 12.2v1.6M14.8 12.2v1.6M9.5 16h5" {...ic} /> },
   { id: "jobs", label: L("My jobs", "我的任务"), short: L("Jobs", "任务"), icon: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...ic} /> },
   { id: "keys", label: L("API keys", "API 密钥"), short: L("Keys", "密钥"), icon: <path d="M8 11a4 4 0 100 8 4 4 0 000-8zM11 12.5L20 4M16.5 7.5l2.5 2.5" {...ic} /> },
   { id: "earn", label: L("Earn", "赚取收益"), short: L("Earn", "收益"), icon: <path d="M4 17l5-5 4 3 7-8M15 7h5v5" {...ic} /> },
@@ -102,8 +104,8 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
   const err = w?.err;
   const doConnect = () => w?.connect();
   const [tab, setTab] = useState<Tab>("credits");
-  // AI models and tasks show only where the backend has them on.
-  const tabs = TABS.filter((x) => (x.id !== "ai" || cfg?.aiModels) && (x.id !== "tasks" || cfg?.tasks));
+  // AI models, agent automation and tasks show only where the backend has them on.
+  const tabs = TABS.filter((x) => (x.id !== "ai" || cfg?.aiModels) && (x.id !== "auto" || cfg?.automations) && (x.id !== "tasks" || cfg?.tasks));
   const [me, setMe] = useState<Me>();
   const [bal, setBal] = useState<Bal>();
   const [listings, setListings] = useState<Listing[]>();
@@ -314,6 +316,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
               {tab === "rent" && <RentTab s={s} listings={listings} spendable={spendable} onRented={() => { void refresh(); setTab("gpus"); }} />}
               {tab === "gpus" && <MyGpusTab s={s} onChange={refresh} onRent={() => pick("rent")} />}
               {tab === "ai" && <AiModelsTab s={s} onChange={refresh} />}
+              {tab === "auto" && <AutomationsTab onGoAi={() => pick("ai")} />}
               {tab === "jobs" && <JobsTab s={s} onChange={refresh} />}
               {tab === "keys" && <KeysTab s={s} onChange={refresh} />}
               {tab === "earn" && <EarnTab s={s} onChange={refresh} />}

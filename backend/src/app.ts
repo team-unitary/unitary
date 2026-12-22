@@ -15,6 +15,7 @@ import { ledgerIndexOnce } from "./services/ledger.ts";
 import { sampleUntrPrice, untrConfigured, untrEnabled } from "./services/untr.ts";
 import { checkProviderFunding } from "./services/treasury.ts";
 import { aiAllowed, aiEnabled, ensureAiListing, startAiModelSync } from "./services/ai.ts";
+import { automationsTick, recoverAutomations } from "./services/automations.ts";
 import { parseRewards, tasksConfigured, tasksEnabled } from "./services/tasks.ts";
 import { MAINNET_CHAIN_ID, productionChecks } from "./preflight.ts";
 
@@ -86,6 +87,8 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     if (aiEnabled(ctx)) {
       await ensureAiListing(ctx).catch((e) => log("ai", "could not set the AI listing", { error: (e as Error).message }));
       stops.push(startAiModelSync(ctx));
+      await recoverAutomations(ctx).catch((e) => log("automations", "recover failed", { error: (e as Error).message }));
+      stops.push(every(ctx, "automations", cfg.AUTOMATION_TICK_MS, () => automationsTick(ctx)));
     }
     if (untrConfigured(ctx)) {
       if (!untrEnabled(ctx)) log("untr", "UntrVault is deployed but UNTR_QUOTE_SIGNER_PRIVATE_KEY is not set: UNTR deposits are off");

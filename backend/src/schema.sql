@@ -288,3 +288,46 @@ CREATE TABLE IF NOT EXISTS ai_keys (
   revoked_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS ai_keys_wallet ON ai_keys (wallet);
+
+-- Agent automation (services/automations.ts). One prompt becomes an automation: the agent writes its own task and
+-- schedule, and each run is an agent loop paid from the wallet's AI budget (ai_usage.run_id ties the cost to a run).
+ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS run_id TEXT;
+CREATE INDEX IF NOT EXISTS ai_usage_run ON ai_usage (run_id);
+
+CREATE TABLE IF NOT EXISTS automations (
+  id TEXT PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  prompt TEXT NOT NULL,                     -- what the user typed
+  name TEXT NOT NULL,
+  summary TEXT NOT NULL,                    -- one line: what the agent will do
+  task TEXT NOT NULL,                       -- the agent's own instructions for each run
+  schedule TEXT NOT NULL,                   -- JSON, see services/schedule.ts
+  timezone TEXT NOT NULL,
+  model TEXT NOT NULL,
+  can_stop_jobs BOOLEAN NOT NULL DEFAULT false,
+  webhook_ciphertext TEXT,                  -- encrypted delivery URL, if the prompt gave one
+  status TEXT NOT NULL,                     -- active | paused | done | deleted
+  paused_reason TEXT,
+  next_run_at TIMESTAMPTZ,
+  last_run_at TIMESTAMPTZ,
+  failures INTEGER NOT NULL DEFAULT 0,      -- failed runs in a row
+  run_count INTEGER NOT NULL DEFAULT 0,
+  memory TEXT,                              -- the agent's note to its next run
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS automations_wallet ON automations (wallet);
+CREATE INDEX IF NOT EXISTS automations_due ON automations (status, next_run_at);
+
+CREATE TABLE IF NOT EXISTS automation_runs (
+  id TEXT PRIMARY KEY,
+  automation_id TEXT NOT NULL,
+  wallet TEXT NOT NULL,
+  started_by TEXT NOT NULL,                 -- schedule | manual
+  status TEXT NOT NULL,                     -- running | ok | quiet | failed
+  output TEXT,
+  error TEXT,
+  steps TEXT,                               -- JSON: the tools the agent used
+  started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS automation_runs_automation ON automation_runs (automation_id, started_at DESC);

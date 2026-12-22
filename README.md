@@ -152,7 +152,7 @@ The rehearsal deploys with the real USDG, stock tokens and Uniswap, deposits eve
 
 ## Status
 
-Working and tested locally: contracts (16 tests), full backend loop (17 e2e checks: deposits in USDG, ETH and all 8 stock tokens with credits equal to the reviewed quote, bonus, rent, metering, settlement, refunds, cancellation, out-of-credit stop, community node onboarding and payout, SDK, AI models paid per token from a locked budget), and the web app (`/app`) driven in a browser.
+Working and tested locally: contracts (16 tests), full backend loop (21 e2e checks: deposits in USDG, ETH and all 8 stock tokens with credits equal to the reviewed quote, bonus, rent, metering, settlement, refunds, cancellation, out-of-credit stop, community node onboarding and payout, SDK, AI models paid per token from a locked budget, agent automation from one prompt), and the web app (`/app`) driven in a browser.
 
 Live on Robinhood Chain testnet: all contracts deployed; smoke test passes 7 checks on real blocks (sign-in, faucet, 2 TSLA deposit credited exactly at the Review price, USDG and ETH deposits, H100 rent, stop, refund).
 

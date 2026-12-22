@@ -108,6 +108,55 @@ export type AiModel = {
   cc_per_million_input_tokens: number;
   cc_per_million_output_tokens: number;
 };
+export type AutomationSchedule =
+  | { kind: "once"; at: string }
+  | { kind: "interval"; everyMinutes: number }
+  | { kind: "daily"; times: string[]; weekdays?: number[]; monthDays?: number[] };
+export type AutomationRun = {
+  id: string;
+  startedBy: "schedule" | "manual";
+  /** quiet = the agent ran and had nothing to report (a watch whose condition was not met). */
+  status: "running" | "ok" | "quiet" | "failed";
+  output: string | null;
+  error: string | null;
+  steps: Array<{ tool: string; detail?: string; ok: boolean }>;
+  startedAt: string;
+  finishedAt: string | null;
+  /** CC charged to the AI budget for this run. */
+  cost: string;
+};
+export type Automation = {
+  id: string;
+  name: string;
+  summary: string;
+  prompt: string;
+  /** The instructions the agent wrote for itself. */
+  task: string;
+  schedule: AutomationSchedule;
+  timezone: string;
+  model: string;
+  status: "active" | "paused" | "done";
+  pausedReason: "user" | "budget" | "failures" | null;
+  canStopMachines: boolean;
+  webhookHost: string | null;
+  running: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  runCount: number;
+  createdAt: string;
+  lastRun: AutomationRun | null;
+};
+export type AutomationList = {
+  enabled: boolean;
+  allowed: boolean;
+  budgetLeft: string;
+  spent: string;
+  models: Array<{ id: string; name: string }>;
+  defaultModel: string | null;
+  limits: { max: number; minIntervalMinutes: number; maxCreditsPerRun: number };
+  items: Automation[];
+};
+
 export type AiAccount = {
   enabled: boolean;
   allowed: boolean;
@@ -304,6 +353,27 @@ export class Unitary {
     deleteKey: (id: string) => this.req<{ ok: true }>(`/v1/ai/keys/${id}`, { method: "DELETE" }),
     /** One chat completion (not streamed), charged to your open budget. For streaming, use an OpenAI client with an API key. */
     chat: (body: ChatRequest): Promise<ChatResponse> => this.req("/v1/ai/chat/completions", { body: { ...body, stream: false } }),
+  };
+
+  // ---------------------------------------------------------------- agent automation
+
+  /**
+   * One prompt, and an agent does the rest: it names the automation, decides when it runs, writes its own
+   * instructions and then runs on that schedule. Each run is paid from your AI budget (ai.lock), so lock one first.
+   */
+  readonly automations = {
+    /** Your automations with their last result, what is left of the AI budget, and the limits. */
+    list: (): Promise<AutomationList> => this.req("/v1/automations"),
+    /** Create one from plain words, e.g. "every morning at 9, tell me the three cheapest GPUs". */
+    create: (prompt: string, opts: { timezone?: string; model?: string } = {}): Promise<Automation> =>
+      this.req("/v1/automations", { body: { prompt, timezone: opts.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, model: opts.model } }),
+    /** The last 30 runs: result, the tools the agent used, and what each run cost in CC. */
+    runs: (id: string): Promise<AutomationRun[]> => this.req(`/v1/automations/${id}/runs`),
+    /** Start a run now, without changing the schedule. */
+    runNow: (id: string) => this.req<{ ok: true }>(`/v1/automations/${id}/run`, { method: "POST", body: {} }),
+    pause: (id: string): Promise<Automation> => this.req(`/v1/automations/${id}/status`, { body: { status: "paused" } }),
+    resume: (id: string): Promise<Automation> => this.req(`/v1/automations/${id}/status`, { body: { status: "active" } }),
+    delete: (id: string) => this.req<{ ok: true }>(`/v1/automations/${id}`, { method: "DELETE" }),
   };
 
   stop(jobId: string) {

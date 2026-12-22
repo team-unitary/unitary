@@ -59,6 +59,30 @@ const gateway = createServer((req, res) => {
     req.on("end", () => {
       const body = JSON.parse(raw) as Record<string, unknown>;
       gatewaySeen.push(body);
+      // Agent automation: the planner call, then the agent's own tool-using calls.
+      type Msg = { role: string; content: string | null };
+      const msgs = (body.messages ?? []) as Msg[];
+      const sys = msgs[0]?.role === "system" ? String(msgs[0].content) : "";
+      const answer = (message: Record<string, unknown>) =>
+        json(200, { id: "chatcmpl-auto", object: "chat.completion", model: body.model, choices: [{ index: 0, message: { role: "assistant", ...message }, finish_reason: "stop" }], usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 } });
+      if (sys.startsWith("You set up automations")) {
+        const ask = String(msgs[1]?.content);
+        if (/email/i.test(ask)) return answer({ content: JSON.stringify({ ok: false, reason: "The agent cannot send email." }) });
+        const schedule = /FASTCASE/.test(ask) ? { kind: "interval", everyMinutes: 1 } : /QUIETCASE/.test(ask) ? { kind: "now" } : /every morning/i.test(ask) ? { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] } : { kind: "interval", everyMinutes: 60 };
+        return answer({ content: "```json\n" + JSON.stringify({ ok: true, name: "GPU watch", summary: "Checks GPU prices on a schedule.", task: `Do this: ${ask}`, schedule, stopMachines: /stop/i.test(ask), webhook: null }) + "\n```" });
+      }
+      if (sys.startsWith("You are an automation agent")) {
+        const results = msgs.filter((m) => m.role === "tool").map((m) => String(m.content));
+        const call = (name: string, args: unknown, i = 0) => ({ id: `call_${results.length}_${i}`, type: "function", function: { name, arguments: JSON.stringify(args) } });
+        if (/QUIETCASE/.test(String(msgs[1]?.content))) return answer({ content: "NOTHING_TO_REPORT" });
+        if (!results.length) {
+          return answer({ content: null, tool_calls: [call("gpu_prices", {}, 0), call("my_account", {}, 1), call("fetch_url", { url: "http://127.0.0.1/v1/admin/overview" }, 2), call("remember", { note: "cheapest=seen" }, 3)] });
+        }
+        const job = /job (\d+):/.exec(results.find((r) => r.includes("Credits in the wallet")) ?? "")?.[1];
+        const canStop = ((body.tools ?? []) as Array<{ function: { name: string } }>).some((t) => t.function.name === "stop_machine");
+        if (job && canStop && !results.some((r) => r.includes("is stopping"))) return answer({ content: null, tool_calls: [call("stop_machine", { jobId: job })] });
+        return answer({ content: `Cheapest GPU right now: ${results[0]!.split("\n")[0]}` });
+      }
       if (!body.stream) {
         return json(200, { id: "chatcmpl-e2e", object: "chat.completion", model: body.model, choices: [{ index: 0, message: { role: "assistant", content: "hello from the model" }, finish_reason: "stop" }], usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 } });
       }
@@ -501,6 +525,98 @@ try {
 
     const ov = (await (await fetch(`${base}/v1/admin/overview`, { headers: { "x-admin-token": app.ctx.cfg.ADMIN_TOKEN } })).json()) as { providers: Array<{ provider: string; balanceUsd: number }> };
     assert.equal(ov.providers.find((p) => p.provider === "ai")?.balanceUsd, 42);
+  });
+
+  await step("agent automation: one prompt -> the agent plans, schedules, runs with tools, is charged to the AI budget", async () => {
+    const u = new Unitary({ api: base, wallet: user as never, publicClient: pub as never });
+    await u.signIn();
+    assert.equal((await api<{ automations: boolean }>("/v1/config")).body.automations, true);
+    const first = await u.automations.list();
+    assert.deepEqual([first.enabled, first.items.length, first.defaultModel], [true, 0, "xai/grok-4.7"]);
+    const noBudget = await api<{ error: string }>("/v1/automations", { token, body: { prompt: "Every hour, check GPU prices for me" } });
+    assert.equal(noBudget.status, 402, "an automation needs an AI budget to pay for its thinking");
+
+    const budget = await u.ai.lock(30);
+    const machine = await u.rent({ listingId: gpuListing as `0x${string}`, minutes: 30 });
+    await u.waitUntilRunning(machine.jobId);
+
+    // One prompt. Grok costs 0.6 CC per call here: 1 planning call, then a run of 3 calls (tools, stop, result).
+    const a = await u.automations.create("Every hour, check GPU prices and stop my machine", { timezone: "Asia/Kolkata" });
+    assert.deepEqual(a.schedule, { kind: "interval", everyMinutes: 60 });
+    assert.deepEqual([a.name, a.status, a.canStopMachines, a.timezone, a.model], ["GPU watch", "active", true, "Asia/Kolkata", "xai/grok-4.7"]);
+    const done = await until("first run", async () => {
+      const x = (await u.automations.list()).items.find((i) => i.id === a.id)!;
+      return x.lastRun?.status === "ok" && !x.running && x;
+    });
+    assert.match(done.lastRun!.output!, /^Cheapest GPU right now: .+ CC\/hour \(\$\d+\.\d\d\), available$/);
+    assert.deepEqual(done.lastRun!.steps.map((s) => [s.tool, s.ok]), [["gpu_prices", true], ["my_account", true], ["fetch_url", false], ["remember", true], ["stop_machine", true]]);
+    assert.equal(done.lastRun!.cost, "1.8");
+    assert.equal(done.runCount, 1);
+    const inMin = (new Date(done.nextRunAt!).getTime() - Date.now()) / 60_000;
+    assert.ok(inMin > 58 && inMin <= 60, "the next run is an hour away");
+    // What the agent was shown: the owner's machine, and a refusal for a link into our own network.
+    const seen = JSON.stringify(gatewaySeen.filter((b) => JSON.stringify(b).includes("You are an automation agent")).at(-1));
+    assert.ok(seen.includes(`job ${machine.jobId}:`) && seen.includes("AI budget left") && seen.includes("Error: that address is not on the public internet"));
+    assert.ok(!seen.includes("hotWallets"), "the agent cannot read the backend's own endpoints");
+    await until("the agent stopped the machine", async () => (await u.job(machine.jobId)).status === "closed");
+    assert.equal((await u.job(budget.jobId)).status, "running", "the AI budget is never something the agent can stop");
+    await until("charged to the budget", async () => (await u.ai.account()).budgets[0]?.spent === "2.4");
+    const notes = await api<Array<{ kind: string; message: string }>>("/v1/notifications", { token });
+    assert.ok(notes.body.some((n) => n.kind === "automation" && n.message.startsWith("GPU watch: Cheapest GPU right now")));
+
+    // Run now: the note from the first run is handed to the second, and with no machine left nothing is stopped.
+    await u.automations.runNow(a.id);
+    const runs = await until("second run", async () => {
+      const r = await u.automations.runs(a.id);
+      return r.length === 2 && r[0].status === "ok" && r;
+    });
+    assert.deepEqual([runs[0].startedBy, runs[0].cost, runs[0].steps.length], ["manual", "1.2", 4]);
+    assert.ok(JSON.stringify(gatewaySeen.at(-1)).includes("Your note from the previous run:\\ncheapest=seen"));
+
+    // Things the agent refuses or the platform does not allow.
+    const email = await api<{ error: string }>("/v1/automations", { token, body: { prompt: "Send me an email every day with GPU prices" } });
+    assert.deepEqual([email.status, email.body.error], [422, "The agent cannot send email."]);
+    const fast = await api<{ error: string }>("/v1/automations", { token, body: { prompt: "FASTCASE check prices every minute" } });
+    assert.equal(fast.status, 422);
+    assert.match(fast.body.error, /at most every 15 minutes/);
+
+    // A weekday schedule in the user's time zone, pause and resume.
+    const daily = await u.automations.create("Every morning on weekdays tell me the GPU prices", { timezone: "Asia/Kolkata" });
+    assert.deepEqual(daily.schedule, { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] });
+    const at = new Date(daily.nextRunAt!);
+    assert.equal(`${at.getUTCHours()}:${at.getUTCMinutes()}`, "3:30", "09:00 in Kolkata");
+    assert.ok(at.getUTCDay() >= 1 && at.getUTCDay() <= 5 && daily.lastRun === null);
+    assert.deepEqual([(await u.automations.pause(daily.id)).status, (await u.automations.pause(daily.id)).nextRunAt], ["paused", null]);
+    assert.equal((await u.automations.resume(daily.id)).nextRunAt, daily.nextRunAt);
+    await u.automations.delete(daily.id);
+
+    // A one-time watch with nothing to report: it runs, stays quiet (no notification) and is finished.
+    const quiet = await u.automations.create("QUIETCASE tell me only if a GPU is under 1 CC per hour");
+    const q = await until("quiet run", async () => {
+      const x = (await u.automations.list()).items.find((i) => i.id === quiet.id)!;
+      return x.status === "done" && x;
+    });
+    assert.deepEqual([q.lastRun!.status, q.lastRun!.output, q.nextRunAt], ["quiet", null, null]);
+
+    // Out of budget: a due run fails, the automation is paused and the owner is told why.
+    await u.stop(budget.jobId);
+    await until("budget closed", async () => (await u.job(budget.jobId)).status === "closed");
+    assert.equal((await api(`/v1/automations/${a.id}/run`, { token, body: {} })).status, 402);
+    await app.ctx.db.query("UPDATE automations SET next_run_at = now() - interval '1 minute' WHERE id = $1", [a.id]);
+    const paused = await until("paused for budget", async () => {
+      const x = (await u.automations.list()).items.find((i) => i.id === a.id)!;
+      return x.status === "paused" && x;
+    });
+    assert.deepEqual([paused.pausedReason, paused.lastRun!.status], ["budget", "failed"]);
+    const after = await api<Array<{ message: string }>>("/v1/notifications", { token });
+    assert.ok(after.body.some((n) => /^Automation "GPU watch" is paused: your AI budget ran out/.test(n.message)));
+    assert.ok(!after.body.some((n) => n.message.includes("NOTHING_TO_REPORT")));
+    // Another wallet's token cannot see or touch it.
+    assert.equal((await api(`/v1/automations/${a.id}/runs`, { token: "not-a-session" })).status, 401);
+    await u.automations.delete(a.id);
+    assert.equal((await u.automations.list()).items.filter((i) => i.id === a.id).length, 0);
+    const { automationsIdle } = await import("../src/services/automations.ts");
+    assert.ok(await automationsIdle());
   });
 
   await step("credit history: every movement is listed and adds up to the wallet's onchain balance", async () => {
