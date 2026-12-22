@@ -40,6 +40,7 @@ import { CliLogin } from "./CliLogin";
 import { AutomationsTab } from "./Automations";
 import { detectGpu, matchGpu, type DetectedGpu } from "@/lib/gpu-detect";
 import { CreditHistory } from "./CreditHistory";
+import { PayLaterTab } from "./PayLater";
 import { TasksTab } from "./Tasks";
 import { Deposit } from "./Deposit";
 import { TokenLogo } from "./TokenLogo";
@@ -48,7 +49,7 @@ import { EarnGuide, RentGuide } from "./Guides";
 import { CUSTOM_MODEL, LlmOptions, TemplateAccessView, TemplateNote, TemplatePicker, templateName, whyNot, type TemplateChoice } from "./Templates";
 import type { WalletCtl } from "./PrivyWallet";
 
-type Tab = "credits" | "rent" | "gpus" | "ai" | "auto" | "jobs" | "keys" | "earn" | "tasks";
+type Tab = "credits" | "rent" | "gpus" | "ai" | "auto" | "jobs" | "keys" | "earn" | "tasks" | "later";
 const ic = { stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 // `short` and `icon` are for the phone tab bar.
 const TABS: Array<{ id: Tab; label: Loc; short: Loc; icon: ReactNode }> = [
@@ -60,6 +61,7 @@ const TABS: Array<{ id: Tab; label: Loc; short: Loc; icon: ReactNode }> = [
   { id: "jobs", label: L("My jobs", "我的任务"), short: L("Jobs", "任务"), icon: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...ic} /> },
   { id: "keys", label: L("API keys", "API 密钥"), short: L("Keys", "密钥"), icon: <path d="M8 11a4 4 0 100 8 4 4 0 000-8zM11 12.5L20 4M16.5 7.5l2.5 2.5" {...ic} /> },
   { id: "earn", label: L("Earn", "赚取收益"), short: L("Earn", "收益"), icon: <path d="M4 17l5-5 4 3 7-8M15 7h5v5" {...ic} /> },
+  { id: "later", label: L("Pay later", "先用后付"), short: L("Later", "后付"), icon: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7.5V12l3 2" /> },
   { id: "tasks", label: L("Tasks", "奖励任务"), short: L("Tasks", "奖励"), icon: <path d="M4 9h16v11H4zM3 5.5h18V9H3zM12 5.5V20M12 5.5c-1.2-2.6-4.6-2.9-4.6-.9 0 1 1.6.9 4.6.9zm0 0c1.2-2.6 4.6-2.9 4.6-.9 0 1-1.6.9-4.6.9z" {...ic} /> },
 ];
 
@@ -107,7 +109,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
   const doConnect = () => w?.connect();
   const [tab, setTab] = useState<Tab>("credits");
   // AI models, agent automation and tasks show only where the backend has them on.
-  const tabs = TABS.filter((x) => (x.id !== "ai" || cfg?.aiModels) && (x.id !== "auto" || cfg?.automations) && (x.id !== "tasks" || cfg?.tasks));
+  const tabs = TABS.filter((x) => (x.id !== "ai" || cfg?.aiModels) && (x.id !== "auto" || cfg?.automations) && (x.id !== "tasks" || cfg?.tasks) && (x.id !== "later" || cfg?.payLater));
   const [me, setMe] = useState<Me>();
   const [bal, setBal] = useState<Bal>();
   const [listings, setListings] = useState<Listing[]>();
@@ -323,6 +325,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
               {tab === "jobs" && <JobsTab s={s} onChange={refresh} />}
               {tab === "keys" && <KeysTab s={s} onChange={refresh} onOpenAi={cfg?.aiModels ? () => pick("ai") : undefined} />}
               {tab === "earn" && <EarnTab s={s} onChange={refresh} />}
+              {tab === "later" && <PayLaterTab s={s} onChange={refresh} onRent={() => pick("rent")} />}
               {tab === "tasks" && <TasksTab s={s} onChange={refresh} onGo={(to) => pick((to === "ai" && !cfg?.aiModels) || (to === "auto" && !cfg?.automations) ? "credits" : to)} />}
             </motion.div>
           </AnimatePresence>

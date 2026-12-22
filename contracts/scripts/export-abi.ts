@@ -15,6 +15,7 @@ const names = [
   "JobEscrow",
   "UntrVault",
   "UntrPayout",
+  "PayLater",
   "TaskRewards",
   "AgentVault",
 ];

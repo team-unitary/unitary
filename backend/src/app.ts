@@ -8,6 +8,7 @@ import { indexOnce } from "./services/indexer.ts";
 import { meterOnce, orchestrateOnce } from "./services/jobs.ts";
 import { syncListings } from "./services/listings.ts";
 import { retryFailedBonuses } from "./services/bonus.ts";
+import { payLaterOnce } from "./services/paylater.ts";
 import { revalidateKeys } from "./services/byok.ts";
 import { nodeMaintenance } from "./services/nodes.ts";
 import { mirrorMainnetPrices } from "./services/payments.ts";
@@ -82,6 +83,7 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     stops.push(every(ctx, "orchestrator", cfg.ORCHESTRATOR_INTERVAL_MS, () => orchestrateOnce(ctx)));
     stops.push(every(ctx, "meter", cfg.METER_INTERVAL_MS, () => meterOnce(ctx)));
     stops.push(every(ctx, "bonus-retry", 5 * 60_000, () => retryFailedBonuses(ctx)));
+    stops.push(every(ctx, "paylater", cfg.PAYLATER_INTERVAL_MS, () => payLaterOnce(ctx)));
     stops.push(every(ctx, "key-revalidate", 3600_000, () => revalidateKeys(ctx)));
     stops.push(every(ctx, "nodes", 60_000, () => nodeMaintenance(ctx)));
     if (aiEnabled(ctx)) {

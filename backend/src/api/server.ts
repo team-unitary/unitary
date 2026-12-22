@@ -16,6 +16,7 @@ import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, apiK
 import { AutomationError, automationRuns, closeProposal, proposalPurchaseQuote, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
 import { creditHistory } from "../services/ledger.ts";
+import { PayLaterError, payLaterConfigured, payLaterEnabled, payLaterOverview, payLaterState, quoteBorrow, quoteRepayUntr } from "../services/paylater.ts";
 import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
 import { TaskError, claimTask, listTasks, tasksEnabled, tasksOverview } from "../services/tasks.ts";
 import { publicJobError, publicNotification } from "../services/public-errors.ts";
@@ -134,6 +135,8 @@ export async function buildServer(ctx: Ctx) {
     aiModels: aiEnabled(ctx) && listAiModels().length > 0,
     automations: automationsEnabled(ctx),
     untrPayout: untrPayoutConfigured(ctx),
+    // Pay later: borrow compute credits against staked UNTR.
+    payLater: payLaterEnabled(ctx),
     tasks: tasksEnabled(ctx),
     llmProviders: Object.entries(LLM_PROVIDERS).map(([id, p]) => ({ id, label: p.label })),
     };
@@ -709,6 +712,27 @@ export async function buildServer(ctx: Ctx) {
   // Credit history of the signed-in wallet: every credit added, locked, refunded, sent or received.
   app.get("/v1/credits/history", { preHandler: requireUser }, async (req) => creditHistory(ctx, req.wallet!));
 
+  // Pay later: stake UNTR, borrow compute credits against it, pay back in USDG or UNTR.
+  const payLater = async <T>(run: () => Promise<T>): Promise<T> => {
+    if (!payLaterConfigured(ctx)) throw new HttpError(404, "Pay later is not available on this network.");
+    try {
+      return await run();
+    } catch (e) {
+      if (e instanceof PayLaterError) throw new HttpError(400, e.message);
+      if (rpcFailed(e)) throw new HttpError(503, "The chain is busy. Try again in a moment.");
+      throw e;
+    }
+  };
+  app.get("/v1/paylater", { preHandler: requireUser }, async (req) => payLater(() => payLaterState(ctx, req.wallet as `0x${string}`)));
+  app.post("/v1/paylater/borrow-quote", { preHandler: requireUser }, async (req) => {
+    const b = parse(z.object({ credits: z.number().int().min(1).max(10_000_000), days: z.number().int().min(1).max(365) }), req.body);
+    return payLater(() => quoteBorrow(ctx, req.wallet as `0x${string}`, b.credits, b.days));
+  });
+  app.post("/v1/paylater/repay-untr-quote", { preHandler: requireUser }, async (req) => {
+    const b = parse(z.object({ fromStake: z.boolean().default(false) }), req.body ?? {});
+    return payLater(() => quoteRepayUntr(ctx, req.wallet as `0x${string}`, b.fromStake));
+  });
+
   // Earnings paid in UNTR: a signed quote to turn USDG the supplier claimed into UNTR (UntrPayout.convert).
   app.post("/v1/payouts/untr/quote", { preHandler: requireUser }, async (req) => {
     const { usdg } = parse(z.object({ usdg: z.string().max(24) }), req.body);
@@ -811,7 +835,7 @@ export async function buildServer(ctx: Ctx) {
     const treasuryUsdg = treasury
       ? formatUnits((await chain.pub.readContract({ address: chain.addr("USDG"), abi: ABI.ERC20, functionName: "balanceOf", args: [treasury] })) as bigint, 6)
       : null;
-    return { jobs, stuck, failedStarts, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), untrPayout: await untrPayoutOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), tasks: await tasksOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), automations: await automationsOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
+    return { jobs, stuck, failedStarts, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, payLater: await payLaterOverview(ctx).catch(() => null), untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), untrPayout: await untrPayoutOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), tasks: await tasksOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), automations: await automationsOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
   });
 
   app.addHook("onSend", async (_req, reply) => {

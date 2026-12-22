@@ -369,3 +369,18 @@ CREATE INDEX IF NOT EXISTS automation_proposals_wallet ON automation_proposals (
 ALTER TABLE automation_proposals ADD COLUMN IF NOT EXISTS pay_token TEXT;
 ALTER TABLE automation_proposals ADD COLUMN IF NOT EXISTS credits NUMERIC;
 ALTER TABLE automation_proposals ADD COLUMN IF NOT EXISTS pay_amount TEXT;
+
+-- Pay later (PayLater contract): one row per loan, followed from the contract's events.
+CREATE TABLE IF NOT EXISTS paylater_loans (
+  wallet TEXT NOT NULL,
+  nonce NUMERIC NOT NULL,               -- the wallet's loan number onchain
+  principal NUMERIC NOT NULL,           -- USDG base units
+  fee NUMERIC NOT NULL,
+  due_at TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL,                 -- open | repaid | seized
+  reminded BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  closed_at TIMESTAMPTZ,
+  PRIMARY KEY (wallet, nonce)
+);
+CREATE INDEX IF NOT EXISTS paylater_loans_open ON paylater_loans (status, due_at);

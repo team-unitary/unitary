@@ -68,6 +68,13 @@ async function bestQuote(ctx: Ctx, tokenIn: Address, amountIn: bigint) {
   return results.filter((r) => r !== undefined).sort((a, b) => (b.out > a.out ? 1 : -1))[0];
 }
 
+/** USDG base units that `wei` of ETH sells for right now, through the best Uniswap v3 pool. */
+export async function ethToUsdg(ctx: Ctx, wei: bigint): Promise<bigint | undefined> {
+  const p = ctx.chain.deployment.payments;
+  if (!p || wei <= 0n) return undefined;
+  return (await bestQuote(ctx, p.weth, wei))?.out;
+}
+
 /** ETH (wei) worth `usdg` USDG base units, from the price a small ETH -> USDG trade gets right now. */
 export async function ethWeiForUsdg(ctx: Ctx, usdg: bigint): Promise<bigint | undefined> {
   const p = ctx.chain.deployment.payments;

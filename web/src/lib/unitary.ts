@@ -71,6 +71,8 @@ export type AppConfig = {
   untrPayout?: boolean;
   /** Tasks with USDG rewards are on for this deployment. */
   tasks?: boolean;
+  /** Pay later (borrow credits against staked UNTR) is on for this deployment. */
+  payLater?: boolean;
 };
 export type Listing = {
   listingId: Hex;

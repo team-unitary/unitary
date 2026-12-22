@@ -35,7 +35,27 @@ export type DeployParams = {
   minPurchaseUsdg?: bigint;
   /** Deploy TaskRewards (USDG rewards for completed tasks) with the suite. */
   taskRewards?: TaskRewardsParams;
+  /** Dev chains only: deploy PayLater (borrow credits against staked UNTR) with a mock UNTR token. */
+  payLater?: { termsSigner: Address; limits: PayLaterLimits };
 };
+
+/** Whole dollars, whole days, and whole UNTR per dollar. */
+export type PayLaterLimits = { minUsd: bigint; maxUsd: bigint; maxOutstandingUsd: bigint; maxFeeBps: number; maxDays: bigint; minUntrPerUsd: bigint };
+
+/** PayLater.Limits as the contract takes it. */
+export function payLaterLimitsArg(l: PayLaterLimits) {
+  if (l.minUsd > l.maxUsd || l.maxUsd > l.maxOutstandingUsd) throw new Error("PayLater limits must satisfy: smallest loan <= largest loan <= total outstanding");
+  if (l.maxFeeBps < 0 || l.maxFeeBps > 5000) throw new Error("PayLater maxFeeBps must be between 0 and 5000");
+  if (l.maxDays < 1n || l.maxDays > 365n) throw new Error("PayLater maxDays must be between 1 and 365");
+  return {
+    minPrincipal: parseUnits(l.minUsd.toString(), 6),
+    maxPrincipal: parseUnits(l.maxUsd.toString(), 6),
+    maxOutstanding: parseUnits(l.maxOutstandingUsd.toString(), 6),
+    maxFeeBps: l.maxFeeBps,
+    maxTerm: l.maxDays * 86_400n,
+    minUntrPerUsdg: parseUnits(l.minUntrPerUsd.toString(), 18),
+  };
+}
 
 export type TaskRewardsParams = {
   /** Backend key that signs claims. It holds no funds and sends no transactions. */
@@ -232,6 +252,15 @@ export async function deployAll(viem: any, p: DeployParams): Promise<Deployment>
     taskRewards = { deployedAt: new Date().toISOString(), limits: Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, v.toString()])) };
   }
 
+  if (p.payLater) {
+    if (!p.devMocks) throw new Error("payLater in the main deploy is for dev chains (mock UNTR). On mainnet use scripts/deploy-pay-later.ts");
+    const untr = await viem.deployContract("MockToken", ["Unitary", "UNTR", 18]);
+    const pl = await viem.deployContract("PayLater", [p.admin, untr.address, usdgAddr, bonus.address, p.treasury, p.payLater.termsSigner, payLaterLimitsArg(p.payLater.limits)]);
+    await wait(await bonus.write.grantRole([ROLES.GRANTER, pl.address]));
+    contracts.UNTR = untr.address as Address;
+    contracts.PayLater = pl.address as Address;
+  }
+
   return {
     chainId: await pc.getChainId(),
     deployedAt: new Date().toISOString(),
@@ -248,6 +277,7 @@ export async function deployAll(viem: any, p: DeployParams): Promise<Deployment>
       oracle: p.oracle,
       rateSetter: p.rateSetter,
       ...(p.taskRewards ? { taskSigner: p.taskRewards.claimSigner } : {}),
+      ...(p.payLater ? { payLaterSigner: p.payLater.termsSigner } : {}),
     },
   };
 }

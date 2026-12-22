@@ -15,6 +15,7 @@ export function productionChecks(cfg: Config, deployment: Deployment): { errors:
   const local = /localhost|127\.0\.0\.1|0\.0\.0\.0/;
 
   if (cfg.FAUCET_ENABLED) errors.push("FAUCET_ENABLED must be off on mainnet");
+  if (cfg.PAYLATER_DEV_USD_PER_UNTR > 0) errors.push("PAYLATER_DEV_USD_PER_UNTR is a development setting (a made-up UNTR price); remove it on mainnet");
   if (providers.includes("mock")) errors.push("PROVIDERS must not include the mock provider on mainnet (it would bill users for machines that do not exist)");
   if (deployment.payments?.mock) errors.push("the deployment file uses the mock DEX; mainnet needs the real Uniswap addresses");
   if (!deployment.payments) errors.push("the deployment file has no payment (Uniswap) addresses");
