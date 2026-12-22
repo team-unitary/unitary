@@ -1,6 +1,6 @@
 {
   "name": "@unitary/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -11,5 +11,5 @@
   "peerDependencies": {
     "viem": "^2"
   },
-  "license": "UNLICENSED"
+  "license": "MIT"
 }

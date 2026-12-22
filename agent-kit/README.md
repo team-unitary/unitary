@@ -247,4 +247,4 @@ npm run build
 
 ## License
 
-Proprietary, all rights reserved. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

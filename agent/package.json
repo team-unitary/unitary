@@ -1,6 +1,6 @@
 {
   "name": "@unitary/agent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "An AI agent in your terminal that finds, rents and sets up GPUs on Unitary for you. Paste your API key, pick an agent, set a budget.",
   "type": "module",
   "bin": {
@@ -48,5 +48,5 @@
   "bugs": {
     "url": "https://github.com/team-unitary/agent/issues"
   },
-  "license": "UNLICENSED"
+  "license": "MIT"
 }
