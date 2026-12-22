@@ -162,6 +162,10 @@ T3. **Rewards per wallet are as large as the fee a farmer pays** (medium, econom
     contract: 50 USDG a day, 300 in total, and never more than it holds. Suggested: turn off or shrink the own-GPU
     reward (2 USDG, the largest) so that all rewards together stay clearly under 5 USD, or raise the purchase gate.
     Both are settings (`TASK_REWARDS_USDG`, `TASK_MIN_PURCHASE_USD`), no deploy of the contract needed.
+    **Decided by the founder on 2026-12-22, the other way:** more tasks (eleven), easier ones, 2 to 3 USDG each
+    (27 USDG a wallet) and a 10 USD purchase gate. Farming is now clearly profitable per wallet, and several tasks
+    cost almost nothing to do. This is accepted as a marketing cost. The only bound left is the contract: its daily
+    and total caps and the USDG it holds. Keep the pool small and refill it by hand.
 T4. **The admin is one plain wallet** (high, operational; the same as finding 5 above). On this contract that key can
     withdraw the pool, raise the caps and add a signer. It is the team's own money, so the risk is loss of the pool
     and of whatever is sent to it later. A multisig closes it.

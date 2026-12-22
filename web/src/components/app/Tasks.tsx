@@ -9,13 +9,24 @@ import type { Hex } from "viem";
 import { ABI, api, send, serverText, txUrl, type Session } from "@/lib/unitary";
 import { Badge, Btn, Notice, Panel, Skeleton, useAction } from "./kit";
 
-type TaskId = "first-purchase" | "first-rental" | "connect-key" | "use-ai" | "earn-gpu";
+type TaskId =
+  | "first-purchase"
+  | "send-credits"
+  | "connect-key"
+  | "use-ai"
+  | "create-ai-key"
+  | "buy-with-token"
+  | "first-rental"
+  | "use-template"
+  | "host-agent"
+  | "create-automation"
+  | "earn-gpu";
 type Status = "locked" | "todo" | "claimable" | "claimed";
 type Task = { id: TaskId; rewardUsdg: string; status: Status; progress?: { current: number; target: number }; claimTx?: string };
 type TasksData = { open: boolean; closedReason: string | null; minPurchaseUsd: number; rentalMinMinutes: number; earnedUsdg: string; tasks: Task[] };
 type Claim = { rewardUsdg: string; tx: { to: `0x${string}`; args: string[] } };
 /** Tabs of the app a task sends the user to. */
-export type TaskTarget = "credits" | "rent" | "keys" | "ai" | "earn";
+export type TaskTarget = "credits" | "rent" | "keys" | "ai" | "auto" | "earn";
 
 const money = (v: number | string) => `$${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -30,7 +41,7 @@ const COPY: Record<TaskId, { title: Loc; what: (d: TasksData) => Loc; go: Loc; t
   },
   "first-rental": {
     title: L("Rent a GPU", "租用一台 GPU"),
-    what: (d) => L(`Rent a GPU or host an agent, and let it run for at least ${d.rentalMinMinutes} minutes before you stop it.`, `租用一台 GPU 或托管一个智能体，运行至少 ${d.rentalMinMinutes} 分钟后再停止。`),
+    what: (d) => L(`Rent a GPU or host an agent, let it run for ${d.rentalMinMinutes} minutes, then stop it.`, `租用一台 GPU 或托管一个智能体，运行 ${d.rentalMinMinutes} 分钟后停止。`),
     go: L("Rent a GPU", "去租用"),
     target: "rent",
     unit: (n) => L(`${n} min`, `${n} 分钟`),
@@ -46,6 +57,42 @@ const COPY: Record<TaskId, { title: Loc; what: (d: TasksData) => Loc; go: Loc; t
     what: () => L("Lock a small budget and send one message to any AI model.", "锁定一小笔预算，向任意 AI 模型发送一条消息。"),
     go: L("Open AI models", "打开 AI 模型"),
     target: "ai",
+  },
+  "send-credits": {
+    title: L("Send credits to a wallet", "向钱包发送积分"),
+    what: () => L(`Send any amount of ${BRAND.credit} to another wallet.`, `向另一个钱包发送任意数量的 ${BRAND.credit}。`),
+    go: L("Send credits", "发送积分"),
+    target: "credits",
+  },
+  "create-ai-key": {
+    title: L("Create an AI API key", "创建 AI API 密钥"),
+    what: () => L("Create a key for the AI models, so your own code and tools can call them.", "为 AI 模型创建一个密钥，供你自己的代码和工具调用。"),
+    go: L("Open AI models", "打开 AI 模型"),
+    target: "ai",
+  },
+  "buy-with-token": {
+    title: L("Buy credits with ETH or a stock token", "用 ETH 或股票代币购买积分"),
+    what: () => L(`Buy ${BRAND.credit} of any amount with ETH or a stock token such as TSLA or NVDA.`, `用 ETH 或 TSLA、NVDA 等股票代币购买任意数量的 ${BRAND.credit}。`),
+    go: L("Buy credits", "购买积分"),
+    target: "credits",
+  },
+  "use-template": {
+    title: L("Start a one-click template", "启动一键模板"),
+    what: () => L("Rent a GPU from a one-click template and wait until it is running.", "用一键模板租用一台 GPU，并等待它开始运行。"),
+    go: L("Pick a template", "选择模板"),
+    target: "rent",
+  },
+  "host-agent": {
+    title: L("Host an AI agent", "托管一个 AI 智能体"),
+    what: () => L("Start an AI agent that runs 24/7 and wait until it is running.", "启动一个全天候运行的 AI 智能体，并等待它开始运行。"),
+    go: L("Host an agent", "托管智能体"),
+    target: "rent",
+  },
+  "create-automation": {
+    title: L("Create an automation", "创建一个自动化"),
+    what: () => L("Describe a job in one sentence and let an agent plan and schedule it.", "用一句话描述一项工作，让智能体为你规划并安排。"),
+    go: L("Open Automation", "打开自动化"),
+    target: "auto",
   },
   "earn-gpu": {
     title: L("Earn with your own GPU", "用自己的 GPU 赚取收益"),

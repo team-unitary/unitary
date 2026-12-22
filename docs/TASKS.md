@@ -28,6 +28,10 @@ Deployer      0x89C2a012392F09dBAF9cf03Eda5d17994D4214f9   (holds no role on it)
 | Rewards | first purchase 1, first rental 1, LLM key 0.5, AI model 0.5, own GPU 2 USDG: up to 5 USDG a wallet (AI models and community GPUs are both on in production) |
 | Purchase gate (`TASK_MIN_PURCHASE_USD`) | 25 USD |
 
+**Pool size against the rewards.** One wallet can now claim up to 27 USDG, so 30 USDG pays about one wallet, the
+daily cap of 50 pays about two wallets a day, and the total cap of 300 about eleven wallets in all. To pay more
+people, the treasury wallet sends more USDG and raises the caps with `setLimits` (per claim can stay at 5).
+
 **Funding.** The treasury sent 30 USDG on 2026-12-22. When that runs out, claims say the reward pool is being
 refilled until more arrives: send USDG on Robinhood Chain to `0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089` (up to 300 in
 all, the total cap). The contract is not audited, which is why the total cap starts small; raise it later with
@@ -67,11 +71,21 @@ credits, open **Tasks** and claim.
 
 | Task | Done when | Default reward |
 |---|---|---|
-| Buy your first credits | The wallet bought at least `TASK_MIN_PURCHASE_USD` of CC (USDG, ETH or stock token) | 1 USDG |
-| Rent a GPU | A GPU or agent rental ran at least `TASK_RENTAL_MIN_MINUTES` billed minutes and closed. Renting your own GPU does not count | 1 USDG |
-| Connect an LLM key | The wallet has a valid LLM key connected, and no other wallet claimed this reward with the same key | 0.5 USDG |
-| Use an AI model | The wallet used an AI model at least once (only where AI models are on) | 0.5 USDG |
-| Earn with your own GPU | A GPU the wallet listed earned from a rental by another wallet (only where community GPUs are on) | 2 USDG |
+| Buy your first credits (`first-purchase`) | The wallet bought at least `TASK_MIN_PURCHASE_USD` of CC (USDG, ETH or stock token) | 3 USDG |
+| Send credits to a wallet (`send-credits`) | The wallet sent any amount of CC to another wallet | 2 USDG |
+| Connect an LLM key (`connect-key`) | The wallet has a valid LLM key connected, and no other wallet claimed this reward with the same key | 2 USDG |
+| Use an AI model (`use-ai`) | The wallet used an AI model at least once | 2 USDG |
+| Create an AI API key (`create-ai-key`) | The wallet created a key for the AI models | 2 USDG |
+| Buy credits with ETH or a stock token (`buy-with-token`) | The wallet bought CC of any amount with anything but USDG | 2 USDG |
+| Rent a GPU (`first-rental`) | A GPU or agent rental ran at least `TASK_RENTAL_MIN_MINUTES` billed minutes and closed | 3 USDG |
+| Start a one-click template (`use-template`) | A GPU rented from a one-click template came up | 2 USDG |
+| Host an AI agent (`host-agent`) | An agent rental came up | 3 USDG |
+| Create an automation (`create-automation`) | The wallet created an automation | 3 USDG |
+| Earn with your own GPU (`earn-gpu`) | A GPU the wallet listed earned from a rental by another wallet | 3 USDG |
+
+Eleven tasks, 27 USDG for a wallet that does them all (24 without the own-GPU task). `use-ai`, `create-ai-key` and
+`create-automation` show only where AI models are on; `earn-gpu` only where community GPUs are on. A rental on a GPU
+the same wallet owns counts for no task.
 
 Each card shows the reward, the progress and a button: go do it, or **Claim**. Claiming is one transaction from the
 user's wallet (they pay the gas); the USDG arrives in that same transaction.
@@ -90,8 +104,8 @@ The backend moves no money and pays no gas. The task signer key holds no funds.
 ## Review
 
 An internal security review was done on 2026-12-22: `docs/SECURITY_AUDIT.md`, second part. No way was found to take
-USDG, claim twice or block a withdrawal. One decision is open there (T3): all five rewards together (5 USDG) are as
-large as the fee a farming group pays, so the own-GPU reward should be cut or the purchase gate raised.
+USDG, claim twice or block a withdrawal. Its finding T3 (rewards as large as the fee a farmer pays) was answered by
+the founder the same day with larger rewards and easier tasks: see "What limits the cost".
 
 ## What limits the cost
 
@@ -102,8 +116,11 @@ large as the fee a farming group pays, so the own-GPU reward should be cut or th
   are the most that can ever leave it, even if the signer key leaks.
 - **Pause** and **withdraw** by the admin at any time.
 
-The rewards are a marketing cost. The margin on a purchase is about a sixth of it (20% on cost), so with the
-defaults (25 USD gate, 3 to 5 USDG of rewards per wallet) the rewards are about what the first purchase earns.
+The rewards are a marketing cost, and since 2026-12-22 a deliberate one: a wallet that buys 10 USD of credits can
+collect up to 27 USDG, far more than the margin on that purchase (about a sixth of it). A wallet made only to collect
+rewards therefore comes out ahead, and several of the tasks cost almost nothing to do. What bounds the loss is the
+contract alone: its daily cap, its total cap and the USDG it holds. Fund it in small amounts and watch
+`/v1/admin/overview` (`tasks.claims`, `tasks.totalPaidUsdg`).
 
 ## Settings
 
@@ -112,9 +129,9 @@ Backend (`backend/.env.*`, all passed through by the Cloudflare worker):
 | Variable | Default | Meaning |
 |---|---|---|
 | `TASK_SIGNER_PRIVATE_KEY` | empty | Key that signs claims. Empty = tasks off. Must be its own key |
-| `TASK_REWARDS_USDG` | `first-purchase:1,first-rental:1,connect-key:0.5,use-ai:0.5,earn-gpu:2` | Reward per task. Leave a task out to turn it off |
-| `TASK_MIN_PURCHASE_USD` | 25 | Credits a wallet must have bought before any task pays |
-| `TASK_RENTAL_MIN_MINUTES` | 10 | Billed minutes for the rental task |
+| `TASK_REWARDS_USDG` | `first-purchase:3,send-credits:2,connect-key:2,use-ai:2,create-ai-key:2,buy-with-token:2,first-rental:3,use-template:2,host-agent:3,create-automation:3,earn-gpu:3` | Reward per task. Leave a task out to turn it off |
+| `TASK_MIN_PURCHASE_USD` | 10 | Credits a wallet must have bought before any task pays |
+| `TASK_RENTAL_MIN_MINUTES` | 5 | Billed minutes for the rental task |
 
 Contract deploy (`contracts/.env.testnet` or `.env.mainnet`): `TASK_SIGNER_ADDRESS`,
 `TASK_REWARDS_MAX_PER_CLAIM_USDG`, `TASK_REWARDS_DAILY_CAP_USDG`, `TASK_REWARDS_TOTAL_CAP_USDG` (whole USDG).

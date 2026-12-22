@@ -651,7 +651,11 @@ try {
     const list = await api<Tasks>("/v1/tasks", { token });
     assert.equal(list.status, 200, JSON.stringify(list.body));
     assert.equal(list.body.open, true);
-    for (const id of ["first-purchase", "first-rental", "connect-key", "use-ai"]) assert.equal(statusOf(list.body, id), "claimable", `${id} should be claimable`);
+    assert.equal(list.body.tasks.length, 11, "every task is offered");
+    // Everything the user did in the steps above counts; nobody rented their own GPU from another wallet, so that one waits.
+    const did = ["first-purchase", "send-credits", "connect-key", "use-ai", "create-ai-key", "buy-with-token", "first-rental", "use-template", "host-agent", "create-automation"];
+    for (const id of did) assert.equal(statusOf(list.body, id), "claimable", `${id} should be claimable`);
+    for (const t of list.body.tasks) assert.ok(Number(t.rewardUsdg) >= 2 && Number(t.rewardUsdg) <= 3, `${t.id} pays 2 to 3 USDG`);
 
     // Claim one: exactly the shown USDG arrives, and the task shows as claimed with its tx.
     const before = await usdgOf(user.account.address);
@@ -686,6 +690,7 @@ try {
     const theirs = await api<Tasks>("/v1/tasks", { token: v.body.token });
     assert.equal(statusOf(theirs.body, "connect-key"), "locked");
     assert.equal(statusOf(theirs.body, "first-rental"), "todo");
+    for (const id of ["send-credits", "create-ai-key", "buy-with-token", "use-template", "host-agent", "create-automation"]) assert.equal(statusOf(theirs.body, id), "todo", `${id} is not done for a new wallet`);
     const locked = await api<{ error: string }>("/v1/tasks/connect-key/claim", { method: "POST", body: {}, token: v.body.token });
     assert.equal(locked.status, 400);
     assert.match(locked.body.error, /Buy at least \$10/);
@@ -700,7 +705,7 @@ try {
 
     const ov = (await (await fetch(`${base}/v1/admin/overview`, { headers: { "x-admin-token": app.ctx.cfg.ADMIN_TOKEN } })).json()) as { tasks: { enabled: boolean; totalPaidUsdg: string; claims: Array<{ task: string; claims: number }> } };
     assert.equal(ov.tasks.enabled, true);
-    assert.equal(ov.tasks.totalPaidUsdg, "1.5");
+    assert.equal(ov.tasks.totalPaidUsdg, "5");
     await until("both claims indexed", async () => {
       const o = (await (await fetch(`${base}/v1/admin/overview`, { headers: { "x-admin-token": app.ctx.cfg.ADMIN_TOKEN } })).json()) as typeof ov;
       return o.tasks.claims.length === 2;

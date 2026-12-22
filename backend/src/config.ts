@@ -77,14 +77,14 @@ const Env = z.object({
    */
   TASK_SIGNER_PRIVATE_KEY: hexKey.optional(),
   /** Reward per task in USDG, as "task:amount" pairs. Leave a task out (or set 0) to turn it off. */
-  TASK_REWARDS_USDG: z.string().default("first-purchase:1,first-rental:1,connect-key:0.5,use-ai:0.5,earn-gpu:2"),
+  TASK_REWARDS_USDG: z.string().default("first-purchase:3,send-credits:2,connect-key:2,use-ai:2,create-ai-key:2,buy-with-token:2,first-rental:3,use-template:2,host-agent:3,create-automation:3,earn-gpu:3"),
   /**
-   * Credits (USD) a wallet must have bought before any task pays. Keeps free actions from being farmed. The margin on
-   * this purchase is what funds the rewards, so keep all rewards together below about a sixth of it.
+   * Credits (USD) a wallet must have bought before any task pays, so a wallet that spent nothing earns nothing.
+   * The rewards are larger than the margin on this purchase: they are a marketing cost, bounded by the contract's caps.
    */
-  TASK_MIN_PURCHASE_USD: z.coerce.number().int().min(1).default(25),
+  TASK_MIN_PURCHASE_USD: z.coerce.number().int().min(1).default(10),
   /** Billed minutes a rental needs for the "first rental" task. */
-  TASK_RENTAL_MIN_MINUTES: z.coerce.number().int().min(1).default(10),
+  TASK_RENTAL_MIN_MINUTES: z.coerce.number().int().min(1).default(5),
 
   // Secrets
   SESSION_SECRET: z.string().min(32),

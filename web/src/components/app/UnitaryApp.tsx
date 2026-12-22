@@ -320,7 +320,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
               {tab === "jobs" && <JobsTab s={s} onChange={refresh} />}
               {tab === "keys" && <KeysTab s={s} onChange={refresh} />}
               {tab === "earn" && <EarnTab s={s} onChange={refresh} />}
-              {tab === "tasks" && <TasksTab s={s} onChange={refresh} onGo={(to) => pick(to === "ai" && !cfg?.aiModels ? "credits" : to)} />}
+              {tab === "tasks" && <TasksTab s={s} onChange={refresh} onGo={(to) => pick((to === "ai" && !cfg?.aiModels) || (to === "auto" && !cfg?.automations) ? "credits" : to)} />}
             </motion.div>
           </AnimatePresence>
 

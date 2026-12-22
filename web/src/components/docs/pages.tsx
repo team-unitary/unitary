@@ -1092,10 +1092,16 @@ await unitary.automations.pause(a.id);`}</Code>
             head={["Task", "Done when"]}
             rows={[
               [<B key="t">Buy your first credits</B>, "You have bought at least the amount shown on the card, with USDG, ETH or a stock token. This also unlocks every other reward."],
-              [<B key="t">Rent a GPU</B>, "A GPU or agent you rented ran for at least the minutes shown on the card, and then ended."],
-              [<B key="t">Connect an LLM key</B>, "You connected a working key from one of the supported providers."],
+              [<B key="t">Send credits to a wallet</B>, "You sent any amount of credits to another wallet."],
+              [<B key="t">Connect an LLM key</B>, "You connected a working key from one of the supported providers. One key counts for one wallet."],
               [<B key="t">Use an AI model</B>, "You sent a message to an AI model from a budget you locked."],
-              [<B key="t">Earn with your own GPU</B>, "A GPU you listed was rented and earned something."],
+              [<B key="t">Create an AI API key</B>, "You created a key for the AI models."],
+              [<B key="t">Buy credits with ETH or a stock token</B>, "You bought credits of any amount with ETH or a stock token."],
+              [<B key="t">Rent a GPU</B>, "A GPU or agent you rented ran for the minutes shown on the card, and then ended."],
+              [<B key="t">Start a one-click template</B>, "A GPU you rented from a one-click template started running."],
+              [<B key="t">Host an AI agent</B>, "An AI agent you started was running."],
+              [<B key="t">Create an automation</B>, "You created an automation from a prompt."],
+              [<B key="t">Earn with your own GPU</B>, "A GPU you listed was rented by another wallet and earned something."],
             ]}
           />
         ),
@@ -1123,6 +1129,8 @@ await unitary.automations.pause(a.id);`}</Code>
                 "Each wallet can claim each reward once.",
                 "Rewards unlock after your first purchase of credits. A task you finished before that stays done; its reward waits for the purchase.",
                 "A claim works only for the wallet that did the task. Nobody else can use it.",
+                "Renting your own GPU does not count for any task.",
+                "A task shows only where its feature is on: the AI model tasks need the AI models tab, the own-GPU task needs community GPUs.",
                 "Rewards are paid while the reward pool lasts. There is a limit per day and a limit in total.",
               ]}
             />

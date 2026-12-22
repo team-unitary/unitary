@@ -19,7 +19,20 @@ export class TaskError extends Error {}
 
 const CLAIM_SIGNER_ROLE = keccak256(toHex("CLAIM_SIGNER_ROLE"));
 
-export const TASK_IDS = ["first-purchase", "first-rental", "connect-key", "use-ai", "earn-gpu"] as const;
+/** In the order the app shows them: the quick ones first. */
+export const TASK_IDS = [
+  "first-purchase",
+  "send-credits",
+  "connect-key",
+  "use-ai",
+  "create-ai-key",
+  "buy-with-token",
+  "first-rental",
+  "use-template",
+  "host-agent",
+  "create-automation",
+  "earn-gpu",
+] as const;
 export type TaskId = (typeof TASK_IDS)[number];
 
 /** The id as the contract sees it. */
@@ -60,6 +73,11 @@ const usdgBought = async (ctx: Ctx, wallet: string): Promise<bigint> => {
   return BigInt((r?.t ?? "0").split(".")[0]);
 };
 
+/** A rental of this wallet that really came up, and not on a GPU the same wallet owns. */
+const STARTED = `SELECT 1 AS ok FROM jobs j JOIN job_specs s ON s.spec_ref = j.spec_ref
+  WHERE j.wallet = $1 AND j.running_since IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.node_id = j.node_id AND n.owner = j.wallet)`;
+
 /** Is this task done for this wallet? Only from the backend's own data. */
 async function check(ctx: Ctx, id: TaskId, wallet: string, bought: bigint): Promise<Check> {
   const { db, cfg } = ctx;
@@ -95,6 +113,21 @@ async function check(ctx: Ctx, id: TaskId, wallet: string, bought: bigint): Prom
       };
     case "use-ai":
       return { done: !!(await db.one("SELECT 1 AS ok FROM ai_usage WHERE wallet = $1 LIMIT 1", [wallet])) };
+    case "send-credits":
+      // Any CC sent to another wallet, as the credit history records it.
+      return { done: !!(await db.one("SELECT 1 AS ok FROM credit_ledger WHERE wallet = $1 AND kind = 'sent' AND counterparty <> $1 LIMIT 1", [wallet])) };
+    case "create-ai-key":
+      return { done: !!(await db.one("SELECT 1 AS ok FROM ai_keys WHERE wallet = $1 LIMIT 1", [wallet])) };
+    case "buy-with-token":
+      // A purchase paid with ETH or a stock token: anything but USDG itself.
+      return { done: !!(await db.one("SELECT 1 AS ok FROM purchases WHERE recipient = $1 AND payment_asset <> $2 AND usdg_in > 0 LIMIT 1", [wallet, ctx.chain.addr("USDG").toLowerCase()])) };
+    case "use-template":
+      // A machine started from a one-click template and came up.
+      return { done: !!(await db.one(`${STARTED} AND s.kind = 'gpu' AND s.template IS NOT NULL LIMIT 1`, [wallet])) };
+    case "host-agent":
+      return { done: !!(await db.one(`${STARTED} AND s.kind = 'agent' LIMIT 1`, [wallet])) };
+    case "create-automation":
+      return { done: !!(await db.one("SELECT 1 AS ok FROM automations WHERE wallet = $1 LIMIT 1", [wallet])) };
     case "earn-gpu":
       // The wallet's own GPU was rented by someone else and earned something. Renting it yourself does not count.
       return {
@@ -110,9 +143,11 @@ async function check(ctx: Ctx, id: TaskId, wallet: string, bought: bigint): Prom
 /** Tasks offered on this deployment, with their rewards. */
 function offered(ctx: Ctx): Array<{ id: TaskId; reward: bigint }> {
   const rewards = parseRewards(ctx.cfg.TASK_REWARDS_USDG);
+  // Same tests as the app's own tabs (/v1/config aiModels, automations): a task must never point at a tab that is hidden.
+  const ai = aiEnabled(ctx) && listAiModels().length > 0;
+  const needsAi: TaskId[] = ["use-ai", "create-ai-key", "create-automation"];
   return TASK_IDS.filter((id) => rewards.has(id))
-    // Same test as the app's AI tab (/v1/config aiModels): a task must never point at a tab that is hidden.
-    .filter((id) => (id === "use-ai" ? aiEnabled(ctx) && listAiModels().length > 0 : id === "earn-gpu" ? ctx.cfg.COMMUNITY_ENABLED : true))
+    .filter((id) => (needsAi.includes(id) ? ai : id === "earn-gpu" ? ctx.cfg.COMMUNITY_ENABLED : true))
     .map((id) => ({ id, reward: rewards.get(id)! }));
 }
 
