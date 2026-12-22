@@ -1,4 +1,4 @@
-# @unitary/agent
+# @useunitary/agent
 
 An AI agent in your terminal that finds, rents and sets up GPUs for you on [Unitary](https://unitary.cloud).
 
@@ -57,23 +57,21 @@ GPU Scout · anthropic/claude-fable-5.2 · budget $1 · /help for commands
 Needs Node.js 20 or newer.
 
 ```bash
-npm install -g https://github.com/team-unitary/agent/archive/refs/heads/main.tar.gz
+npm install -g @useunitary/agent
 unitary-agent
 ```
 
 Or run it once without installing:
 
 ```bash
-npx github:team-unitary/agent
+npx @useunitary/agent
 ```
-
-The package is not on npm yet. Once it is, the install will be `npm install -g @unitary/agent`.
 
 ## What you need
 
 | | What | Where it comes from |
 |---|---|---|
-| 1 | A **Unitary API key** (`uk_…`). It pays for the agent's own thinking from your AI budget. | The AI models tab at [unitary.cloud/app](https://unitary.cloud/app), or `unitary ai key` with [`@unitary/cli`](https://github.com/team-unitary/cli). |
+| 1 | A **Unitary API key** (`uk_…`). It pays for the agent's own thinking from your AI budget. | The AI models tab at [unitary.cloud/app](https://unitary.cloud/app), or `unitary ai key` with [`@useunitary/cli`](https://github.com/team-unitary/cli). |
 | 2 | A **wallet** with credits (CC) and a little ETH for gas on Robinhood Chain. It pays for the GPUs. | Create one in the agent, or use your own private key. Buy credits with `/buy` inside the agent. |
 
 No API key? Press Enter at that step and the agent runs from your wallet's AI budget instead; it offers to lock one for you.
@@ -176,7 +174,7 @@ Everything is in `~/.unitary`, readable by your user only (mode `600`):
 
 | File | Holds |
 |---|---|
-| `wallet.json` | The wallet's private key. **Back this up**: it is the only copy. It is the same wallet [`@unitary/cli`](https://github.com/team-unitary/cli) uses. |
+| `wallet.json` | The wallet's private key. **Back this up**: it is the only copy. It is the same wallet [`@useunitary/cli`](https://github.com/team-unitary/cli) uses. |
 | `agent.json` | Your API key, and your last agent, model and budget. |
 | `session.json` | The sign-in session, so you are not asked to sign again for 6 days. |
 
@@ -196,9 +194,9 @@ To sign out, delete the file. Keep only what you plan to spend in this wallet: i
 
 ## Related
 
-- [`@unitary/cli`](https://github.com/team-unitary/cli): the same platform as plain commands (`unitary rent 4090 --hours 2`).
-- [`@unitary/agent-kit`](https://github.com/team-unitary/agent-kit): the tools this agent uses, for building your own.
-- [`@unitary/sdk`](https://github.com/team-unitary/sdk): the TypeScript client underneath.
+- [`@useunitary/cli`](https://github.com/team-unitary/cli): the same platform as plain commands (`unitary rent 4090 --hours 2`).
+- [`@useunitary/agent-kit`](https://github.com/team-unitary/agent-kit): the tools this agent uses, for building your own.
+- [`@useunitary/sdk`](https://github.com/team-unitary/sdk): the TypeScript client underneath.
 - Docs: https://unitary.cloud/docs
 
 ## Develop

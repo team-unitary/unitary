@@ -1,11 +1,11 @@
-# @unitary/agent-kit
+# @useunitary/agent-kit
 
 Give an AI agent GPUs.
 
 Ready-made tools that let any LLM agent browse, rent, use and stop GPU machines on [Unitary](https://unitary.cloud), paid per minute from the agent's own wallet. Works with OpenAI, Anthropic, the Vercel AI SDK and anything else that speaks tool calling. Spending limits are built in, so the model can never lock more than you allow.
 
 ```ts
-import { createUnitaryTools, toOpenAI, runOpenAIToolCalls } from "@unitary/agent-kit";
+import { createUnitaryTools, toOpenAI, runOpenAIToolCalls } from "@useunitary/agent-kit";
 
 const kit = createUnitaryTools({ unitary, maxSpendCC: 500 });      // at most $5, ever
 
@@ -20,7 +20,7 @@ messages.push(res.choices[0].message, ...(await runOpenAIToolCalls(kit, res.choi
 - **12 tools**: list GPUs, best GPU for a budget, quote, rent, host an agent, job status, extend, stop, balance, templates, AI models.
 - **Hard limits**: a total budget, a cap per rental, an optional approval callback, and an allow-list of tools.
 - **Read-only mode**: with no wallet, the kit only offers prices and availability. Nothing can be spent.
-- **No dependencies.** It talks to a [`@unitary/sdk`](https://github.com/team-unitary/sdk) client you pass in.
+- **No dependencies.** It talks to a [`@useunitary/sdk`](https://github.com/team-unitary/sdk) client you pass in.
 - **Errors go to the model, not to your process**: a failed call returns `{ error }`, so the agent can read it and adjust.
 
 ## Install
@@ -28,18 +28,16 @@ messages.push(res.choices[0].message, ...(await runOpenAIToolCalls(kit, res.choi
 Needs Node.js 20 or newer.
 
 ```bash
-npm install github:team-unitary/agent-kit github:team-unitary/sdk viem
+npm install @useunitary/agent-kit @useunitary/sdk viem
 ```
-
-The packages are not on npm yet. Once they are: `npm install @unitary/agent-kit @unitary/sdk viem`.
 
 ## Set up
 
-The agent needs a wallet with some credits (CC) and a little ETH for gas on Robinhood Chain. 1 CC is always $0.01. The quickest way to create and fund one is [`@unitary/cli`](https://github.com/team-unitary/cli): `unitary wallet new`, then `unitary buy 10`.
+The agent needs a wallet with some credits (CC) and a little ETH for gas on Robinhood Chain. 1 CC is always $0.01. The quickest way to create and fund one is [`@useunitary/cli`](https://github.com/team-unitary/cli): `unitary wallet new`, then `unitary buy 10`.
 
 ```ts
-import { Unitary } from "@unitary/sdk";
-import { createUnitaryTools } from "@unitary/agent-kit";
+import { Unitary } from "@useunitary/sdk";
+import { createUnitaryTools } from "@useunitary/agent-kit";
 import { createWalletClient, defineChain, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
@@ -81,7 +79,7 @@ const kit = createUnitaryTools();                         // 5 read-only tools
 Chat Completions, and anything that copies its format (OpenRouter, Groq, vLLM, Ollama, Unitary's own AI models):
 
 ```ts
-import { toOpenAI, runOpenAIToolCalls } from "@unitary/agent-kit";
+import { toOpenAI, runOpenAIToolCalls } from "@useunitary/agent-kit";
 
 const messages = [{ role: "user", content: "Rent the cheapest GPU with 24 GB for 30 minutes and give me the SSH command." }];
 
@@ -99,7 +97,7 @@ For the Responses API, use `toOpenAIResponses(kit)` and run each call with `kit.
 ### Anthropic
 
 ```ts
-import { toAnthropic, runAnthropicToolUses } from "@unitary/agent-kit";
+import { toAnthropic, runAnthropicToolUses } from "@useunitary/agent-kit";
 
 const messages = [{ role: "user", content: "What does an H100 cost for 3 hours?" }];
 
@@ -115,7 +113,7 @@ for (;;) {
 
 ```ts
 import { generateText, tool, jsonSchema, stepCountIs } from "ai";
-import { toAiSdk } from "@unitary/agent-kit";
+import { toAiSdk } from "@useunitary/agent-kit";
 
 const { text } = await generateText({
   model,
@@ -141,7 +139,7 @@ const result = await kit.call("unitary_quote", { gpu: "4090", minutes: 60 });  /
 `runAgent` does the loop for you. Give it any OpenAI-style chat function; Unitary's own AI models fit directly, paid from the same wallet:
 
 ```ts
-import { runAgent } from "@unitary/agent-kit";
+import { runAgent } from "@useunitary/agent-kit";
 
 await unitary.ai.lock(300);                               // a $3 budget for the model itself
 
@@ -221,7 +219,7 @@ Good to know:
 
 | Option | Meaning |
 |---|---|
-| `unitary` | A signed-in `@unitary/sdk` client. Leave it out for a read-only kit. |
+| `unitary` | A signed-in `@useunitary/sdk` client. Leave it out for a read-only kit. |
 | `api` | API address for the read-only tools. Default: the client's own, or `https://api.unitary.cloud`. |
 | `maxSpendCC`, `maxMinutes`, `approve`, `allow` | The limits above. |
 | `sshPublicKey` | Put on rented machines when the model does not give one. |
@@ -232,9 +230,9 @@ It returns `{ tools, spentCC, call(name, args) }`. `call` takes the arguments as
 
 ## Related
 
-- [`@unitary/sdk`](https://github.com/team-unitary/sdk): the client this kit drives.
-- [`@unitary/cli`](https://github.com/team-unitary/cli): the same features from the terminal, and the quickest way to create and fund the agent's wallet.
-- [`@unitary/agent`](https://github.com/team-unitary/agent): a ready-made terminal agent built on this kit.
+- [`@useunitary/sdk`](https://github.com/team-unitary/sdk): the client this kit drives.
+- [`@useunitary/cli`](https://github.com/team-unitary/cli): the same features from the terminal, and the quickest way to create and fund the agent's wallet.
+- [`@useunitary/agent`](https://github.com/team-unitary/agent): a ready-made terminal agent built on this kit.
 - [`unitary-mcp`](https://github.com/team-unitary/unitary-mcp): read-only GPU and price tools for MCP clients.
 - Docs: https://unitary.cloud/docs
 
