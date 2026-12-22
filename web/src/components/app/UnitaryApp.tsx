@@ -36,6 +36,7 @@ import {
 import { Badge, Btn, Field, Notice, Panel, Select, Skeleton, Stat, inputCls, useAction } from "./kit";
 import { AiModelsTab } from "./AiModels";
 import { ApiKeysDashboard } from "./ApiKeys";
+import { CliLogin } from "./CliLogin";
 import { AutomationsTab } from "./Automations";
 import { detectGpu, matchGpu, type DetectedGpu } from "@/lib/gpu-detect";
 import { CreditHistory } from "./CreditHistory";
@@ -231,6 +232,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
         <span aria-hidden className="lp-plus -top-[6px] -right-[6px]" />
       {cfgErr && <div className="mt-6"><Notice kind="error">{t("Can't reach the Unitary API right now. Try again in a minute.", "暂时无法连接 Unitary API，请一分钟后再试。")}</Notice></div>}
       {err && <div className="mt-6"><Notice kind="error">{err}</Notice></div>}
+      <CliLogin wallet={s?.address} onConnect={doConnect} connecting={connecting} />
 
       {!s ? (
         <Hero onConnect={doConnect} busy={connecting} ready={!!w} />

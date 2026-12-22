@@ -12,6 +12,10 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { agentById, AGENTS, systemPrompt, type AgentDef } from "./agents.ts";
 import { apiBase, connect, publicApi, type Client } from "./client.ts";
 import { accessLines, chatWithKey, ChatError, toolSummary, toolTitle, turn, type TurnHooks } from "./engine.ts";
+import { ago, listHistory, newSessionId, saveHistory, titleOf, type SavedSession } from "./history.ts";
+import { openBrowser, startLogin, waitForLogin } from "./login.ts";
+import { LOGS_COMMAND, machineTools, runSsh, sshArgs, type MachineRequest } from "./machine.ts";
+import { metered, usageLines, type Price, type Usage } from "./usage.ts";
 import { isApiKey, loadKey, loadSettings, normalizeKey, saveKey, saveSettings, UsageError, walletPath } from "./store.ts";
 import { ask, askLine, askSecret, banner, box, c, Cancelled, confirm, isTTY, out, select, spinner, toolLine, wrap, type SlashCommand } from "./ui.ts";
 
@@ -21,13 +25,15 @@ const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
 const HELP = `unitary-agent ${VERSION}: an AI agent in your terminal that finds, rents and sets up GPUs on Unitary.
 
   unitary-agent                      start it; it walks you through the setup
+  unitary-agent --resume             carry on with your last conversation
   unitary-agent -p "<task>" --yes    do one task and exit (for scripts)
 
 Options
   --agent <id>     ${AGENTS.map((a) => a.id).join(", ")}
   --model <id>     the AI model that drives the agent (see /model inside)
   --budget <usd>   the most this session may lock for GPUs (default 5)
-  --yes            approve spends inside the budget without asking
+  --yes            approve spends inside the budget, and commands on your machines, without asking
+  --resume         start from your last conversation (see /resume inside for older ones)
   --read-only      no wallet: prices and availability only
   --api <url>      another API (or UNITARY_API)
   --help  --version
@@ -46,8 +52,12 @@ const COMMANDS = `Commands
   /jobs             your rentals
   /access <job>     how to reach a running rental
   /ssh <job>        open an SSH session to it
+  /logs <job>       the GPU's state and the end of the machine's newest log files
   /stop <job>       stop a rental and refund the unused minutes
   /budget [usd]     show or change this session's GPU budget
+  /usage            what the agent's own thinking has cost in this session
+  /login            sign in with the browser instead of pasting an API key
+  /resume           go back to an earlier conversation
   /agent  /model    switch agent or model
   /clear            forget the conversation so far
   /help  /exit
@@ -62,8 +72,12 @@ const SLASH: SlashCommand[] = [
   { name: "jobs", hint: "your rentals" },
   { name: "access", args: "<job>", hint: "how to reach a running rental" },
   { name: "ssh", args: "<job>", hint: "open an SSH session to it" },
+  { name: "logs", args: "<job>", hint: "GPU state and the machine's newest logs" },
   { name: "stop", args: "<job>", hint: "stop a rental and refund the unused minutes" },
   { name: "budget", args: "[usd]", hint: "show or change this session's GPU budget" },
+  { name: "usage", hint: "what the agent's thinking has cost so far" },
+  { name: "login", hint: "sign in with the browser" },
+  { name: "resume", hint: "go back to an earlier conversation" },
   { name: "agent", hint: "switch agent" },
   { name: "model", hint: "switch the AI model" },
   { name: "clear", hint: "forget the conversation so far" },
@@ -89,6 +103,10 @@ type Session = {
   oneShot: boolean;
   /** Where progress lines go: the screen, or stderr in one-shot mode so stdout carries only the answer. */
   log: (line: string) => void;
+  /** Tokens the model used in this session, by model. */
+  usage: Usage;
+  /** The name this conversation is saved under. */
+  sessionId: string;
 };
 
 const note = (s: string) => out(c.dim(s));
@@ -109,7 +127,7 @@ function sshPublicKey(): string | undefined {
 // ---------------------------------------------------------------- setup
 
 /** Step 1: the Unitary API key. Returns undefined when the user chooses to chat through the wallet instead. */
-async function setupApiKey(interactive: boolean): Promise<string | undefined> {
+async function setupApiKey(api: string, interactive: boolean): Promise<string | undefined> {
   const env = process.env.UNITARY_API_KEY?.trim();
   if (env) {
     if (!isApiKey(env)) throw new UsageError("UNITARY_API_KEY does not look like a Unitary API key (one starts with uni_).");
@@ -121,6 +139,21 @@ async function setupApiKey(interactive: boolean): Promise<string | undefined> {
     return saved;
   }
   if (!interactive) return undefined;
+  const how = await select("Sign in", [
+    { value: "browser", label: "Sign in with the browser", hint: "approve with your wallet at unitary.cloud; nothing to paste" },
+    { value: "paste", label: "Paste an API key", hint: "uni_…, from the API keys tab" },
+    { value: "wallet", label: "Use my wallet's AI budget", hint: "no API key" },
+  ]);
+  if (how === "wallet") return undefined;
+  if (how === "browser") {
+    try {
+      return await loginWithBrowser(api);
+    } catch (e) {
+      if (e instanceof Cancelled) throw e;
+      fail(e instanceof UsageError ? e.message : explain(e));
+      note("  You can paste a key instead.");
+    }
+  }
   out(c.bold("Unitary API key"));
   note("  Paste your key (uni_…). Get one in the API keys tab at unitary.cloud/app, or with: unitary ai key");
   note("  It is saved on this computer only.");
@@ -134,6 +167,30 @@ async function setupApiKey(interactive: boolean): Promise<string | undefined> {
       return key;
     }
     fail("That does not look like a Unitary API key. One starts with uni_ and is about 47 characters. Try again, or press Enter to skip.");
+  }
+}
+
+/** Browser sign-in: show a code, open the page, wait for the wallet's approval there, and keep the key it returns. */
+async function loginWithBrowser(api: string): Promise<string> {
+  let start;
+  try {
+    start = await startLogin(api);
+  } catch (e) {
+    if (e instanceof UnitaryError && e.status === 404) throw new UsageError("Browser sign-in is not offered by this API yet.");
+    throw e;
+  }
+  out(`  Open  ${c.sky(start.url)}`);
+  out(`  Code  ${c.bold(start.code)}   ${c.dim("approve only if the page shows this same code")}`);
+  if (!openBrowser(start.url)) note("  Could not open a browser here: open the link yourself, on any device.");
+  const stop = spinner(() => "Waiting for you to approve in the browser");
+  try {
+    const r = await waitForLogin(api, start);
+    stop();
+    saveSettings({ apiKey: r.apiKey });
+    out(`  ${c.green("✓")} Signed in as ${short(r.wallet)}. The key is saved on this computer only.`);
+    return r.apiKey;
+  } finally {
+    stop();
   }
 }
 
@@ -257,13 +314,64 @@ async function pickBudget(flag: string | undefined, interactive: boolean): Promi
 // ---------------------------------------------------------------- the session
 
 function makeKit(s: Session): Kit {
-  return createUnitaryTools({
+  const kit = createUnitaryTools({
     unitary: s.client?.unitary,
     api: s.api,
     maxSpendCC: Math.round(s.budgetUsd * 100),
     sshPublicKey: s.sshKey,
     approve: (r) => approve(s, r),
   });
+  const client = s.client;
+  if (!client) return kit;
+  // With a wallet the agent can also work on the machines it rents, over the user's own SSH.
+  const extra = machineTools({ access: (id) => client.unitary.access(id), approve: (r) => approveMachine(s, r) });
+  const byName = new Map(extra.map((t) => [t.name, t]));
+  return {
+    tools: [...kit.tools, ...extra],
+    get spentCC() {
+      return kit.spentCC;
+    },
+    call: async (name, args) => {
+      const tool = byName.get(name);
+      if (!tool) return kit.call(name, args);
+      try {
+        return await tool.execute(typeof args === "string" ? (args.trim() ? JSON.parse(args) : {}) : (args ?? {}));
+      } catch (e) {
+        return { error: e instanceof SyntaxError ? "the arguments were not valid JSON" : (e as Error).message };
+      }
+    },
+  };
+}
+
+/** Every command and every file bound for a rented machine stops here first. */
+async function approveMachine(s: Session, r: MachineRequest): Promise<boolean> {
+  if (s.autoApprove) return true;
+  if (!isTTY()) return false;
+  s.stopSpin();
+  if (r.action === "run") {
+    out(box([c.bold(`Run on job ${r.jobId}`), ...wrap(r.command, 0).split("\n").slice(0, 12)], c.yellow));
+    return confirm(`${c.yellow("?")} Run it`, false).catch(() => false);
+  }
+  out(box([c.bold(`Send a file to job ${r.jobId}`), `${r.localPath}  ${c.dim(`(${(r.bytes / 1024).toFixed(1)} KB)`)}`, `to ${r.remotePath}`], c.yellow));
+  return confirm(`${c.yellow("?")} Send it`, false).catch(() => false);
+}
+
+/** Keeps the conversation on disk after each turn, so --resume and /resume can bring it back. */
+function persist(s: Session) {
+  if (s.oneShot) return;
+  try {
+    saveHistory({ id: s.sessionId, at: Date.now(), api: s.api, agent: s.agent.id, model: s.model, budgetUsd: s.budgetUsd, title: titleOf(s.messages), messages: s.messages.slice(1), started: [...s.started], usage: s.usage });
+  } catch {
+    // a full disk or a read-only home must not end the session
+  }
+}
+
+/** Puts a saved conversation back, under fresh instructions for the wallet and budget as they are now. */
+async function restore(s: Session, saved: SavedSession) {
+  s.sessionId = saved.id;
+  s.messages = [...(await freshMessages(s)), ...saved.messages];
+  for (const id of saved.started) s.started.add(id);
+  for (const [model, row] of Object.entries(saved.usage ?? {})) s.usage[model] = { ...row };
 }
 
 /** Every spend stops here first. The user sees exactly what will be locked and says yes or no. */
@@ -312,6 +420,7 @@ async function say(s: Session, text: string): Promise<string> {
   const before = s.messages.length;
   try {
     const r = await turn({ kit: s.kit, chat: s.chat, model: s.model, messages: s.messages, hooks: hooks(s) });
+    persist(s);
     return r.finished ? r.text : "I ran out of steps before finishing. Say \"continue\" and I will pick it up.";
   } catch (e) {
     s.stopSpin();
@@ -408,6 +517,42 @@ async function slash(s: Session, line: string): Promise<"exit" | void> {
       await new Promise<void>((resolve) => spawn("ssh", parts.slice(1), { stdio: "inherit" }).on("exit", () => resolve()).on("error", (e) => (fail(`Could not start ssh: ${e.message}`), resolve())));
       return;
     }
+    case "logs": {
+      const a = await needWallet(s).unitary.access(jobArg(rest[0]));
+      if (!a.ssh) throw new UsageError("This job has no SSH access, so its logs cannot be read from here. See its links with /access.");
+      const stop = spinner(() => "Reading the machine's logs");
+      let r;
+      try {
+        r = await runSsh([...sshArgs(a.ssh), "--", LOGS_COMMAND], { timeoutMs: 45_000 });
+      } finally {
+        stop();
+      }
+      if (r.exit_code !== 0 && !r.output) return fail("Could not reach the machine over SSH.");
+      for (const l of r.output.split("\n")) out(l.startsWith("== ") ? c.bold(`  ${l.slice(3)}`) : `  ${l}`);
+      if (r.exit_code === 255) note("  SSH could not log in: this computer's SSH key must be on the machine when it is rented.");
+      return;
+    }
+    case "usage": {
+      const prices = (await publicApi<{ data: Price[] }>(s.api, "/v1/ai/models").catch(() => ({ data: [] as Price[] }))).data ?? [];
+      const lines = usageLines(s.usage, prices);
+      if (!lines.length) return note("The agent has not been asked anything yet in this session.");
+      for (const l of lines) out(`  ${l}`);
+      return note("  Counted from the token numbers each answer reports; the API keys tab has the exact charge.");
+    }
+    case "login": {
+      const key = await loginWithBrowser(s.api);
+      s.apiKey = key;
+      s.chat = metered(chatWithKey(s.api, key), s.usage);
+      return;
+    }
+    case "resume": {
+      const saved = listHistory().filter((h) => h.api === s.api && h.id !== s.sessionId);
+      if (!saved.length) return note("No earlier conversation is saved.");
+      const pick = await select("Go back to", saved.slice(0, 10).map((h) => ({ value: h, label: h.title || "(no text)", hint: `${ago(h.at)} · ${h.agent}` })));
+      s.agent = agentById(pick.agent) ?? s.agent;
+      await restore(s, pick);
+      return note(`Back in that conversation (${pick.messages.filter((m) => m.role === "user").length} messages from you). The session budget count starts again.`);
+    }
     case "stop": {
       const id = jobArg(rest[0]);
       await needWallet(s).unitary.stop(id);
@@ -494,6 +639,7 @@ export async function main(argv: string[]): Promise<number> {
         yes: { type: "boolean", short: "y" },
         "read-only": { type: "boolean" },
         api: { type: "string" },
+        resume: { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -512,21 +658,27 @@ export async function main(argv: string[]): Promise<number> {
       out();
     }
 
-    const apiKey = await setupApiKey(interactive);
+    const apiKey = await setupApiKey(api, interactive);
     const client = await setupWallet(api, interactive, Boolean(f["read-only"]));
     if (!apiKey && !client) throw new UsageError("The agent needs a Unitary API key (UNITARY_API_KEY) or a wallet to think with. Start it again and give one of them.");
     if (!apiKey && client) await ensureWalletBudget(client, interactive);
     if (interactive && client) note(`  Wallet ${short(client.address)} on ${client.config.chain.name}`);
 
-    const agent = await pickAgent(f.agent, interactive);
-    const model = await pickModel(api, f.model, interactive);
-    const budgetUsd = await pickBudget(f.budget, interactive && Boolean(client));
+    // --resume: the newest saved conversation on this API, with the agent, model and budget it had.
+    const resumed = f.resume ? listHistory().find((h) => h.api === api) : undefined;
+    if (f.resume && !resumed && interactive) note("  No earlier conversation is saved; starting a new one.");
+    const agent = await pickAgent(f.agent ?? resumed?.agent, interactive);
+    const model = await pickModel(api, f.model ?? resumed?.model, interactive);
+    const budgetUsd = await pickBudget(f.budget ?? (resumed ? String(resumed.budgetUsd) : undefined), interactive && Boolean(client));
+    const usage: Usage = {};
 
     const s = {
       api,
       client,
       apiKey,
-      chat: apiKey ? chatWithKey(api, apiKey) : ((r) => client!.unitary.ai.chat(r as never)) as Chat,
+      chat: metered(apiKey ? chatWithKey(api, apiKey) : (((r) => client!.unitary.ai.chat(r as never)) as Chat), usage),
+      usage,
+      sessionId: newSessionId(),
       agent,
       model,
       budgetUsd,
@@ -540,6 +692,7 @@ export async function main(argv: string[]): Promise<number> {
     } as unknown as Session;
     s.kit = makeKit(s);
     s.messages = await freshMessages(s);
+    if (resumed) await restore(s, resumed);
 
     if (oneShot) {
       const text = await say(s, f.print!);
@@ -550,7 +703,8 @@ export async function main(argv: string[]): Promise<number> {
     out();
     out(c.dim(`${agent.name} · ${model} · budget $${budgetUsd}${client ? "" : " · no wallet (prices only)"} · /help for commands`));
     out();
-    agentSays(agent.opener);
+    if (resumed) note(`Carrying on from ${ago(resumed.at)}: "${resumed.title}"`);
+    else agentSays(agent.opener);
     await repl(s);
     await goodbye(s);
     return 0;

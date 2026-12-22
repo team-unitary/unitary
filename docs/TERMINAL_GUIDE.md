@@ -5,7 +5,7 @@ AI models API, the SDK and the agent kit. Written 2026-12-22 for these versions:
 
 | Package | Version | What it is |
 |---|---|---|
-| `@useunitary/agent` | 0.1.3 | An AI agent in your terminal that finds, rents and sets up GPUs for you |
+| `@useunitary/agent` | 0.1.4 | An AI agent in your terminal that finds, rents and sets up GPUs for you |
 | `@useunitary/cli` | 0.1.1 | The `unitary` command: wallet, credits, rentals, AI models |
 | `@useunitary/sdk` | 0.1.1 | The same actions from your own TypeScript or JavaScript code |
 | `@useunitary/agent-kit` | 0.1.2 | Ready-made tools that let your own AI agent rent GPUs |
@@ -49,8 +49,9 @@ older copy from its cache.
 
 The agent asks five things, then remembers them.
 
-1. **API key.** Paste a key that starts with `uni_`. Each character shows as a dot. Press Enter with nothing typed to
-   run from your wallet's AI budget instead.
+1. **Sign in.** Pick "Sign in with the browser": the agent shows a short code and opens `unitary.cloud`, where you
+   approve it with your wallet. Nothing to paste. You can also paste a key that starts with `uni_` (each character
+   shows as a dot), or run from your wallet's AI budget.
 2. **Wallet.** Create a new one, type a private key (hidden), or continue without one (prices only).
 3. **Agent.** Pick one with the arrow keys.
 4. **Model.** The AI model that drives the agent, with its price.
@@ -91,11 +92,26 @@ highlighted command, **Enter** runs it and **Esc** closes the list.
 | `/jobs` | Your rentals |
 | `/access <job>` | How to reach a running rental |
 | `/ssh <job>` | Open an SSH session to it |
+| `/logs <job>` | The GPU's state and the end of the machine's newest log files |
 | `/stop <job>` | Stop a rental and refund the unused minutes |
+| `/usage` | What the agent's own thinking has cost in this session |
+| `/login` | Sign in with the browser |
+| `/resume` | Go back to an earlier conversation |
 | `/budget [usd]` | Show or change this session's GPU budget. Setting it starts the count again |
 | `/agent`, `/model` | Switch agent or model |
 | `/clear` | Forget the conversation so far |
 | `/help`, `/exit` | |
+
+### Working on the machine
+
+The agent does not stop at renting. On a running rental it can run a shell command and send a file from your
+computer, over your own SSH: "send train.py to the notebook, install the requirements and start it". Each command
+and each file is shown first, and nothing runs without your yes. It needs an SSH key on your computer when the
+machine is rented.
+
+### Carry on later
+
+`unitary-agent --resume` starts from your last conversation; `/resume` lists the last ten.
 
 ### One task, no questions (scripts and CI)
 

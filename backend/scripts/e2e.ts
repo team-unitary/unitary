@@ -554,6 +554,28 @@ try {
     assert.equal((await api(`/v1/api-keys/${made.body.id}`, { token, method: "DELETE" })).status, 200);
     assert.equal((await api<Dash>("/v1/api-keys", { token })).body.totals.keys, 1);
 
+    // Browser sign-in for the terminal: start, approve with the wallet, collect the key once, use it.
+    type Login = { code: string; url: string; pollToken: string; expiresIn: number };
+    const login = (await api<Login>("/v1/cli/login", { body: { client: "unitary-agent" } })).body;
+    assert.match(login.url, /\/app\?cli=[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    assert.equal((await api<{ status: string }>("/v1/cli/login/poll", { body: { pollToken: login.pollToken } })).body.status, "pending");
+    assert.equal((await api(`/v1/cli/login/${login.code}`)).status, 401, "only a signed-in wallet sees a code");
+    assert.equal((await api("/v1/cli/login/approve", { body: { code: login.code } })).status, 401, "only a signed-in wallet approves");
+    assert.equal((await api("/v1/cli/login/approve", { token: made.body.key, body: { code: login.code } })).status, 401, "an API key cannot approve a sign-in");
+    assert.equal((await api<{ client: string }>(`/v1/cli/login/${login.code}`, { token })).body.client, "unitary-agent");
+    assert.equal((await api("/v1/cli/login/approve", { token, body: { code: "ZZZZ-ZZZZ" } })).status, 404);
+    assert.equal((await api("/v1/cli/login/approve", { token, body: { code: login.code } })).status, 200);
+    assert.equal((await api("/v1/cli/login/approve", { token, body: { code: login.code } })).status, 404, "a code works once");
+    const got = (await api<{ status: string; apiKey: string; wallet: string }>("/v1/cli/login/poll", { body: { pollToken: login.pollToken } })).body;
+    assert.equal(got.status, "approved");
+    assert.match(got.apiKey, /^uni_/);
+    assert.equal((await api("/v1/cli/login/poll", { body: { pollToken: login.pollToken } })).status, 410, "the key is handed over once");
+    // The key is accepted (an unknown model is a 404, not a 401) and nothing is charged for this check.
+    assert.equal((await api("/v1/ai/chat/completions", { token: got.apiKey, body: { model: "nope/none", messages: [{ role: "user", content: "hi" }] } })).status, 404);
+    const signedIn = (await api<Dash>("/v1/api-keys", { token })).body.keys.find((k) => k.name?.startsWith("Terminal sign-in"));
+    assert.ok(signedIn, "the key shows in the dashboard under a clear name");
+    assert.equal((await api(`/v1/api-keys/${signedIn.id}`, { token, method: "DELETE" })).status, 200);
+
     // Guards: more output than the budget can pay, unknown model, bad key, deleted key.
     const tooBig = await api("/v1/ai/chat/completions", { token: key.key, body: { model: "anthropic/claude-fable-5.2", max_tokens: 60_000, messages: [{ role: "user", content: "hi" }] } });
     assert.equal(tooBig.status, 402);

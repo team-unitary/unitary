@@ -11,6 +11,7 @@ import { requestStop } from "../services/jobs.ts";
 import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment, reportBenchmark } from "../services/nodes.ts";
 import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
+import { createCliLogins } from "../services/cli-login.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, apiKeysDashboard, createAiKey, isApiKey, listAiKeys, listAiModels, renameAiKey, revokeAiKey, walletForAiKey } from "../services/ai.ts";
 import { AutomationError, automationRuns, closeProposal, proposalPurchaseQuote, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
@@ -70,6 +71,9 @@ export async function buildServer(ctx: Ctx) {
   const authLimit = limiter(30, 60_000);
   const keyLimit = limiter(10, 60_000);
   const taskLimit = limiter(20, 60_000);
+  const pollLimit = limiter(120, 60_000);
+  // Browser sign-in for terminal apps. A key that was approved but never collected is revoked when its login expires.
+  const cliLogins = createCliLogins({ revoke: (wallet, keyId) => revokeAiKey(ctx, wallet, keyId) });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     const status = err instanceof HttpError ? err.status : (err.statusCode ?? 500);
@@ -546,6 +550,43 @@ export async function buildServer(ctx: Ctx) {
     const b = parse(z.object({ label: z.string().max(60).optional() }), req.body ?? {});
     try {
       return { ...(await createAiKey(ctx, req.wallet!, b.label)), note: "Shown once. Store it now." };
+    } catch (e) {
+      if (e instanceof AiError) return reply.status(e.status).send({ error: e.message });
+      throw e;
+    }
+  });
+
+  // Browser sign-in for terminal apps (services/cli-login.ts). The terminal starts a login and polls; the signed-in
+  // wallet approves the code in the web app, which makes an API key for the terminal. Only the wallet can approve.
+  app.post("/v1/cli/login", async (req) => {
+    authLimit(`clilogin:${req.ip}`);
+    const b = parse(z.object({ client: z.string().trim().max(40).regex(/^[\w .-]*$/).optional() }), req.body ?? {});
+    const started = cliLogins.start(b.client ?? "terminal");
+    if (!started) throw new HttpError(503, "too many sign-ins are waiting, try again in a minute");
+    const origin = cfg.PUBLIC_ORIGIN.split(",")[0]!.trim().replace(/\/+$/, "");
+    return { ...started, url: `${origin}/app?cli=${started.code}` };
+  });
+  app.post("/v1/cli/login/poll", async (req) => {
+    pollLimit(`clipoll:${req.ip}`);
+    const b = parse(z.object({ pollToken: z.string().min(20).max(200) }), req.body);
+    const r = cliLogins.poll(b.pollToken);
+    if (r === "gone") throw new HttpError(410, "this sign-in expired or was already used");
+    return r === "pending" ? { status: "pending" } : { status: "approved", ...r };
+  });
+  app.get("/v1/cli/login/:code", { preHandler: requireUser }, async (req) => {
+    authLimit(`cliinfo:${req.wallet}`);
+    const { code } = parse(z.object({ code: z.string().max(20) }), req.params);
+    const info = cliLogins.info(code);
+    if (!info) throw new HttpError(404, "this sign-in code expired or was already used");
+    return info;
+  });
+  app.post("/v1/cli/login/approve", { preHandler: requireUser }, async (req, reply: FastifyReply) => {
+    keyLimit(`cliapprove:${req.wallet}`);
+    const b = parse(z.object({ code: z.string().max(20) }), req.body);
+    try {
+      const ok = await cliLogins.approve(b.code, req.wallet!, () => createAiKey(ctx, req.wallet!, `Terminal sign-in ${new Date().toISOString().slice(0, 10)}`));
+      if (!ok) throw new HttpError(404, "this sign-in code expired or was already used");
+      return { ok: true };
     } catch (e) {
       if (e instanceof AiError) return reply.status(e.status).send({ error: e.message });
       throw e;

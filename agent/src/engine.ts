@@ -61,6 +61,12 @@ export function toolTitle(name: string, a: R): string {
       return `Add ${mins(a.minutes)} to job ${a.job_id}`;
     case "unitary_stop_job":
       return `Stop job ${a.job_id}`;
+    case "unitary_run_command": {
+      const cmd = String(a.command ?? "").replace(/\s+/g, " ");
+      return `Run on job ${a.job_id}: ${cmd.length > 60 ? `${cmd.slice(0, 59)}…` : cmd}`;
+    }
+    case "unitary_upload_file":
+      return `Send ${String(a.local_path ?? "").split("/").pop()} to job ${a.job_id}`;
     default:
       return name;
   }
@@ -95,6 +101,13 @@ export function toolSummary(name: string, r: R): string {
       return `${r.added_minutes} min added for ${r.cost_cc} CC`;
     case "unitary_stop_job":
       return "stopping; unused minutes are refunded";
+    case "unitary_run_command": {
+      const last = String(r.output ?? "").trim().split("\n").pop() ?? "";
+      const state = r.timed_out ? "timed out" : `exit ${r.exit_code}`;
+      return last ? `${state} · ${last.length > 90 ? `${last.slice(0, 89)}…` : last}` : state;
+    }
+    case "unitary_upload_file":
+      return r.to ? `${r.bytes} bytes at ${r.to}` : `failed: exit ${r.exit_code}`;
     default:
       return JSON.stringify(r).slice(0, 120);
   }

@@ -12,7 +12,7 @@ Paste your Unitary API key, pick an agent, set a budget, and say what you want t
  ╚██████╔╝██║ ╚████║██║   ██║   ██║  ██║██║  ██║   ██║
   ╚═════╝ ╚═╝  ╚═══╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝
 ╭─────────────────────────────────────────────────────────╮
-│ ✻ Unitary Agent v0.1.3                                  │
+│ ✻ Unitary Agent v0.1.4                                  │
 │ An AI agent that finds, rents and sets up GPUs for you. │
 │ Paid per minute in Compute Credits. 1 CC = $0.01.       │
 ╰─────────────────────────────────────────────────────────╯
@@ -82,7 +82,7 @@ No wallet? Choose "Continue without a wallet" and the agent can still look up pr
 
 The agent walks you through five short steps, then remembers your answers for next time.
 
-1. **API key.** Paste it. Each character shows as a dot.
+1. **Sign in.** Pick "Sign in with the browser": the agent shows a short code and opens unitary.cloud, you approve it there with your wallet, and the agent is signed in. Nothing to paste. Or paste an API key (each character shows as a dot), or use your wallet's AI budget.
 2. **Wallet.** Create a new one, type your private key (hidden), or continue without one.
 3. **Agent.** Pick one with the arrow keys.
 4. **Model.** The AI model that drives the agent, with its price.
@@ -119,8 +119,12 @@ Type these at the prompt. They run straight away and cost nothing.
 | `/jobs` | Your rentals. |
 | `/access <job>` | SSH command and links of a running rental. |
 | `/ssh <job>` | Opens an SSH session to it. |
+| `/logs <job>` | The GPU's state and the end of the machine's newest log files, read over SSH. |
 | `/stop <job>` | Stops a rental and refunds the unused minutes. |
 | `/budget [usd]` | Shows or changes the session budget. |
+| `/usage` | What the agent's own thinking has cost in this session, by model. |
+| `/login` | Signs in with the browser instead of pasting an API key. |
+| `/resume` | Goes back to an earlier conversation. |
 | `/agent`, `/model` | Switch agent or model. |
 | `/clear` | Forgets the conversation so far. |
 | `/help`, `/exit` | |
@@ -146,7 +150,8 @@ Without `--yes` nothing is rented: with nobody to ask, every spend is refused.
 | `--agent <id>` | `scout`, `notebook`, `studio`, `llm`, `host` or `chat`. |
 | `--model <id>` | The AI model that drives the agent. |
 | `--budget <usd>` | The most this session may lock for GPUs. Default 5. |
-| `--yes` | Approve spends inside the budget without asking. |
+| `--yes` | Approve spends inside the budget, and commands on your machines, without asking. |
+| `--resume` | Start from your last conversation. |
 | `--read-only` | No wallet: prices and availability only. |
 | `--api <url>` | Another API address. |
 
@@ -160,6 +165,12 @@ Without `--yes` nothing is rented: with nobody to ask, every spend is refused.
 ## What the agent can and cannot do
 
 **It can:** list GPUs and prices, find the best machine for a budget, rent a machine (with a Jupyter, ComfyUI or LLM setup), host a container, check, extend and stop your rentals, and read your balance.
+
+**It can work on the machine too.** On a running rental the agent can run a shell command and send a file from your computer, over your own SSH. Say "install the requirements and start train.py" and it does it, one step at a time. You see every command and every file first, and nothing runs without your yes. This needs an SSH key on your computer (`~/.ssh/id_ed25519.pub` or similar) when the machine is rented. Files from `~/.unitary`, `~/.ssh`, `~/.aws`, `~/.gnupg` and `.env` files are never sent.
+
+## Carry on later
+
+Each conversation is saved on your computer as you go. `unitary-agent --resume` starts from the last one, and `/resume` inside lists the last ten. The saved conversation remembers the rentals it started, so the agent still offers to stop them when you leave. The count of what the session budget has locked starts again.
 
 **It cannot:**
 
@@ -179,6 +190,7 @@ Everything is in `~/.unitary`, readable by your user only (mode `600`):
 | `wallet.json` | The wallet's private key. **Back this up**: it is the only copy. It is the same wallet [`@useunitary/cli`](https://github.com/team-unitary/cli) uses. |
 | `agent.json` | Your API key, and your last agent, model and budget. |
 | `session.json` | The sign-in session, so you are not asked to sign again for 6 days. |
+| `sessions/` | Your last 20 conversations, for `--resume`. A conversation can hold a machine's login link, so the files are private to your user. |
 
 To sign out, delete the file. Keep only what you plan to spend in this wallet: it is a hot wallet on your disk.
 
