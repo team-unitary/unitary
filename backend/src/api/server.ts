@@ -12,7 +12,7 @@ import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment
 import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
-import { AutomationError, automationRuns, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
+import { AutomationError, automationRuns, closeProposal, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
 import { creditHistory } from "../services/ledger.ts";
 import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
@@ -565,7 +565,7 @@ export async function buildServer(ctx: Ctx) {
 
   // ------------------------------------------------------------------ agent automation (one prompt -> scheduled agent runs)
 
-  const autoLimit = limiter(10, 60_000);
+  const autoLimit = limiter(20, 60_000);
   const auto = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
       return await fn();
@@ -595,6 +595,13 @@ export async function buildServer(ctx: Ctx) {
   app.post("/v1/automations/:id/status", { preHandler: requireUser }, async (req) => {
     const { status } = parse(z.object({ status: z.enum(["active", "paused"]) }), req.body);
     return auto(() => setAutomationStatus(ctx, req.wallet!, autoId(req), status));
+  });
+
+  /** A rental or extension the agent prepared: the app calls this after the wallet signed it, or when the owner says no. */
+  app.post("/v1/automations/proposals/:id", { preHandler: requireUser }, async (req) => {
+    const b = parse(z.object({ status: z.enum(["signed", "dismissed"]), jobId: z.string().regex(/^\d+$/).optional() }), req.body);
+    if (!(await closeProposal(ctx, req.wallet!, autoId(req), b.status, b.jobId))) throw new HttpError(404, "request not found, or it is already closed");
+    return { ok: true };
   });
 
   app.delete("/v1/automations/:id", { preHandler: requireUser }, async (req) => {

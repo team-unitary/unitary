@@ -146,7 +146,28 @@ export type Automation = {
   createdAt: string;
   lastRun: AutomationRun | null;
 };
+/** Something an agent prepared that only your wallet can finish. Prices are the current ones. */
+export type AutomationProposal = {
+  id: string;
+  automationId: string;
+  automationName: string;
+  kind: "rent" | "extend";
+  listingId: string | null;
+  jobId: string | null;
+  gpu: string | null;
+  vramGb: number | null;
+  minutes: number;
+  template: "jupyter" | "comfyui" | null;
+  reason: string | null;
+  ccPerHour: string | null;
+  cost: string | null;
+  /** false when the GPU sold out or the machine stopped since the agent prepared it. */
+  ready: boolean;
+  createdAt: string;
+  expiresAt: string;
+};
 export type AutomationList = {
+  proposals: AutomationProposal[];
   enabled: boolean;
   allowed: boolean;
   budgetLeft: string;
@@ -374,6 +395,23 @@ export class Unitary {
     pause: (id: string): Promise<Automation> => this.req(`/v1/automations/${id}/status`, { body: { status: "paused" } }),
     resume: (id: string): Promise<Automation> => this.req(`/v1/automations/${id}/status`, { body: { status: "active" } }),
     delete: (id: string) => this.req<{ ok: true }>(`/v1/automations/${id}`, { method: "DELETE" }),
+    /** Rentals and extensions an agent prepared, waiting for your wallet's signature. */
+    proposals: async (): Promise<AutomationProposal[]> => (await this.automations.list()).proposals,
+    /**
+     * Sign what the agent prepared: opens the rental (or adds the time) from your wallet, exactly as proposed.
+     * This is the only step an agent cannot do for you.
+     */
+    approve: async (id: string): Promise<{ jobId: string }> => {
+      const p = (await this.automations.proposals()).find((x) => x.id === id);
+      if (!p) throw new UnitaryError(404, "request not found, or it is already closed");
+      if (!p.ready) throw new UnitaryError(409, p.kind === "rent" ? "that GPU is out of stock right now" : "that machine is no longer running");
+      let jobId = p.jobId ?? "";
+      if (p.kind === "rent") jobId = (await this.rent({ listingId: p.listingId as Hex, minutes: p.minutes, template: p.template ?? undefined })).jobId;
+      else await this.topUp(jobId, p.minutes);
+      await this.req(`/v1/automations/proposals/${id}`, { body: { status: "signed", jobId } });
+      return { jobId };
+    },
+    dismiss: (id: string) => this.req<{ ok: true }>(`/v1/automations/proposals/${id}`, { body: { status: "dismissed" } }),
   };
 
   stop(jobId: string) {

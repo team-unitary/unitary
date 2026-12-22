@@ -331,3 +331,23 @@ CREATE TABLE IF NOT EXISTS automation_runs (
   finished_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS automation_runs_automation ON automation_runs (automation_id, started_at DESC);
+
+-- Things an automation's agent prepared that need the owner's wallet signature: renting a GPU, adding time to a
+-- machine. Nothing here spends credits; the owner signs the transaction in the app (or dismisses it).
+CREATE TABLE IF NOT EXISTS automation_proposals (
+  id TEXT PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  automation_id TEXT NOT NULL,
+  run_id TEXT,
+  kind TEXT NOT NULL,                       -- rent | extend
+  listing_id TEXT,                          -- rent: what to rent
+  job_id BIGINT,                            -- extend: which machine
+  minutes INTEGER NOT NULL,
+  template TEXT,                            -- rent: one-click template, if the agent chose one
+  reason TEXT,
+  status TEXT NOT NULL,                     -- pending | signed | dismissed | replaced
+  result_job_id BIGINT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS automation_proposals_wallet ON automation_proposals (wallet, status);

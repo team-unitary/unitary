@@ -316,7 +316,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
               {tab === "rent" && <RentTab s={s} listings={listings} spendable={spendable} onRented={() => { void refresh(); setTab("gpus"); }} />}
               {tab === "gpus" && <MyGpusTab s={s} onChange={refresh} onRent={() => pick("rent")} />}
               {tab === "ai" && <AiModelsTab s={s} onChange={refresh} />}
-              {tab === "auto" && <AutomationsTab onGoAi={() => pick("ai")} />}
+              {tab === "auto" && <AutomationsTab s={s} onChange={refresh} onGoAi={() => pick("ai")} onGoGpus={() => pick("gpus")} />}
               {tab === "jobs" && <JobsTab s={s} onChange={refresh} />}
               {tab === "keys" && <KeysTab s={s} onChange={refresh} />}
               {tab === "earn" && <EarnTab s={s} onChange={refresh} />}

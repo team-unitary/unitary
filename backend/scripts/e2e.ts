@@ -68,13 +68,25 @@ const gateway = createServer((req, res) => {
       if (sys.startsWith("You set up automations")) {
         const ask = String(msgs[1]?.content);
         if (/email/i.test(ask)) return answer({ content: JSON.stringify({ ok: false, reason: "The agent cannot send email." }) });
-        const schedule = /FASTCASE/.test(ask) ? { kind: "interval", everyMinutes: 1 } : /QUIETCASE/.test(ask) ? { kind: "now" } : /every morning/i.test(ask) ? { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] } : { kind: "interval", everyMinutes: 60 };
+        const schedule = /FASTCASE/.test(ask) ? { kind: "interval", everyMinutes: 1 } : /QUIETCASE|RENTCASE|EXTENDCASE/.test(ask) ? { kind: "now" } : /every morning/i.test(ask) ? { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] } : { kind: "interval", everyMinutes: 60 };
         return answer({ content: "```json\n" + JSON.stringify({ ok: true, name: "GPU watch", summary: "Checks GPU prices on a schedule.", task: `Do this: ${ask}`, schedule, stopMachines: /stop/i.test(ask), webhook: null }) + "\n```" });
       }
       if (sys.startsWith("You are an automation agent")) {
         const results = msgs.filter((m) => m.role === "tool").map((m) => String(m.content));
         const call = (name: string, args: unknown, i = 0) => ({ id: `call_${results.length}_${i}`, type: "function", function: { name, arguments: JSON.stringify(args) } });
         if (/QUIETCASE/.test(String(msgs[1]?.content))) return answer({ content: "NOTHING_TO_REPORT" });
+        const task = String(msgs[1]?.content);
+        if (/RENTCASE/.test(task)) {
+          if (!results.length) return answer({ content: null, tool_calls: [call("gpu_prices", {})] });
+          if (results.length === 1) return answer({ content: null, tool_calls: [call("prepare_rental", { gpu: /H100[^:]*?(?= \d+ GB)/.exec(results[0]!)![0], minutes: 45, template: "jupyter", reason: "Fastest GPU for the training run." })] });
+          return answer({ content: "I prepared an H100 for 45 minutes. It is waiting for your signature." });
+        }
+        if (/EXTENDCASE/.test(task)) {
+          if (!results.length) return answer({ content: null, tool_calls: [call("my_account", {})] });
+          const id = /job (\d+):/.exec(results[0]!)?.[1] ?? "0";
+          if (results.length === 1) return answer({ content: null, tool_calls: [call("prepare_extension", { jobId: id, minutes: 20, reason: "It is about to run out." }), call("prepare_rental", { gpu: "No Such GPU", minutes: 10, reason: "x" }, 1)] });
+          return answer({ content: "20 more minutes are ready for your signature." });
+        }
         if (!results.length) {
           return answer({ content: null, tool_calls: [call("gpu_prices", {}, 0), call("my_account", {}, 1), call("fetch_url", { url: "http://127.0.0.1/v1/admin/overview" }, 2), call("remember", { note: "cheapest=seen" }, 3)] });
         }
@@ -597,6 +609,60 @@ try {
       return x.status === "done" && x;
     });
     assert.deepEqual([q.lastRun!.status, q.lastRun!.output, q.nextRunAt], ["quiet", null, null]);
+
+    // The agent prepares a rental; the owner's wallet signature is the only step left.
+    const total2 = async () => (await ccOf(user.account.address)) + (await bonusOf(user.account.address));
+    const beforeRent = await total2();
+    const renter = await u.automations.create("RENTCASE get me the fastest GPU for 45 minutes with Jupyter");
+    const [p] = await until("rental prepared", async () => {
+      const l = await u.automations.proposals();
+      return l.length === 1 && l;
+    });
+    assert.deepEqual([p.kind, p.minutes, p.template, p.ready, p.automationName, p.reason], ["rent", 45, "jupyter", true, "GPU watch", "Fastest GPU for the training run."]);
+    assert.match(p.gpu!, /^H100/);
+    assert.equal(Number(p.cost), Number(((Number(p.ccPerHour) / 60) * 45).toFixed(2)));
+    assert.equal(await total2(), beforeRent, "preparing a rental spends nothing");
+    assert.ok((await api<Array<{ message: string }>>("/v1/notifications", { token })).body.some((n) => /^GPU watch: ready to rent H100.* for 45 minutes \(\d+(\.\d+)? CC\)\. Open Automation and sign/.test(n.message)));
+    const rentRun = await until("rent run", async () => {
+      const r = (await u.automations.runs(renter.id))[0];
+      return r?.status === "ok" && r;
+    });
+    assert.deepEqual(rentRun.steps.map((s) => [s.tool, s.ok]), [["gpu_prices", true], ["prepare_rental", true]]);
+    const signed = await u.automations.approve(p.id);
+    assert.equal(beforeRent - (await total2()), parseUnits(p.cost!, 18), "the signature locks exactly the cost the agent showed");
+    const rentedJob = await until("rented machine running", async () => {
+      const j = await u.job(signed.jobId).catch(() => undefined); // not indexed yet
+      return j?.status === "running" && j;
+    });
+    assert.deepEqual([rentedJob.maxMinutes, rentedJob.template], [45, "jupyter"]);
+    assert.equal((await u.automations.proposals()).length, 0);
+
+    // More time for that machine: prepared by the agent, signed by the owner. A GPU that does not exist is refused.
+    const extender = await u.automations.create("EXTENDCASE keep my machine running");
+    const [x] = await until("extension prepared", async () => {
+      const l = await u.automations.proposals();
+      return l.length === 1 && l;
+    });
+    assert.deepEqual([x.kind, x.jobId, x.minutes, x.ready], ["extend", signed.jobId, 20, true]);
+    const extRun = await until("extend run", async () => {
+      const r = (await u.automations.runs(extender.id))[0];
+      return r?.status === "ok" && r;
+    });
+    assert.deepEqual(extRun.steps.map((s) => [s.tool, s.ok]), [["my_account", true], ["prepare_extension", true], ["prepare_rental", false]]);
+    await u.automations.approve(x.id);
+    await until("time added", async () => (await u.job(signed.jobId)).maxMinutes === 65);
+    // A request can also be turned down, and another wallet's session cannot close it.
+    const again = await u.automations.create("RENTCASE one more");
+    const [d] = await until("second rental prepared", async () => {
+      const l = await u.automations.proposals();
+      return l.length === 1 && l;
+    });
+    assert.equal((await api(`/v1/automations/proposals/${d.id}`, { token: "not-a-session", body: { status: "signed" } })).status, 401);
+    await u.automations.dismiss(d.id);
+    assert.equal((await u.automations.proposals()).length, 0);
+    await u.stop(signed.jobId);
+    await until("rented machine closed", async () => (await u.job(signed.jobId)).status === "closed");
+    for (const z of [renter, extender, again]) await u.automations.delete(z.id);
 
     // Out of budget: a due run fails, the automation is paused and the owner is told why.
     await u.stop(budget.jobId);

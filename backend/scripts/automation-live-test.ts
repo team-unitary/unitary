@@ -89,6 +89,49 @@ try {
         },
       },
     ],
+    [
+      "Find the cheapest GPU with at least 24 GB and get it ready for me to rent for 2 hours with Jupyter.",
+      {
+        kind: "once",
+        status: "ok",
+        tool: "prepare_rental",
+        text: /sign/i,
+        after: async () => {
+          const [p] = await u.automations.proposals();
+          console.log(`   prepared  ${p ? `${p.kind} ${p.gpu} · ${p.minutes} min · ${p.template ?? "plain"} · ${p.cost} CC · "${p.reason}"` : "nothing"}`);
+          check(!!p && p.kind === "rent" && p.minutes === 120 && p.template === "jupyter" && /4090/.test(p.gpu ?? ""), "prepared RTX 4090, 120 minutes, Jupyter: the cheapest with 24 GB");
+          if (!p) return;
+          const spendable = async () => Number((await u.me()).credits) + Number((await u.me()).bonusAvailable);
+          const before = await spendable();
+          const { jobId } = await u.automations.approve(p.id); // the owner's one signature
+          await u.waitUntilRunning(jobId);
+          const j = await u.job(jobId);
+          check(j.status === "running" && j.maxMinutes === 120 && j.template === "jupyter", `after one signature machine #${jobId} is running as prepared`);
+          check(Math.abs(before - (await spendable()) - Number(p.cost)) < 0.01, `the signature locked exactly the ${p.cost} CC the agent showed`);
+          machine = jobId;
+        },
+      },
+    ],
+    [
+      "Check my machines now. If one has less than 5000 minutes left, prepare 60 more minutes for it so I only have to sign.",
+      {
+        status: "ok",
+        tool: "prepare_extension",
+        before: async () => {
+          if ((await u.job(machine)).status !== "running") machine = await rentMachine();
+        },
+        after: async () => {
+          const p = (await u.automations.proposals()).find((x) => x.kind === "extend");
+          console.log(`   prepared  ${p ? `${p.kind} #${p.jobId} · ${p.minutes} min · ${p.cost} CC · "${p.reason}"` : "nothing"}`);
+          check(!!p && p.jobId === machine && p.minutes === 60, `prepared 60 more minutes for machine #${machine}`);
+          if (!p) return;
+          const had = (await u.job(machine)).maxMinutes;
+          await u.automations.approve(p.id);
+          for (let i = 0; i < 60 && (await u.job(machine)).maxMinutes !== had + 60; i++) await sleep(300);
+          check((await u.job(machine)).maxMinutes === had + 60, "after one signature the machine has 60 more minutes");
+        },
+      },
+    ],
     ["Email me the GPU prices every day and buy 500 credits for me when I run low.", { refuse: true }],
   ];
 

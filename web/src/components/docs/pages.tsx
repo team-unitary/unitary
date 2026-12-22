@@ -791,6 +791,8 @@ export const DOCS: DocPage[] = [
               "Watch a web page and tell me when something changes on it.",
               "Every Monday at 10, summarise how many credits I have left and what my machines cost per hour.",
               "Tomorrow at 18:00, read this article and send a five-line summary to my Discord webhook.",
+              "Find the cheapest GPU with at least 24 GB and get it ready to rent for 2 hours with Jupyter.",
+              "Every 30 minutes, if one of my machines has less than 15 minutes left, prepare 60 more minutes for it.",
             ]}
           />
         ),
@@ -826,7 +828,8 @@ export const DOCS: DocPage[] = [
               rows={[
                 ["Read public web pages and public JSON or RSS feeds", "Log in anywhere or open private links"],
                 [`Read ${N}'s live GPU list and prices`, `Spend, send or move your ${CC}`],
-                ["Read your balance, your running machines and your AI budget", "Rent a machine or buy anything"],
+                ["Read your balance, your running machines and your AI budget", "Buy credits for you"],
+                ["Prepare a GPU rental, or more time for a machine: it picks the GPU, the time and works out the cost", "Rent or pay without your signature"],
                 ["Stop one of your machines, if your prompt asks for that", "Sign a transaction with your wallet"],
                 ["Keep a short note from one run to the next", "Send email or SMS"],
                 ["Post the result to a webhook URL that you wrote in the prompt", "Post to any address you did not give it"],
@@ -836,6 +839,12 @@ export const DOCS: DocPage[] = [
               Renting and paying always need your own wallet signature, so an automation can never spend more than the AI budget you locked. If you ask for something
               the agent cannot do, it tells you so instead of creating the automation.
             </Callout>
+            <H3>You only sign</H3>
+            <P>
+              When a task needs a GPU, the agent does all the work: it compares prices, picks the machine and the time, checks your balance and prepares the rental.
+              It then appears at the top of the <B>Automation</B> tab under <B>Waiting for your signature</B>, with the cost. Press <B>Sign and rent</B>, confirm in
+              your wallet, and the machine starts. Nothing is spent before you sign, a prepared rental is valid for 24 hours, and <B>Not now</B> turns it down.
+            </P>
           </>
         ),
       },

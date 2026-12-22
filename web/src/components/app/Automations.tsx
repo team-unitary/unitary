@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useLangTag, useT } from "@/lib/i18n";
 import type { Translate } from "@/lib/locale";
 import { BRAND } from "@/lib/site";
-import { api } from "@/lib/unitary";
+import type { Address, Hex } from "viem";
+import { ABI, api, ensureAllowance, jobIdFrom, send, type Session } from "@/lib/unitary";
 import { Badge, Btn, Notice, Panel, Select, Skeleton, useAction } from "./kit";
 
 type Schedule =
@@ -33,7 +34,24 @@ type Automation = {
   runCount: number;
   lastRun: Run | null;
 };
+type Proposal = {
+  id: string;
+  automationName: string;
+  kind: "rent" | "extend";
+  listingId: Hex | null;
+  jobId: string | null;
+  gpu: string | null;
+  vramGb: number | null;
+  minutes: number;
+  template: string | null;
+  reason: string | null;
+  ccPerHour: string | null;
+  cost: string | null;
+  ready: boolean;
+  expiresAt: string;
+};
 type Overview = {
+  proposals?: Proposal[];
   enabled: boolean;
   allowed: boolean;
   budgetLeft: string;
@@ -50,7 +68,8 @@ const EXAMPLES: Array<[string, string]> = [
   ["Every morning at 9, tell me the three cheapest GPUs with at least 24 GB.", "每天早上 9 点，告诉我显存不低于 24 GB 的三款最便宜的 GPU。"],
   ["Every hour, check my machines and stop any that has less than 10 minutes left.", "每小时检查一次我的机器，剩余不足 10 分钟的就停掉。"],
   ["Watch https://news.ycombinator.com and tell me when a post about GPUs reaches the front page.", "关注 https://news.ycombinator.com ，有关于 GPU 的帖子上首页时告诉我。"],
-  ["Every Monday at 10, summarise how many credits I have left and what my machines cost per hour.", "每周一 10 点，汇总我还剩多少积分，以及我的机器每小时花费多少。"],
+  ["Find the cheapest GPU with at least 24 GB and get it ready to rent for 2 hours with Jupyter.", "找出显存不低于 24 GB 的最便宜的 GPU，并准备好租用 2 小时（带 Jupyter）。"],
+  ["Every 30 minutes, if any of my machines has less than 15 minutes left, prepare 60 more minutes for it.", "每 30 分钟检查一次：如果我的某台机器剩余不足 15 分钟，就为它准备续时 60 分钟。"],
 ];
 
 const DAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -85,9 +104,14 @@ const TOOL: Record<string, [string, string]> = {
   my_account: ["Your account", "你的账户"],
   stop_machine: ["Stopped machine", "停止机器"],
   remember: ["Saved a note", "保存备注"],
+  prepare_rental: ["Prepared rental", "已准备租用"],
+  prepare_extension: ["Prepared more time", "已准备续时"],
 };
 
-export function AutomationsTab({ onGoAi }: { onGoAi: () => void }) {
+const duration = (m: number, t: Translate) =>
+  m % 1440 === 0 ? t(`${m / 1440} ${m === 1440 ? "day" : "days"}`, `${m / 1440} 天`) : m >= 60 ? t(`${Number((m / 60).toFixed(1))} ${m === 60 ? "hour" : "hours"}`, `${Number((m / 60).toFixed(1))} 小时`) : t(`${m} minutes`, `${m} 分钟`);
+
+export function AutomationsTab({ s, onChange, onGoAi, onGoGpus }: { s: Session; onChange: () => Promise<void>; onGoAi: () => void; onGoGpus: () => void }) {
   const [data, setData] = useState<Overview>();
   const [prompt, setPrompt] = useState("");
   const [model, setModel] = useState("");
@@ -118,6 +142,35 @@ export function AutomationsTab({ onGoAi }: { onGoAi: () => void }) {
   const noBudget = !!data && Number(data.budgetLeft) <= 0;
   const text = prompt.trim();
 
+  /** The one thing the agent cannot do: sign. Open (or extend) the job with the owner's wallet, as the agent prepared it. */
+  const sign = (p: Proposal) =>
+    a.run(`auto-sign${p.id}`, async () => {
+      const escrow = s.cfg.contracts.JobEscrow as Address;
+      if (p.kind === "rent") {
+        const spec = await api<{ specRef: Hex; escrow: Address }>("/v1/specs", { body: { kind: "gpu", listingId: p.listingId, template: p.template ?? undefined } });
+        const q = await api<{ costWei: string }>("/v1/quote", { body: { listingId: p.listingId, minutes: p.minutes } });
+        await ensureAllowance(s, s.cfg.contracts.ComputeCredit, spec.escrow, BigInt(q.costWei));
+        const r = await send(s, spec.escrow, ABI.escrow, "openJob", [p.listingId, BigInt(p.minutes), spec.specRef]);
+        const jobId = jobIdFrom(r.logs);
+        await api(`/v1/automations/proposals/${p.id}`, { body: { status: "signed", jobId } }).catch(() => undefined);
+        await Promise.all([load(), onChange()]);
+        onGoGpus();
+        return t(<>Job #{jobId} opened. Your {p.gpu} is starting.</>, <>任务 #{jobId} 已创建，你的 {p.gpu} 正在启动。</>);
+      }
+      const cost = BigInt(Math.ceil(Number(p.cost ?? "0") * 1e6)) * 10n ** 12n;
+      await ensureAllowance(s, s.cfg.contracts.ComputeCredit, escrow, cost);
+      await send(s, escrow, ABI.escrow, "topUp", [BigInt(p.jobId!), BigInt(p.minutes)]);
+      await api(`/v1/automations/proposals/${p.id}`, { body: { status: "signed", jobId: p.jobId } }).catch(() => undefined);
+      await Promise.all([load(), onChange()]);
+      return t(<>Added {duration(p.minutes, t)} to machine #{p.jobId}.</>, <>已为机器 #{p.jobId} 增加 {duration(p.minutes, t)}。</>);
+    });
+  const dismiss = (p: Proposal) =>
+    a.run(`auto-dismiss${p.id}`, async () => {
+      await api(`/v1/automations/proposals/${p.id}`, { body: { status: "dismissed" } });
+      await load();
+    });
+  const proposals = data?.proposals ?? [];
+
   const create = () =>
     a.run("auto-create", async () => {
       const made = await api<Automation>("/v1/automations", { body: { prompt: text, model: model || undefined, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
@@ -136,6 +189,59 @@ export function AutomationsTab({ onGoAi }: { onGoAi: () => void }) {
 
   return (
     <div className="space-y-4">
+      {proposals.length > 0 && (
+        <Panel
+          title={t("Waiting for your signature", "等待你的签名")}
+          sub={t(
+            "Your agent prepared this. It picked the machine, the time and the cost; signing with your wallet is the only step left. Nothing is spent until you sign.",
+            "这是你的智能体准备好的：机器、时长和费用都已选定，只差你用钱包签名。签名之前不会花费任何积分。",
+          )}
+          className="shadow-[inset_0_0_0_1px_rgba(125,162,255,0.35)]"
+        >
+          <ul className="space-y-3">
+            {proposals.map((p) => (
+              <li key={p.id} className="rounded-[18px] bg-lp-blue/[0.08] p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-display text-[16.5px] font-medium tracking-[-0.02em] text-fg">
+                        {p.kind === "rent"
+                          ? t(`Rent ${p.gpu ?? "a GPU"} for ${duration(p.minutes, t)}`, `租用 ${p.gpu ?? "GPU"} ${duration(p.minutes, t)}`)
+                          : t(`Add ${duration(p.minutes, t)} to ${p.gpu ?? "machine"} #${p.jobId}`, `为 ${p.gpu ?? "机器"} #${p.jobId} 增加 ${duration(p.minutes, t)}`)}
+                      </h3>
+                      {p.template && <Badge tone="info">{p.template === "jupyter" ? "Jupyter + PyTorch" : "ComfyUI"}</Badge>}
+                      {!p.ready && <Badge tone="warn">{p.kind === "rent" ? t("out of stock now", "暂时无货") : t("machine has stopped", "机器已停止")}</Badge>}
+                    </div>
+                    {p.reason && <p className="mt-1 text-[13.5px] leading-relaxed text-muted">{p.reason}</p>}
+                    <p className="mt-1.5 text-[12.5px] text-dim">
+                      {t(`Prepared by “${p.automationName}” · valid until ${when(p.expiresAt)}`, `由「${p.automationName}」准备 · 有效期至 ${when(p.expiresAt)}`)}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-display text-[24px] leading-none font-medium tracking-[-0.03em] text-cyan tabular-nums">
+                      {p.cost ? num(p.cost) : "–"} <span className="text-[13px] font-normal text-muted">{BRAND.credit}</span>
+                    </div>
+                    {p.cost && p.ccPerHour && (
+                      <div className="mt-1 text-[12px] text-dim">
+                        ${(Number(p.cost) / 100).toFixed(2)} · {num(p.ccPerHour)} {BRAND.credit}/{t("hour", "小时")}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Btn onClick={() => sign(p)} busy={a.busy === `auto-sign${p.id}`} disabled={!!a.busy || !p.ready}>
+                    {a.busy === `auto-sign${p.id}` ? t("Confirm in your wallet…", "请在钱包中确认…") : p.kind === "rent" ? t("Sign and rent", "签名并租用") : t("Sign and add time", "签名并续时")}
+                  </Btn>
+                  <Btn variant="glass" onClick={() => dismiss(p)} busy={a.busy === `auto-dismiss${p.id}`} disabled={!!a.busy}>
+                    {t("Not now", "暂不")}
+                  </Btn>
+                  <span className="text-[12px] text-dim">{t("Billed per minute. Unused minutes are refunded when you stop.", "按分钟计费，停止后未使用的分钟会退还。")}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       <Panel
         title={t("Agent automation", "智能体自动化")}
         sub={t(
@@ -204,7 +310,7 @@ export function AutomationsTab({ onGoAi }: { onGoAi: () => void }) {
           [
             [t("1. One prompt", "1. 一句话"), t("Say what you want and when, in plain words. No forms, no cron.", "用平常的话说出想做什么、什么时候做。不用填表，不用写 cron。")],
             [t("2. The agent sets it up", "2. 智能体来安排"), t("It picks the schedule in your time zone and writes its own instructions. You can read them below.", "它会按你的时区选定计划，并写好自己的执行说明，下面可以查看。")],
-            [t("3. It runs on its own", "3. 自动运行"), t("Each run reads the web, GPU prices and your account, then reports here and in your alerts.", "每次运行都会读取网页、GPU 价格和你的账户，然后在这里和提醒中汇报。")],
+            [t("3. It runs on its own", "3. 自动运行"), t("It reads the web, GPU prices and your account and reports here. When it needs a GPU it prepares the rental; you only sign.", "它会读取网页、GPU 价格和你的账户并在这里汇报。需要 GPU 时它会准备好租用，你只需签名。")],
           ] as const
         ).map(([title, body]) => (
           <div key={title} className="glass rounded-[18px] p-4">
@@ -234,8 +340,8 @@ export function AutomationsTab({ onGoAi }: { onGoAi: () => void }) {
       <p className="px-1 text-[12.5px] leading-relaxed text-dim">
         {data &&
           t(
-            `The agent can read public web pages, GPU prices and your account, and stop your machines when your prompt asks for it. It cannot spend your ${BRAND.credit}, rent, send tokens or sign anything. A run stops at ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}, and a schedule can repeat at most every ${data.limits.minIntervalMinutes} minutes.`,
-            `智能体可以读取公开网页、GPU 价格和你的账户，并在你的指令要求时停止你的机器。它不能花费你的 ${BRAND.credit}、不能租用、不能转账，也不能签署任何交易。单次运行上限为 ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}，计划最快每 ${data.limits.minIntervalMinutes} 分钟重复一次。`,
+            `The agent can read public web pages, GPU prices and your account, stop your machines when your prompt asks for it, and prepare a rental or more time for you to sign. It cannot spend your ${BRAND.credit}, send tokens or sign anything: your wallet signature is always the last step. A run stops at ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}, and a schedule can repeat at most every ${data.limits.minIntervalMinutes} minutes.`,
+            `智能体可以读取公开网页、GPU 价格和你的账户，在你的指令要求时停止你的机器，并为你准备好租用或续时，等你签名。它不能花费你的 ${BRAND.credit}、不能转账，也不能签署任何交易：最后一步始终是你的钱包签名。单次运行上限为 ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}，计划最快每 ${data.limits.minIntervalMinutes} 分钟重复一次。`,
           )}
       </p>
     </div>

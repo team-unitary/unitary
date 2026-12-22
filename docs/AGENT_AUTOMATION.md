@@ -27,12 +27,28 @@ It is on wherever AI models are on (`AI_GATEWAY_API_KEY` set), and shows as the 
    | `gpu_prices` | The live GPU list with price per hour |
    | `my_account` | The owner's CC, bonus credits, running machines with minutes left, AI budget left |
    | `stop_machine` | Stops one of the owner's machines. Only offered when the plan says the prompt asked for it |
+   | `prepare_rental` | Picks a GPU and a time (optionally Jupyter or ComfyUI) and leaves a ready rental for the owner to sign |
+   | `prepare_extension` | Leaves "add N minutes to machine #X" for the owner to sign |
    | `remember` | A note (2,000 characters) handed to the next run |
 
    The last message is the result. A watch with nothing to tell replies `NOTHING_TO_REPORT`: the run is saved as
    `quiet` and no alert is sent.
 5. **Delivery.** The result is saved on the run, added to the wallet's notifications, and posted as
    `{ text, content }` (Slack and Discord both read it) to the webhook, if any.
+
+## The agent does the work, the owner only signs
+
+The agent cannot sign, so it cannot rent. Instead it does everything up to the signature: compares prices, picks the
+machine and the time, checks that the chain would accept the listing and that the balance is enough, and records a
+proposal (`automation_proposals`). The owner gets an alert and sees it at the top of the Automation tab under
+"Waiting for your signature" with the cost at today's price. **Sign and rent** runs the normal rental from their
+wallet (`POST /v1/specs`, allowance, `JobEscrow.openJob`, or `topUp` for more time), then marks the proposal signed.
+Nothing is spent before that. A proposal lasts 24 hours; one automation keeps one open proposal of each kind, so an
+hourly agent that reaches the same conclusion again neither piles them up nor alerts twice.
+
+Giving the platform a user's private key was considered and rejected: the backend would hold the whole wallet
+(credits, ETH, stock tokens) of every user. Fully hands-off renting needs an onchain spending allowance for the agent
+in `JobEscrow`, which is a contract change and an audit.
 
 ## Money
 
@@ -65,8 +81,12 @@ It is on wherever AI models are on (`AI_GATEWAY_API_KEY` set), and shows as the 
 | `POST /v1/automations/:id/run` | Run now (the schedule does not change) |
 | `POST /v1/automations/:id/status` | `{ status: "active" \| "paused" }` |
 | `DELETE /v1/automations/:id` | Delete |
+| `POST /v1/automations/proposals/:id` | `{ status: "signed" \| "dismissed", jobId? }`: the owner signed it in the app, or said no |
 
-SDK: `unitary.automations.create / list / runs / runNow / pause / resume / delete`. `/v1/config` has
+`GET /v1/automations` also returns `proposals`: what is waiting for a signature, priced now.
+
+SDK: `unitary.automations.create / list / runs / runNow / pause / resume / delete / proposals / approve / dismiss`
+(`approve(id)` is the signature: it opens the rental or adds the time from the SDK's wallet). `/v1/config` has
 `automations: true` where the feature is on, and the admin overview has an `automations` block.
 
 ## Code
@@ -84,12 +104,14 @@ SDK: `unitary.automations.create / list / runs / runNow / pause / resume / delet
   pause when the budget is gone.
 
 - `npm run automation:live` (in `backend/`, key in `backend/.env.ai`): seven real prompts against the real gateway on
-  a local chain. Passed on 2026-12-22 with Claude Haiku 5.5; the whole run used 0.63 CC of AI budget. For a chain on
+  a local chain, including "find the cheapest 24 GB GPU and get it ready" followed by the signature. Passed on
+  2026-12-22 with Claude Haiku 5.5; the whole run used 0.97 CC of AI budget. For a chain on
   another port: `LOCAL_RPC_URL=... npm run deploy:local`, then `RPC_URL=... PORT=... npm run automation:live`.
 
 ## Not done yet
 
 - No web search tool: the agent needs a URL it knows or can work out.
-- The agent cannot rent a GPU for the user. That needs the wallet's signature; doing it without one would need a
-  contract change (a spending allowance for an agent) and an audit.
+- Renting with no signature at all (the agent rents while the owner sleeps) is not possible today: it needs a spending
+  allowance for the agent in `JobEscrow`, so a contract change and an audit.
+- The agent cannot buy credits: a deposit quote lives two minutes, too short to wait for a signature.
 - Editing a prompt means deleting the automation and creating it again.
