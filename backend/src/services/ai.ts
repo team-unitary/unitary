@@ -167,27 +167,60 @@ export async function ensureAiListing(ctx: Ctx) {
 
 // ---------------------------------------------------------------- API keys
 
+/** New keys read uni_...; older ones read uk_... Both are looked up by their hash, never stored. */
+export const API_KEY_PREFIX = "uni";
+export const isApiKey = (token: string) => token.startsWith("uni_") || token.startsWith("uk_");
+const MAX_API_KEYS = 10;
 const keyHash = (ctx: Ctx, key: string) => hmacHex(ctx.cfg.KEY_HASH_PEPPER, `ai-key:${key}`);
 
 export async function createAiKey(ctx: Ctx, wallet: string, label?: string) {
   const n = await ctx.db.one<{ n: string }>("SELECT COUNT(*)::text AS n FROM ai_keys WHERE wallet = $1 AND revoked_at IS NULL", [wallet]);
-  if (Number(n?.n ?? 0) >= 10) throw new AiError(400, "too_many_keys", "You already have 10 API keys. Delete one first.");
-  const key = `uk_${randomToken(32)}`;
+  if (Number(n?.n ?? 0) >= MAX_API_KEYS) throw new AiError(400, "too_many_keys", "You already have 10 API keys. Delete one first.");
+  const key = `${API_KEY_PREFIX}_${randomToken(32)}`;
   const id = randomUUID();
-  await ctx.db.query("INSERT INTO ai_keys (id, wallet, key_hash, last4, label) VALUES ($1,$2,$3,$4,$5)", [id, wallet, keyHash(ctx, key), key.slice(-4), label ?? null]);
-  return { id, key, last4: key.slice(-4), label: label ?? null };
+  await ctx.db.query("INSERT INTO ai_keys (id, wallet, key_hash, last4, label, prefix) VALUES ($1,$2,$3,$4,$5,$6)", [id, wallet, keyHash(ctx, key), key.slice(-4), label?.trim() || null, API_KEY_PREFIX]);
+  return { id, key, prefix: API_KEY_PREFIX, last4: key.slice(-4), label: label?.trim() || null };
 }
 
+/** Keys made before 2026-12-22 start with "uk"; they keep working. */
 export const listAiKeys = (ctx: Ctx, wallet: string) =>
-  ctx.db.query("SELECT id, last4, label, created_at FROM ai_keys WHERE wallet = $1 AND revoked_at IS NULL ORDER BY created_at DESC", [wallet]);
+  ctx.db.query("SELECT id, COALESCE(prefix, 'uk') AS prefix, last4, label, created_at FROM ai_keys WHERE wallet = $1 AND revoked_at IS NULL ORDER BY created_at DESC", [wallet]);
+
+/** The API keys dashboard: every live key with when it was last used and what it used in the last 30 days. */
+export async function apiKeysDashboard(ctx: Ctx, wallet: string) {
+  const rows = await ctx.db.query<{ id: string; prefix: string; last4: string; label: string | null; created_at: Date; last_used_at: Date | null; n: string; micro: string | null }>(
+    `SELECT k.id, COALESCE(k.prefix, 'uk') AS prefix, k.last4, k.label, k.created_at, k.last_used_at,
+            COUNT(u.id)::text AS n, SUM(u.cost_micro)::text AS micro
+       FROM ai_keys k LEFT JOIN ai_usage u ON u.key_id = k.id AND u.created_at > now() - interval '30 days'
+      WHERE k.wallet = $1 AND k.revoked_at IS NULL
+      GROUP BY k.id ORDER BY k.created_at DESC`,
+    [wallet],
+  );
+  const cc = (micro: number) => String(Number((micro / MICRO).toFixed(4)));
+  const budgets = await activeBudgets(ctx, wallet);
+  return {
+    enabled: aiEnabled(ctx) && models.size > 0,
+    prefix: API_KEY_PREFIX,
+    maxKeys: MAX_API_KEYS,
+    budgetLeft: cc(budgets.reduce((s, b) => s + Math.max(0, b.budgetMicro - b.spentMicro), 0)),
+    totals: { keys: rows.length, requests30d: rows.reduce((s, r) => s + Number(r.n), 0), spent30d: cc(rows.reduce((s, r) => s + Number(r.micro ?? 0), 0)) },
+    keys: rows.map((r) => ({ id: r.id, name: r.label, prefix: r.prefix, last4: r.last4, createdAt: r.created_at, lastUsedAt: r.last_used_at, requests30d: Number(r.n), spent30d: cc(Number(r.micro ?? 0)) })),
+  };
+}
+
+export async function renameAiKey(ctx: Ctx, wallet: string, id: string, name: string): Promise<boolean> {
+  const rows = await ctx.db.query("UPDATE ai_keys SET label = $3 WHERE id = $1 AND wallet = $2 AND revoked_at IS NULL RETURNING id", [id, wallet, name.trim() || null]);
+  return rows.length > 0;
+}
 
 export async function revokeAiKey(ctx: Ctx, wallet: string, id: string): Promise<boolean> {
   const rows = await ctx.db.query("UPDATE ai_keys SET revoked_at = now() WHERE id = $1 AND wallet = $2 AND revoked_at IS NULL RETURNING id", [id, wallet]);
   return rows.length > 0;
 }
 
-export async function walletForAiKey(ctx: Ctx, key: string): Promise<string | undefined> {
-  return (await ctx.db.one<{ wallet: string }>("SELECT wallet FROM ai_keys WHERE key_hash = $1 AND revoked_at IS NULL", [keyHash(ctx, key)]))?.wallet;
+/** The wallet a live key belongs to. Also notes that the key was just used. */
+export async function walletForAiKey(ctx: Ctx, key: string): Promise<{ wallet: string; id: string } | undefined> {
+  return (await ctx.db.query<{ wallet: string; id: string }>("UPDATE ai_keys SET last_used_at = now() WHERE key_hash = $1 AND revoked_at IS NULL RETURNING wallet, id", [keyHash(ctx, key)]))[0];
 }
 
 // ---------------------------------------------------------------- budgets
@@ -307,7 +340,7 @@ const PASS_THROUGH = new Set([400, 404, 408, 413, 422, 429]);
  * Serve one chat completion and charge it. Before calling the gateway, the worst case (estimated input + the
  * output-token limit) is reserved against the budget, so concurrent requests can never spend more than was locked.
  */
-export async function aiChat(ctx: Ctx, wallet: string, body: ChatBody, reply: FastifyReply): Promise<unknown> {
+export async function aiChat(ctx: Ctx, wallet: string, body: ChatBody, reply: FastifyReply, keyId?: string): Promise<unknown> {
   if (!aiEnabled(ctx)) throw new AiError(503, "ai_disabled", "AI models are not enabled on this deployment.");
   if (!aiAllowed(ctx, wallet)) throw new AiError(403, "not_allowed", "AI models are limited to approved testers for now.");
   if (!body || typeof body !== "object" || typeof body.model !== "string" || !Array.isArray(body.messages) || !body.messages.length) {
@@ -388,7 +421,7 @@ export async function aiChat(ctx: Ctx, wallet: string, body: ChatBody, reply: Fa
 
   const settle = async (usage: Usage | undefined, outChars: number, genId: string | undefined) => {
     try {
-      await charge(ctx, b.jobId, wallet, model, usage, inTokens, outChars, genId, release);
+      await charge(ctx, b.jobId, wallet, model, usage, inTokens, outChars, genId, release, undefined, keyId);
     } catch (e) {
       ctx.log("ai", "ALERT could not record usage", { jobId: b.jobId, model: model.id, error: (e as Error).message });
     } finally {
@@ -565,6 +598,7 @@ async function charge(
   genId: string | undefined,
   release: () => void,
   runId?: string,
+  keyId?: string,
 ) {
   let inT = Number(usage?.prompt_tokens);
   let outT = Number(usage?.completion_tokens);
@@ -578,8 +612,8 @@ async function charge(
   let cost = Math.max(1, Math.ceil(inT * model.inMicro + outT * model.outMicro));
   const id = randomUUID();
   await ctx.db.query(
-    "INSERT INTO ai_usage (id, job_id, wallet, model, input_tokens, output_tokens, cost_micro, basis, generation_id, run_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-    [id, jobId, wallet, model.id, Math.round(inT), Math.round(outT), cost, basis, genId ?? null, runId ?? null],
+    "INSERT INTO ai_usage (id, job_id, wallet, model, input_tokens, output_tokens, cost_micro, basis, generation_id, run_id, key_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+    [id, jobId, wallet, model.id, Math.round(inT), Math.round(outT), cost, basis, genId ?? null, runId ?? null, keyId ?? null],
   );
   await addSpent(ctx, jobId, cost);
   release();

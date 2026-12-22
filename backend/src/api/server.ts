@@ -11,7 +11,7 @@ import { requestStop } from "../services/jobs.ts";
 import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment, reportBenchmark } from "../services/nodes.ts";
 import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
-import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
+import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, apiKeysDashboard, createAiKey, isApiKey, listAiKeys, listAiModels, renameAiKey, revokeAiKey, walletForAiKey } from "../services/ai.ts";
 import { AutomationError, automationRuns, closeProposal, proposalPurchaseQuote, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
 import { creditHistory } from "../services/ledger.ts";
@@ -25,6 +25,8 @@ declare module "fastify" {
   interface FastifyRequest {
     wallet?: string;
     nodeId?: string;
+    /** Set when the request came in with a Unitary API key instead of the app's session. */
+    apiKeyId?: string;
   }
 }
 
@@ -502,18 +504,19 @@ export async function buildServer(ctx: Ctx) {
     if (e instanceof HttpError) return reply.status(e.status).send({ error: { message: e.message, type: "invalid_request_error", code: "error" } });
     throw e;
   };
-  /** A Unitary API key (uk_...) for programs, or the wallet session for the web app. */
+  /** A Unitary API key (uni_..., or an older uk_...) for programs, or the wallet session for the web app. */
   const requireAiUser = async (req: FastifyRequest) => {
     const h = req.headers.authorization;
     const token = h?.startsWith("Bearer ") ? h.slice(7) : "";
-    if (token.startsWith("uk_")) {
-      const w = await walletForAiKey(ctx, token);
-      if (!w) throw new AiError(401, "invalid_api_key", "Invalid or deleted API key.");
-      req.wallet = w;
+    if (isApiKey(token)) {
+      const k = await walletForAiKey(ctx, token);
+      if (!k) throw new AiError(401, "invalid_api_key", "Invalid or deleted API key.");
+      req.wallet = k.wallet;
+      req.apiKeyId = k.id;
       return;
     }
     const p = token ? verifySession(cfg.SESSION_SECRET, token) : null;
-    if (!p) throw new AiError(401, "invalid_api_key", "Send your Unitary API key as `Authorization: Bearer uk_...`.");
+    if (!p) throw new AiError(401, "invalid_api_key", "Send your Unitary API key as `Authorization: Bearer uni_...`.");
     req.wallet = p.w;
   };
 
@@ -547,6 +550,32 @@ export async function buildServer(ctx: Ctx) {
     }
   });
 
+  // The API keys dashboard. Same keys as /v1/ai/keys, with names and usage. Only the signed-in wallet manages keys:
+  // a key cannot create, rename or delete keys.
+  app.get("/v1/api-keys", { preHandler: requireUser }, async (req) => apiKeysDashboard(ctx, req.wallet!));
+  app.post("/v1/api-keys", { preHandler: requireUser }, async (req, reply: FastifyReply) => {
+    keyLimit(`aikeys:${req.wallet}`);
+    const b = parse(z.object({ name: z.string().trim().max(60).optional() }), req.body ?? {});
+    try {
+      const k = await createAiKey(ctx, req.wallet!, b.name);
+      return { id: k.id, key: k.key, prefix: k.prefix, last4: k.last4, name: k.label, note: "Shown once. Store it now." };
+    } catch (e) {
+      if (e instanceof AiError) return reply.status(e.status).send({ error: e.message });
+      throw e;
+    }
+  });
+  app.post("/v1/api-keys/:id", { preHandler: requireUser }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const b = parse(z.object({ name: z.string().trim().max(60) }), req.body);
+    if (!(await renameAiKey(ctx, req.wallet!, id, b.name))) throw new HttpError(404, "key not found");
+    return { ok: true };
+  });
+  app.delete("/v1/api-keys/:id", { preHandler: requireUser }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    if (!(await revokeAiKey(ctx, req.wallet!, id))) throw new HttpError(404, "key not found");
+    return { ok: true };
+  });
+
   app.delete("/v1/ai/keys/:id", { preHandler: requireUser }, async (req) => {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     if (!(await revokeAiKey(ctx, req.wallet!, id))) throw new HttpError(404, "key not found");
@@ -557,7 +586,7 @@ export async function buildServer(ctx: Ctx) {
     try {
       await requireAiUser(req);
       aiLimit(`ai:${req.wallet}`);
-      return await aiChat(ctx, req.wallet!, req.body as Record<string, unknown>, reply);
+      return await aiChat(ctx, req.wallet!, req.body as Record<string, unknown>, reply, req.apiKeyId);
     } catch (e) {
       return aiFail(reply, e);
     }

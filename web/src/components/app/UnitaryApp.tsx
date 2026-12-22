@@ -35,6 +35,7 @@ import {
 } from "@/lib/unitary";
 import { Badge, Btn, Field, Notice, Panel, Select, Skeleton, Stat, inputCls, useAction } from "./kit";
 import { AiModelsTab } from "./AiModels";
+import { ApiKeysDashboard } from "./ApiKeys";
 import { AutomationsTab } from "./Automations";
 import { detectGpu, matchGpu, type DetectedGpu } from "@/lib/gpu-detect";
 import { CreditHistory } from "./CreditHistory";
@@ -318,7 +319,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
               {tab === "ai" && <AiModelsTab s={s} onChange={refresh} />}
               {tab === "auto" && <AutomationsTab s={s} onChange={refresh} onGoAi={() => pick("ai")} onGoGpus={() => pick("gpus")} />}
               {tab === "jobs" && <JobsTab s={s} onChange={refresh} />}
-              {tab === "keys" && <KeysTab s={s} onChange={refresh} />}
+              {tab === "keys" && <KeysTab s={s} onChange={refresh} onOpenAi={cfg?.aiModels ? () => pick("ai") : undefined} />}
               {tab === "earn" && <EarnTab s={s} onChange={refresh} />}
               {tab === "tasks" && <TasksTab s={s} onChange={refresh} onGo={(to) => pick((to === "ai" && !cfg?.aiModels) || (to === "auto" && !cfg?.automations) ? "credits" : to)} />}
             </motion.div>
@@ -1189,7 +1190,7 @@ function CopyLine({ text }: { text: string }) {
 
 // ------------------------------------------------------------------ keys
 
-function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> }) {
+function KeysTab({ s, onChange, onOpenAi }: { s: Session; onChange: () => Promise<void>; onOpenAi?: () => void }) {
   const t = useT();
   const [keys, setKeys] = useState<Array<{ id: string; provider: string; last4: string; status: string }>>();
   const [provider, setProvider] = useState(s.cfg.llmProviders[0]?.id ?? "openai");
@@ -1220,6 +1221,10 @@ function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
     });
 
   return (
+    <div className="space-y-8">
+      <ApiKeysDashboard onOpenAi={onOpenAi} />
+      <div>
+        <h3 className="mb-3 text-[13px] tracking-wide text-muted uppercase">{t("Your own LLM provider keys", "你自己的 LLM 服务商密钥")}</h3>
     <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
       <Panel
         title={t("Connect an LLM key", "连接 LLM 密钥")}
@@ -1264,6 +1269,8 @@ function KeysTab({ s, onChange }: { s: Session; onChange: () => Promise<void> })
           </ul>
         )}
       </Panel>
+    </div>
+      </div>
     </div>
   );
 }

@@ -17,7 +17,7 @@ type Account = {
   budgets: Array<{ jobId: string; budget: string; spent: string; remaining: string; autoRenew: boolean }>;
   totals: { requests: number; spent: string };
   usage: Array<{ jobId: string; model: string; inputTokens: number; outputTokens: number; cost: string; at: string }>;
-  keys: Array<{ id: string; last4: string; label: string | null; created_at: string }>;
+  keys: Array<{ id: string; prefix?: string; last4: string; label: string | null; created_at: string }>;
 };
 type Msg = { role: "user" | "assistant"; content: string };
 
@@ -329,7 +329,7 @@ function KeysPanel({ acct, a, reload, model }: { acct?: Account; a: Action; relo
       await api(`/v1/ai/keys/${id}`, { method: "DELETE" });
       await reload();
     });
-  const snippet = `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer ${fresh ?? "uk_..."}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${model || "anthropic/claude-sonnet-5.5"}","messages":[{"role":"user","content":"Hello"}]}'`;
+  const snippet = `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer ${fresh ?? "uni_..."}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${model || "anthropic/claude-sonnet-5.5"}","messages":[{"role":"user","content":"Hello"}]}'`;
 
   return (
     <Panel
@@ -364,7 +364,7 @@ function KeysPanel({ acct, a, reload, model }: { acct?: Account; a: Action; relo
           <ul className="space-y-1.5 text-[13px]">
             {acct.keys.map((k) => (
               <li key={k.id} className="flex items-center justify-between gap-3">
-                <span className="font-mono text-muted">uk_…{k.last4}</span>
+                <span className="font-mono text-muted">{k.prefix ?? "uk"}_…{k.last4}</span>
                 <button className="text-[12px] text-red-300" onClick={() => remove(k.id)} disabled={a.busy === `ai-del${k.id}`}>
                   {t("Delete", "删除")}
                 </button>

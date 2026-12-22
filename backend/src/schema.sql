@@ -288,6 +288,12 @@ CREATE TABLE IF NOT EXISTS ai_keys (
   revoked_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS ai_keys_wallet ON ai_keys (wallet);
+-- API keys dashboard: keys made from 2026-12-22 read uni_... (older ones uk_...), and each remembers when it was
+-- last used. ai_usage.key_id ties a request's cost to the key that made it (empty for the app's own playground).
+ALTER TABLE ai_keys ADD COLUMN IF NOT EXISTS prefix TEXT;
+ALTER TABLE ai_keys ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ;
+ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS key_id TEXT;
+CREATE INDEX IF NOT EXISTS ai_usage_key ON ai_usage (key_id, created_at);
 
 -- Agent automation (services/automations.ts). One prompt becomes an automation: the agent writes its own task and
 -- schedule, and each run is an agent loop paid from the wallet's AI budget (ai_usage.run_id ties the cost to a run).

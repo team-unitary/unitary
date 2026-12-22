@@ -499,7 +499,7 @@ try {
 
     // 2. API key, streamed, on a model the gateway lists under another name. Its cost record says $0.05 -> 6 CC.
     const key = await u.ai.createKey("e2e");
-    assert.ok(key.key.startsWith("uk_"));
+    assert.ok(key.key.startsWith("uni_"), "new keys start with uni_");
     const res = await fetch(`${base}/v1/ai/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key.key}` },
@@ -517,6 +517,25 @@ try {
     assert.equal(after.budgets[0].remaining, "90.64");
     assert.equal(after.usage.length, 2);
     assert.ok(!JSON.stringify(after).includes(key.key), "the API never returns a key again");
+
+    // The API keys dashboard: the key by name, when it was used and what it used. The playground call above used no key.
+    type Dash = { prefix: string; budgetLeft: string; totals: { keys: number; requests30d: number; spent30d: string }; keys: Array<{ id: string; name: string | null; prefix: string; last4: string; lastUsedAt: string | null; requests30d: number; spent30d: string }> };
+    const dash = await api<Dash>("/v1/api-keys", { token });
+    assert.equal(dash.status, 200, JSON.stringify(dash.body));
+    const mine = dash.body.keys.find((k) => k.id === key.id)!;
+    assert.deepEqual([mine.name, mine.prefix, mine.last4, mine.requests30d, mine.spent30d], ["e2e", "uni", key.key.slice(-4), 1, "6"]);
+    assert.ok(mine.lastUsedAt, "the key remembers it was used");
+    assert.deepEqual([dash.body.prefix, dash.body.totals.requests30d, dash.body.totals.spent30d, dash.body.budgetLeft], ["uni", 1, "6", "90.64"]);
+    assert.ok(!JSON.stringify(dash.body).includes(key.key), "the dashboard never returns a key");
+    // A second key made in the dashboard, renamed there; a key itself cannot manage keys.
+    const made = await api<{ id: string; key: string; name: string }>("/v1/api-keys", { token, body: { name: "  my bot " } });
+    assert.ok(made.body.key.startsWith("uni_") && made.body.name === "my bot");
+    assert.equal((await api(`/v1/api-keys/${made.body.id}`, { token, body: { name: "renamed" } })).status, 200);
+    assert.equal((await api<Dash>("/v1/api-keys", { token })).body.keys.find((k) => k.id === made.body.id)?.name, "renamed");
+    assert.equal((await api("/v1/api-keys", { token: made.body.key })).status, 401);
+    assert.equal((await api("/v1/api-keys", { token: made.body.key, body: { name: "x" } })).status, 401);
+    assert.equal((await api(`/v1/api-keys/${made.body.id}`, { token, method: "DELETE" })).status, 200);
+    assert.equal((await api<Dash>("/v1/api-keys", { token })).body.totals.keys, 1);
 
     // Guards: more output than the budget can pay, unknown model, bad key, deleted key.
     const tooBig = await api("/v1/ai/chat/completions", { token: key.key, body: { model: "anthropic/claude-fable-5.2", max_tokens: 60_000, messages: [{ role: "user", content: "hi" }] } });

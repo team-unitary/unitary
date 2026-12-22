@@ -362,7 +362,7 @@ const SERVER_ZH: ZhRule[] = [
   [/^AI models are temporarily unavailable\. You were not charged\.$/, "AI 模型暂时不可用，本次未扣费。"],
   [/^The model provider sent an unreadable answer\. You were not charged\.$/, "模型服务商返回了无法识别的内容，本次未扣费。"],
   [/^Invalid or deleted API key\.$/, "API 密钥无效或已删除。"],
-  [/^Send your Unitary API key as/, "请在请求头中带上你的 Unitary API 密钥：`Authorization: Bearer uk_...`。"],
+  [/^Send your Unitary API key as/, "请在请求头中带上你的 Unitary API 密钥：`Authorization: Bearer uni_...`。"],
   // suppliers
   [/^Listing your own GPU is not open yet\.$/, "挂出自己的 GPU 的功能尚未开放。"],
   [/^this wallet does not own that node$/i, "该节点不属于当前钱包。"],
