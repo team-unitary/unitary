@@ -9,7 +9,8 @@
     "sdk",
     "mcp",
     "cli",
-    "agent-kit"
+    "agent-kit",
+    "agent"
   ],
   "scripts": {
     "contracts:test": "npm -w contracts run test",

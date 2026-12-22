@@ -17,7 +17,7 @@ const res = await openai.chat.completions.create({
 messages.push(res.choices[0].message, ...(await runOpenAIToolCalls(kit, res.choices[0].message.tool_calls)));
 ```
 
-- **11 tools**: list GPUs, quote, rent, host an agent, job status, extend, stop, balance, templates, AI models.
+- **12 tools**: list GPUs, best GPU for a budget, quote, rent, host an agent, job status, extend, stop, balance, templates, AI models.
 - **Hard limits**: a total budget, a cap per rental, an optional approval callback, and an allow-list of tools.
 - **Read-only mode**: with no wallet, the kit only offers prices and availability. Nothing can be spent.
 - **No dependencies.** It talks to a [`@unitary/sdk`](https://github.com/team-unitary/sdk) client you pass in.
@@ -71,7 +71,7 @@ const kit = createUnitaryTools({
 Only want prices? Leave the wallet out. This kit cannot spend anything:
 
 ```ts
-const kit = createUnitaryTools();                         // 4 read-only tools
+const kit = createUnitaryTools();                         // 5 read-only tools
 ```
 
 ## Use it with your model
@@ -174,6 +174,7 @@ It returns `{ text, steps, messages, finished }`. `finished` is `false` when the
 | Tool | Needs a wallet | What it does |
 |---|---|---|
 | `unitary_list_gpus` | no | GPUs on offer with live prices, cheapest first. Filters: search words, least memory, highest price. |
+| `unitary_best_gpu_for_budget` | no | The strongest GPUs a budget can pay for, for a given time: most memory first, then cheapest. |
 | `unitary_quote` | no | Exact cost of a rental, before spending anything. |
 | `unitary_list_templates` | no | One-click setups: `jupyter`, `comfyui`, `llm`. |
 | `unitary_list_ai_models` | no | Hosted AI models and their price per 1M tokens. |
@@ -233,6 +234,7 @@ It returns `{ tools, spentCC, call(name, args) }`. `call` takes the arguments as
 
 - [`@unitary/sdk`](https://github.com/team-unitary/sdk): the client this kit drives.
 - [`@unitary/cli`](https://github.com/team-unitary/cli): the same features from the terminal, and the quickest way to create and fund the agent's wallet.
+- [`@unitary/agent`](https://github.com/team-unitary/agent): a ready-made terminal agent built on this kit.
 - [`unitary-mcp`](https://github.com/team-unitary/unitary-mcp): read-only GPU and price tools for MCP clients.
 - Docs: https://unitary.cloud/docs
 
@@ -241,7 +243,7 @@ It returns `{ tools, spentCC, call(name, args) }`. `call` takes the arguments as
 ```bash
 npm install
 npm run typecheck
-npm test          # 16 tests
+npm test          # 17 tests
 npm run build
 ```
 

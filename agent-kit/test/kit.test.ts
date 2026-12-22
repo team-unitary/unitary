@@ -76,7 +76,7 @@ const names = (kit: { tools: Array<{ name: string }> }) => kit.tools.map((t) => 
 
 test("without a wallet the kit only reads", async () => {
   const kit = createUnitaryTools({ fetch: fakeFetch });
-  assert.deepEqual(names(kit), ["unitary_list_gpus", "unitary_quote", "unitary_list_templates", "unitary_list_ai_models"]);
+  assert.deepEqual(names(kit), ["unitary_list_gpus", "unitary_best_gpu_for_budget", "unitary_quote", "unitary_list_templates", "unitary_list_ai_models"]);
   assert.ok(kit.tools.every((t) => t.readOnly));
   assert.deepEqual(await kit.call("unitary_rent_gpu", { minutes: 10 }), { error: 'unknown tool "unitary_rent_gpu"' });
 });
@@ -89,6 +89,21 @@ test("list_gpus: cheapest first, filters, limit", async () => {
   const f = (await kit.call("unitary_list_gpus", { search: "4090", max_usd_per_hour: 0.7, limit: 1 })) as R;
   assert.deepEqual(f.gpus.map((g: R) => g.source), ["community"]);
   assert.equal(((await kit.call("unitary_list_gpus", { include_busy: true })) as R).count, 5);
+});
+
+test("best_gpu_for_budget: everything the budget covers, most memory first, one row per GPU", async () => {
+  const kit = createUnitaryTools({ fetch: fakeFetch });
+  // 60 minutes: A4000 18 CC, 4090 60 CC (community; the 120 CC provider one is a duplicate name), H100 300 CC
+  const r = (await kit.call("unitary_best_gpu_for_budget", { budget_usd: 1, minutes: 60 })) as R;
+  assert.deepEqual(r.gpus.map((g: R) => [g.gpu, g.source, g.cost_cc, g.cost_usd]), [["RTX 4090 24GB", "community", 60, 0.6], ["A4000 16GB", "provider", 18, 0.18]]);
+  const big = (await kit.call("unitary_best_gpu_for_budget", { budget_usd: 3, minutes: 60 })) as R;
+  assert.equal(big.gpus[0].gpu, "H100 80GB");
+  const llm = (await kit.call("unitary_best_gpu_for_budget", { budget_usd: 1, minutes: 60, template: "llm" })) as R;
+  assert.deepEqual(llm.gpus.map((g: R) => g.gpu), ["A4000 16GB"]); // llm runs on provider machines only, and that 4090 costs $1.20
+  const none = (await kit.call("unitary_best_gpu_for_budget", { budget_usd: 0.01, minutes: 60 })) as R;
+  assert.equal(none.count, 0);
+  assert.match(none.note, /nothing free fits/);
+  assert.deepEqual(await kit.call("unitary_best_gpu_for_budget", { minutes: 60 }), { error: "budget_usd is required" });
 });
 
 test("quote, templates and models", async () => {
@@ -217,10 +232,10 @@ test("adapters: OpenAI, Responses, Anthropic and AI SDK shapes", async () => {
   const { client } = fakeClient();
   const kit = createUnitaryTools({ unitary: client, fetch: fakeFetch });
   const o = toOpenAI(kit);
-  assert.equal(o.length, 11);
+  assert.equal(o.length, 12);
   assert.deepEqual(Object.keys(o[0]), ["type", "function"]);
-  assert.equal(o[5].function.name, "unitary_rent_gpu");
-  assert.deepEqual(o[5].function.parameters.required, ["minutes"]);
+  assert.equal(o[6].function.name, "unitary_rent_gpu");
+  assert.deepEqual(o[6].function.parameters.required, ["minutes"]);
   assert.deepEqual(Object.keys(toOpenAIResponses(kit)[0]), ["type", "name", "description", "parameters"]);
   assert.deepEqual(Object.keys(toAnthropic(kit)[0]), ["name", "description", "input_schema"]);
   for (const t of kit.tools) {
@@ -259,7 +274,7 @@ test("runAgent: calls tools until the model answers", async () => {
   assert.equal(r.text, "Rented an A4000 for 10 minutes (job 1) and stopped it.");
   assert.deepEqual(log, ["unitary_list_gpus", "unitary_rent_gpu", "unitary_stop_job"]);
   assert.deepEqual(seen.map((s) => s.n), [2, 4, 6, 8]);
-  assert.equal(seen[0].tools, 11);
+  assert.equal(seen[0].tools, 12);
   assert.deepEqual(calls.filter((c) => c.fn === "rent" || c.fn === "stop").map((c) => c.fn), ["rent", "stop"]);
   assert.equal((r.steps[1].result as R).job_id, "1");
   assert.deepEqual(r.messages.map((m) => m.role), ["system", "user", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant"]);

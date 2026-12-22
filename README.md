@@ -13,7 +13,8 @@ Full product spec: [COMPUTE_CREDIT_PLATFORM_SPEC.md](COMPUTE_CREDIT_PLATFORM_SPE
 | `node-agent/` | Runs on a supplier's GPU box: heartbeat, benchmark, runs rented jobs in Docker. |
 | `sdk/` | `@unitary/sdk` for apps and AI agents: sign in, list GPUs, rent, wait, access, stop, trustless force-close. |
 | `cli/` | `@unitary/cli`, the `unitary` command: browse GPUs, create a wallet, buy credits, rent with one-click templates, host agents, use AI models. 16 tests. |
-| `agent-kit/` | `@unitary/agent-kit`: tools that let an AI agent rent GPUs by itself (OpenAI, Anthropic and Vercel AI SDK formats), with spending limits and a small agent loop. 16 tests. |
+| `agent/` | `@unitary/agent`, the `unitary-agent` command: an AI agent in the terminal. Paste an API key, pick an agent, set a budget; it finds the best GPU the budget covers, asks for approval and rents it. 11 tests. |
+| `agent-kit/` | `@unitary/agent-kit`: tools that let an AI agent rent GPUs by itself (OpenAI, Anthropic and Vercel AI SDK formats), with spending limits and a small agent loop. 17 tests. |
 | `deploy/backend/` | Cloudflare Containers setup for the backend (Worker, Dockerfile, secrets upload). |
 | `web/` | Landing page and the app at `/app` (Next.js 16): wallet connect, deposits with Review, rent, jobs, API keys, earn. |
 

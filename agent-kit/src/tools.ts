@@ -260,6 +260,42 @@ export function createUnitaryTools(opts: KitOptions = {}): Kit {
       },
     },
     {
+      name: "unitary_best_gpu_for_budget",
+      description:
+        "The strongest GPUs a budget can pay for, for a given time: every free machine whose full cost fits, most GPU memory first, then cheapest. Use this to choose what to rent when the user gives a budget. Free to call.",
+      readOnly: true,
+      parameters: {
+        type: "object",
+        properties: {
+          budget_usd: { type: "number", description: "The most to spend on this rental, in US dollars." },
+          minutes: { type: "number", description: "How long the machine is needed, in minutes." },
+          min_vram_gb: GPU_ARGS.min_vram_gb,
+          template: { type: "string", description: "Only machines that can run this one-click setup: jupyter, comfyui or llm." },
+          limit: { type: "number", description: "How many to return. Default 5." },
+        },
+        required: ["budget_usd", "minutes"],
+        additionalProperties: false,
+      },
+      execute: async (a) => {
+        const budget = required(num(a, "budget_usd"), "budget_usd");
+        const minutes = minutesOf(a, 43_200);
+        const templateId = str(a, "template");
+        const tpl = templateId ? (await templates()).find((t) => t.id === templateId) : undefined;
+        if (templateId && !tpl) throw new ToolError(`no template "${templateId}"; call unitary_list_templates`);
+        const seen = new Set<string>();
+        const fits = filterListings(await listings(), { minVramGb: num(a, "min_vram_gb") })
+          .filter((l) => !tpl || templateFits(tpl, l))
+          .map((l) => ({ l, costCC: Number(l.ccPerMinute) * minutes }))
+          .filter((x) => x.costCC * USD_PER_CC <= budget + 1e-9)
+          // cheapest first already, so the first of each GPU name is its best price
+          .filter((x) => (seen.has(x.l.gpu) ? false : (seen.add(x.l.gpu), true)))
+          .sort((x, y) => (y.l.vramGb ?? 0) - (x.l.vramGb ?? 0) || x.costCC - y.costCC);
+        const limit = Math.max(1, Math.min(20, num(a, "limit") ?? 5));
+        if (!fits.length) return { count: 0, gpus: [], note: `nothing free fits $${budget} for ${minutes} minutes; try fewer minutes or a larger budget` };
+        return { count: fits.length, gpus: fits.slice(0, limit).map((x) => ({ ...gpuView(x.l), minutes, cost_cc: round(x.costCC, 2), cost_usd: round(x.costCC * USD_PER_CC) })) };
+      },
+    },
+    {
       name: "unitary_quote",
       description: "Exact cost of renting a GPU for a number of minutes, before spending anything. Free to call.",
       readOnly: true,
@@ -455,7 +491,7 @@ export function createUnitaryTools(opts: KitOptions = {}): Kit {
   };
 }
 
-const NO_WALLET = new Set(["unitary_list_gpus", "unitary_quote", "unitary_list_templates", "unitary_list_ai_models"]);
+const NO_WALLET = new Set(["unitary_list_gpus", "unitary_best_gpu_for_budget", "unitary_quote", "unitary_list_templates", "unitary_list_ai_models"]);
 
 const jobView = (j: JobView) => ({
   job_id: j.jobId,

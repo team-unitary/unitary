@@ -1,0 +1,52 @@
+{
+  "name": "@unitary/agent",
+  "version": "0.1.0",
+  "description": "An AI agent in your terminal that finds, rents and sets up GPUs on Unitary for you. Paste your API key, pick an agent, set a budget.",
+  "type": "module",
+  "bin": {
+    "unitary-agent": "./dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "viem": "^2.58.14"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@unitary/agent-kit": "*",
+    "@unitary/sdk": "*",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "ai-agent",
+    "terminal",
+    "tui",
+    "gpu",
+    "gpu-rental",
+    "cloud-gpu",
+    "llm",
+    "cli",
+    "unitary",
+    "robinhood-chain"
+  ],
+  "homepage": "https://unitary.cloud",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/team-unitary/agent.git"
+  },
+  "bugs": {
+    "url": "https://github.com/team-unitary/agent/issues"
+  },
+  "license": "UNLICENSED"
+}
