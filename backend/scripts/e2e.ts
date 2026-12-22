@@ -929,81 +929,100 @@ try {
     });
   });
 
-  await step("pay later: stake UNTR -> borrow credits -> pay in UNTR -> an unpaid loan is closed from the stake", async () => {
-    type State = { enabled: boolean; stakedUntr: string; lineUsd: string; availableCredits: string; blocked: boolean; loan: null | { owedUsd: string; credits: string; dueAt: number } };
-    type Terms = { credits: string; feeUsd: string; owedUsd: string; args: [string, string, string, string, string, `0x${string}`] };
-    type Repay = { untr: string; args: [string, boolean, string, `0x${string}`] };
+  await step("pay later: deposit UNTR -> rent with no credits -> pay only what was used -> cashback -> unpaid balance closed from the deposit", async () => {
+    type State = { enabled: boolean; stakedUntr: string; limitUsd: string; availableCredits: string; owedUsd: string; owedUsdgWei: string; runningUsd: string; dueAt: number; blocked: boolean };
+    type Line = { args: [string, string, `0x${string}`] };
+    type Repay = { untr: string; args: [string, string, boolean, string, `0x${string}`] };
+    type Job = { jobId: string; status: string; viaPayLater?: boolean; settledMinutes: number };
     const me = user.account.address;
     const PL = C.PayLater;
     const bonusOf = async () => (await pub.readContract({ address: C.BonusLedger, abi: ABI.BonusLedger, functionName: "available", args: [me] })) as bigint;
     const untrOf = async (a: Address) => (await pub.readContract({ address: C.UNTR, abi: ABI.ERC20, functionName: "balanceOf", args: [a] })) as bigint;
     const state = async () => (await api<State>("/v1/paylater", { token })).body;
-    const borrowArgs = (t: Terms) => [BigInt(t.args[0]), BigInt(t.args[1]), BigInt(t.args[2]), BigInt(t.args[3]), BigInt(t.args[4]), t.args[5]];
+    const line = (credits: number) => api<Line & { error?: string }>("/v1/paylater/line", { method: "POST", body: { credits }, token });
     const mintAbi = parseAbi(["function mint(address to, uint256 amount)"]);
+    /** Rent `mins` minutes on pay later, let it run, stop it, and wait until what it used is on the tab. */
+    const rentAndStop = async (mins: number) => {
+      const spec = await api<{ specRef: string }>("/v1/specs", { token, body: { kind: "gpu", listingId: gpuListing, sshPublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE2e e2e" } });
+      assert.equal(spec.status, 200, JSON.stringify(spec.body));
+      const l = await line(mins * 5);
+      assert.equal(l.status, 200, JSON.stringify(l.body));
+      await send(user, PL, ABI.PayLater, "rent", [gpuListing, BigInt(mins), spec.body.specRef, BigInt(l.body.args[0]), BigInt(l.body.args[1]), l.body.args[2]]);
+      const job = await until("pay-later job running", async () => {
+        const j = await api<Job[]>("/v1/jobs", { token });
+        return j.body.find((x) => x.status === "running" && x.viaPayLater);
+      });
+      await sleep(2500);
+      assert.equal((await api(`/v1/jobs/${job.jobId}/stop`, { token, method: "POST", body: {} })).status, 200);
+      const closed = await until("pay-later job closed", async () => {
+        const j = await api<Job>(`/v1/jobs/${job.jobId}`, { token });
+        return j.body.status === "closed" && j.body;
+      });
+      await until("used minutes booked as debt", async () => (await pub.readContract({ address: PL, abi: ABI.PayLater, functionName: "collected", args: [BigInt(job.jobId)] })) as boolean);
+      return closed;
+    };
 
     assert.equal((await api<{ payLater: boolean }>("/v1/config")).body.payLater, true);
     assert.equal((await api("/v1/paylater")).status, 401);
-    // No stake, no line.
-    const none = await api<{ error: string }>("/v1/paylater/borrow-quote", { method: "POST", body: { credits: 1000, days: 7 }, token });
-    assert.equal(none.status, 400, JSON.stringify(none.body));
+    assert.equal((await line(100)).status, 400, "no deposit, no rental");
 
-    // 100,000 UNTR at $0.001 is $100; a quarter of that is the line: $25, or 2500 credits.
+    // 100,000 UNTR at $0.001 is $100; a quarter of that is the limit: $25, or 2500 credits.
     await send(user, C.UNTR, mintAbi, "mint", [me, parseUnits("150000", 18)]);
+    await send(user, C.USDG, mintAbi, "mint", [me, parseUnits("100", 6)]);
     await send(user, C.UNTR, ABI.ERC20, "approve", [PL, parseUnits("150000", 18)]);
+    await send(user, C.USDG, ABI.ERC20, "approve", [PL, parseUnits("100", 6)]);
     await send(user, PL, ABI.PayLater, "stake", [parseUnits("100000", 18)]);
     const s1 = await state();
     assert.equal(s1.enabled, true);
-    assert.equal(Number(s1.stakedUntr), 100_000);
-    assert.equal(Number(s1.lineUsd), 25);
-    assert.equal(s1.availableCredits, "2500");
-    const over = await api<{ error: string }>("/v1/paylater/borrow-quote", { method: "POST", body: { credits: 2600, days: 7 }, token });
+    assert.equal(Number(s1.limitUsd), 25);
+    assert.equal(Number(s1.availableCredits), 2500);
+    const over = await line(2600);
     assert.equal(over.status, 400);
-    assert.match(String(over.body.error ?? JSON.stringify(over.body)), /backs up to/);
+    assert.match(String(over.body.error ?? JSON.stringify(over.body)), /backs/);
 
-    // Borrow $20 for 15 days: 2000 bonus credits arrive, the fee is 1% per 30 days = $0.10.
-    const before = await bonusOf();
-    const q = await api<Terms>("/v1/paylater/borrow-quote", { method: "POST", body: { credits: 2000, days: 15 }, token });
-    assert.equal(q.status, 200, JSON.stringify(q.body));
-    assert.equal(Number(q.body.feeUsd), 0.1);
-    await send(user, PL, ABI.PayLater, "borrow", borrowArgs(q.body));
-    assert.equal((await bonusOf()) - before, CC(2000));
+    // Rent 200 minutes ($10 locked) without spending one credit of the wallet's own.
+    const cc0 = await ccOf(me);
+    const b0 = await bonusOf();
+    const job = await rentAndStop(200);
+    assert.equal(await ccOf(me), cc0, "the wallet's own credits are untouched");
+    assert.equal(await bonusOf(), b0, "and so are its bonus credits");
+    assert.ok(job.settledMinutes >= 2 && job.settledMinutes < 200, `billed ${job.settledMinutes} min`);
     const s2 = await state();
-    assert.equal(Number(s2.loan?.owedUsd), 20.1);
-    assert.equal(s2.availableCredits, "0");
-    // The same terms cannot be used again, and a second loan is refused before anyone signs.
-    const again = await api("/v1/paylater/borrow-quote", { method: "POST", body: { credits: 100, days: 7 }, token });
-    assert.equal(again.status, 400);
+    assert.equal(Number(s2.runningUsd), 0);
+    assert.equal(Number(s2.owedUsd), (job.settledMinutes * 5) / 100, "only the minutes used are owed");
+    assert.ok(s2.dueAt > 0);
 
-    // Pay it back in UNTR from the stake: about $20.10 of UNTR (plus the 1% cushion) goes to the treasury.
+    // Pay part in USDG: 5% of what was paid comes back as bonus credit.
+    const owed = BigInt(s2.owedUsdgWei);
+    const part = owed / 2n;
+    await send(user, PL, ABI.PayLater, "repay", [me, part]);
+    assert.equal((await bonusOf()) - b0, (part * 10n ** 14n * 500n) / 10_000n);
+    // Pay the rest in UNTR from the deposit.
     const treasury = app.ctx.chain.deployment.roles!.treasury as Address;
-    const tBefore = await untrOf(treasury);
+    const t0 = await untrOf(treasury);
     const r = await api<Repay>("/v1/paylater/repay-untr-quote", { method: "POST", body: { fromStake: true }, token });
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.ok(Number(r.body.untr) >= 20_100 && Number(r.body.untr) <= 20_600, `UNTR to pay ${r.body.untr}`);
-    await send(user, PL, ABI.PayLater, "repayWithUntr", [BigInt(r.body.args[0]), r.body.args[1], BigInt(r.body.args[2]), r.body.args[3]]);
-    assert.equal((await untrOf(treasury)) - tBefore, BigInt(r.body.args[0]));
+    await send(user, PL, ABI.PayLater, "repayWithUntr", [BigInt(r.body.args[0]), BigInt(r.body.args[1]), r.body.args[2], BigInt(r.body.args[3]), r.body.args[4]]);
+    assert.equal((await untrOf(treasury)) - t0, BigInt(r.body.args[1]));
     const s3 = await state();
-    assert.equal(s3.loan, null);
-    assert.ok(Number(s3.stakedUntr) < 80_000 && Number(s3.stakedUntr) > 79_000);
-    await until("the repaid loan is followed", async () => (await app.ctx.db.one("SELECT 1 FROM paylater_loans WHERE wallet = $1 AND status = 'repaid'", [U])) ?? false);
+    assert.equal(Number(s3.owedUsd), 0);
+    assert.equal(s3.dueAt, 0);
+    assert.equal((await bonusOf()) - b0, (owed * 10n ** 14n * 500n) / 10_000n, "5% cashback on everything paid on time");
 
-    // A second loan that is never paid. Move the chain's clock, and the worker's view of the due date, past the grace period.
-    const q2 = await api<Terms>("/v1/paylater/borrow-quote", { method: "POST", body: { credits: 1000, days: 1 }, token });
-    assert.equal(q2.status, 200, JSON.stringify(q2.body));
-    await send(user, PL, ABI.PayLater, "borrow", borrowArgs(q2.body));
-    await until("the open loan is followed", async () => (await app.ctx.db.one("SELECT 1 FROM paylater_loans WHERE wallet = $1 AND status = 'open'", [U])) ?? false);
-    const stakeBefore = Number((await state()).stakedUntr);
-    await rpc("evm_increaseTime", [5 * 86_400]);
+    // A second rental that is never paid. Move the chain's clock, and the worker's view of the due date, past the grace period.
+    await rentAndStop(100);
+    await until("the balance is followed", async () => (await app.ctx.db.one("SELECT 1 FROM paylater_accounts WHERE wallet = $1 AND debt > 0", [U])) ?? false);
+    const before = await state();
+    await rpc("evm_increaseTime", [18 * 86_400]);
     await rpc("evm_mine");
-    await app.ctx.db.query("UPDATE paylater_loans SET due_at = now() - interval '5 days' WHERE wallet = $1 AND status = 'open'", [U]);
-    await until("the unpaid loan is closed from the stake", async () => (await app.ctx.db.one("SELECT 1 FROM paylater_loans WHERE wallet = $1 AND status = 'seized'", [U])) ?? false);
+    await app.ctx.db.query("UPDATE paylater_accounts SET due_at = now() - interval '5 days' WHERE wallet = $1", [U]);
+    await until("the unpaid balance is closed from the deposit", async () => (await state()).owedUsd === "0" || Number((await state()).owedUsd) === 0);
     const s4 = await state();
-    assert.equal(s4.loan, null);
     assert.equal(s4.blocked, false);
-    // Owed $10.0034 plus the 10% late charge is about $11, so about 11,000 UNTR (plus the cushion) left the stake.
-    const taken = stakeBefore - Number(s4.stakedUntr);
-    assert.ok(taken >= 11_000 && taken <= 11_300, `UNTR taken ${taken}`);
-    // What is left of the stake can be unstaked.
+    // Owed plus the 10% late charge, at $0.001 per UNTR (plus the 1% cushion), left the deposit.
+    const taken = Number(before.stakedUntr) - Number(s4.stakedUntr);
+    const want = Number(before.owedUsd) * 1.1 * 1000;
+    assert.ok(taken >= want && taken <= want * 1.03 + 1, `UNTR taken ${taken}, expected about ${want}`);
     await send(user, PL, ABI.PayLater, "unstake", [parseUnits(s4.stakedUntr, 18)]);
     assert.equal(Number((await state()).stakedUntr), 0);
   });

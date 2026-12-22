@@ -337,6 +337,8 @@ export async function meterOnce(ctx: Ctx) {
 async function tryRenew(ctx: Ctx, j: JobRow, units?: number): Promise<boolean> {
   const mins = BigInt(units ?? ctx.cfg.RENEW_BLOCK_MINUTES);
   const need = BigInt(j.rate_cc_per_minute) * mins;
+  // Rented on pay later: more time needs the owner's own signed limit, so it is never renewed for them.
+  if ((j as JobRow & { via_paylater?: boolean }).via_paylater) return false;
   if ((j as JobRow & { via_agent?: boolean }).via_agent) {
     // Rented by the owner's agent: more time comes from the same spending limit, through AgentVault.
     const limit = await ctx.chain.read<bigint>("AgentVault", "balanceOf", [j.wallet]);

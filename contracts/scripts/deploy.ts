@@ -65,7 +65,7 @@ const params = isDev
       // Task rewards, funded with mock USDG. Its claim signer is its own dev account, like every other role.
       taskRewards: { claimSigner: wallets[7].account.address as Address, limits: { maxPerClaimUsdg: 25n, dailyCapUsdg: 1_000n, totalCapUsdg: 100_000n }, devFundUsdg: 100_000n },
       // Pay later, with a mock UNTR token. Its terms signer is dev account #8.
-      payLater: { termsSigner: wallets[8].account.address as Address, limits: { minUsd: 1n, maxUsd: 500n, maxOutstandingUsd: 10_000n, maxFeeBps: 1000, maxDays: 30n, minUntrPerUsd: 1_000n } },
+      payLater: { termsSigner: wallets[8].account.address as Address, limits: { maxLineUsd: 500n, maxOutstandingUsd: 10_000n, termDays: 14n, cashbackBps: 500, minUntrPerUsd: 1_000n } },
     }
   : {
       admin: deployer, // hand admin to the multisig afterwards with scripts/handover.ts

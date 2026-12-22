@@ -5,7 +5,7 @@ import { SecretBox } from "./crypto.ts";
 import { buildProviders, every, makeLogger, type Ctx } from "./context.ts";
 import { buildServer } from "./api/server.ts";
 import { indexOnce } from "./services/indexer.ts";
-import { meterOnce, orchestrateOnce } from "./services/jobs.ts";
+import { meterOnce, orchestrateOnce, requestStop } from "./services/jobs.ts";
 import { syncListings } from "./services/listings.ts";
 import { retryFailedBonuses } from "./services/bonus.ts";
 import { payLaterOnce } from "./services/paylater.ts";
@@ -83,7 +83,7 @@ export async function startApp(opts: { cfg?: Config; workers?: boolean } = {}): 
     stops.push(every(ctx, "orchestrator", cfg.ORCHESTRATOR_INTERVAL_MS, () => orchestrateOnce(ctx)));
     stops.push(every(ctx, "meter", cfg.METER_INTERVAL_MS, () => meterOnce(ctx)));
     stops.push(every(ctx, "bonus-retry", 5 * 60_000, () => retryFailedBonuses(ctx)));
-    stops.push(every(ctx, "paylater", cfg.PAYLATER_INTERVAL_MS, () => payLaterOnce(ctx)));
+    stops.push(every(ctx, "paylater", cfg.PAYLATER_INTERVAL_MS, () => payLaterOnce(ctx, (wallet, jobId) => requestStop(ctx, wallet, jobId))));
     stops.push(every(ctx, "key-revalidate", 3600_000, () => revalidateKeys(ctx)));
     stops.push(every(ctx, "nodes", 60_000, () => nodeMaintenance(ctx)));
     if (aiEnabled(ctx)) {

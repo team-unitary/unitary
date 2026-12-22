@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { formatUnits, isAddress, keccak256, parseUnits, toHex, type Address, type Hex } from "viem";
-import { BRAND, CC_USES } from "@/lib/site";
+import { BRAND, CC_USES, TOKEN } from "@/lib/site";
 import { LangSwitch, useLocale, useLocalePath, useT } from "@/lib/i18n";
 import { L, type Loc, type Translate } from "@/lib/locale";
 import { haptic } from "@/components/ui/Button";
@@ -40,7 +40,7 @@ import { CliLogin } from "./CliLogin";
 import { AutomationsTab } from "./Automations";
 import { detectGpu, matchGpu, type DetectedGpu } from "@/lib/gpu-detect";
 import { CreditHistory } from "./CreditHistory";
-import { PayLaterTab } from "./PayLater";
+import { PAY_LATER_ABI, PayLaterTab } from "./PayLater";
 import { TasksTab } from "./Tasks";
 import { Deposit } from "./Deposit";
 import { TokenLogo } from "./TokenLogo";
@@ -318,7 +318,7 @@ function AppBody({ cfg, cfgErr, w }: { cfg?: AppConfig; cfgErr?: boolean; w?: Wa
           <AnimatePresence mode="wait">
             <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }} className="mt-4 md:mt-6">
               {tab === "credits" && <CreditsTab s={s} bal={bal} onChange={refresh} focusSend={sendFocus} onSendFocused={() => setSendFocus(false)} />}
-              {tab === "rent" && <RentTab s={s} listings={listings} spendable={spendable} onRented={() => { void refresh(); setTab("gpus"); }} />}
+              {tab === "rent" && <RentTab s={s} listings={listings} spendable={spendable} onRented={() => { void refresh(); setTab("gpus"); }} onPayLater={() => pick("later")} />}
               {tab === "gpus" && <MyGpusTab s={s} onChange={refresh} onRent={() => pick("rent")} />}
               {tab === "ai" && <AiModelsTab s={s} onChange={refresh} />}
               {tab === "auto" && <AutomationsTab s={s} onChange={refresh} onGoAi={() => pick("ai")} onGoGpus={() => pick("gpus")} />}
@@ -678,7 +678,7 @@ const GPU_SOURCES = [
   ["community", L("Community", "社区")],
 ] as const;
 
-function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: Listing[]; spendable?: number; onRented: () => void }) {
+function RentTab({ s, listings, spendable, onRented, onPayLater }: { s: Session; listings?: Listing[]; spendable?: number; onRented: () => void; onPayLater: () => void }) {
   const t = useT();
   const sortOptions = GPU_SORT_KEYS.map((value) => ({ value, label: t(GPU_SORTS[value].label) }));
   const [sel, setSel] = useState<Listing>();
@@ -688,6 +688,16 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
   const [ssh, setSsh] = useState("");
   const [keyId, setKeyId] = useState("");
   const [autoRenew, setAutoRenew] = useState(false);
+  // Pay later: rent against a UNTR deposit, with no credits. `later` holds how many credits the deposit backs now.
+  const [payLater, setPayLater] = useState(false);
+  const [later, setLater] = useState<{ credits: number; staked: number }>();
+  const canPayLater = !!s.cfg.payLater && !!s.cfg.contracts.PayLater;
+  useEffect(() => {
+    if (!canPayLater) return;
+    api<{ availableCredits: string; stakedUntr: string }>("/v1/paylater")
+      .then((d) => setLater({ credits: Number(d.availableCredits), staked: Number(d.stakedUntr) }))
+      .catch(() => setLater(undefined));
+  }, [canPayLater, s.address]);
   const [keys, setKeys] = useState<Array<{ id: string; provider: string; last4: string; status: string }>>([]);
   const [quote, setQuote] = useState<{ cost: string; fromBonus: string; fromCredits: string; costWei: string }>();
   const [filter, setFilter] = useState<"all" | "provider" | "community">("all");
@@ -762,6 +772,15 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
             },
       });
       const q = await api<{ costWei: string }>("/v1/quote", { body: { listingId: sel.listingId, minutes } });
+      if (payLater) {
+        // No credits move: PayLater opens the job against the UNTR deposit, inside a limit the backend signs.
+        const credits = Number((BigInt(q.costWei) + 10n ** 18n - 1n) / 10n ** 18n);
+        const line = await api<{ args: [string, string, Hex] }>("/v1/paylater/line", { body: { credits } });
+        const r = await send(s, s.cfg.contracts.PayLater, PAY_LATER_ABI, "rent", [sel.listingId, BigInt(minutes), spec.specRef, BigInt(line.args[0]), BigInt(line.args[1]), line.args[2]]);
+        const jobId = jobIdFrom(r.logs);
+        onRented();
+        return t(<>Job #{jobId} opened on pay later. You pay only for the minutes it runs.</>, <>任务 #{jobId} 已通过先用后付创建，只需为实际使用的分钟付费。</>);
+      }
       // Approve enough for this job plus auto-renew top-ups.
       const need = BigInt(q.costWei) * (autoRenew ? 4n : 1n);
       await ensureAllowance(s, s.cfg.contracts.ComputeCredit, spec.escrow, need);
@@ -965,7 +984,39 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
             {t("Auto-renew from my credits when time runs low", "时间快用完时，自动用我的积分续费")}
           </label>
 
-          {quote && (
+          {canPayLater && (
+            <div className="grid grid-cols-2 gap-1.5 rounded-[14px] bg-white/[0.03] p-1.5" role="radiogroup" aria-label={t("How to pay", "支付方式")}>
+              {([false, true] as const).map((v) => (
+                <button
+                  key={String(v)}
+                  type="button"
+                  role="radio"
+                  aria-checked={payLater === v}
+                  onClick={() => setPayLater(v)}
+                  className={clsx("h-10 rounded-[10px] px-3 text-[13.5px] transition-colors", payLater === v ? "bg-white/[0.14] text-fg" : "text-muted hover:text-fg")}
+                >
+                  {v ? t(`Pay later (${TOKEN.symbol} deposit)`, `先用后付（${TOKEN.symbol} 抵押）`) : t("Pay with credits", "用积分支付")}
+                </button>
+              ))}
+            </div>
+          )}
+          {quote && payLater && (
+            <div className="space-y-1.5 rounded-[14px] bg-white/[0.03] px-4 py-3 text-[14px]">
+              <Row k={t("Reserved against your deposit", "从抵押额度中预留")} v={`${num(quote.cost)} ${BRAND.credit} · ≈ ${usd(quote.cost)}`} strong />
+              <Row k={t("You pay now", "现在支付")} v={usd(0)} />
+              <Row k={t("You pay later", "之后支付")} v={t("only the minutes used", "仅实际使用的分钟")} />
+              {later && <Row k={t("Your deposit backs", "你的抵押可支持")} v={`${num(later.credits)} ${BRAND.credit}`} />}
+            </div>
+          )}
+          {payLater && later && (!quote || Number(quote.cost) > later.credits) && (
+            <Notice kind="info">
+              {later.staked <= 0
+                ? t(`Deposit ${TOKEN.symbol} first: it backs what you rent on pay later. `, `请先存入 ${TOKEN.symbol}：它为先用后付的租用提供担保。`)
+                : t(`Your ${TOKEN.symbol} deposit does not back this much right now. Pick fewer hours, deposit more, or pay what you owe. `, `你的 ${TOKEN.symbol} 抵押目前不足以支持这次租用。请减少时长、增加抵押或先还款。`)}
+              <button type="button" onClick={onPayLater} className="underline decoration-dotted underline-offset-4 hover:text-fg">{t("Open Pay later", "打开先用后付")}</button>
+            </Notice>
+          )}
+          {quote && !payLater && (
             <div className="space-y-1.5 rounded-[14px] bg-white/[0.03] px-4 py-3 text-[14px]">
               <Row k={t("Total", "合计")} v={`${num(quote.cost)} ${BRAND.credit} · ≈ ${usd(quote.cost)}`} strong />
               <Row k={t("From bonus", "使用奖励积分")} v={`${num(quote.fromBonus)} ${BRAND.credit}`} />
@@ -975,7 +1026,7 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
               )}
             </div>
           )}
-          {quote && spendable !== undefined && Number(quote.cost) > spendable && (
+          {quote && !payLater && spendable !== undefined && Number(quote.cost) > spendable && (
             <Notice kind="info">
               {t(
                 `You need ${num(Number(quote.cost) - spendable)} more ${BRAND.credit} for this. Buy some in Credits, have someone send it to this wallet, or pick fewer hours.`,
@@ -985,8 +1036,8 @@ function RentTab({ s, listings, spendable, onRented }: { s: Session; listings?: 
           )}
           <TemplateNote id={tpl ? tpl.id : ""} />
           {sel && selBlocked && <Notice kind="info">{t(`${sel.gpu} cannot run this: ${selBlocked}. Pick another GPU from the list.`, `${sel.gpu} 无法运行：${selBlocked}。请从列表中换一台 GPU。`)}</Notice>}
-          <Btn onClick={rent} busy={a.busy === "rent"} disabled={!sel || !!selBlocked || (!!quote && spendable !== undefined && Number(quote.cost) > spendable)} className="w-full">
-            {tpl ? t(`Start ${templateName(tpl.id, t)}`, `启动 ${templateName(tpl.id, t)}`) : t("Rent now", "立即租用")}
+          <Btn onClick={rent} busy={a.busy === "rent"} disabled={!sel || !!selBlocked || (!!quote && (payLater ? !later || Number(quote.cost) > later.credits : spendable !== undefined && Number(quote.cost) > spendable))} className="w-full">
+            {payLater ? t("Rent now, pay later", "立即租用，稍后付款") : tpl ? t(`Start ${templateName(tpl.id, t)}`, `启动 ${templateName(tpl.id, t)}`) : t("Rent now", "立即租用")}
           </Btn>
           {a.msg && <Notice kind={a.msg.kind}>{a.msg.text}</Notice>}
         </div>

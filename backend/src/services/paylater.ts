@@ -1,13 +1,15 @@
 /**
- * Pay later: borrow compute credits against staked UNTR (PayLater contract).
+ * Pay later: rent against deposited UNTR and pay afterwards (PayLater contract).
  *
- * A wallet stakes UNTR in the contract. Its credit line is a share (PAYLATER_LTV_BPS) of what the stake is worth,
- * valued the careful way UNTR deposits are: the lower of what it would sell for now and its value at the median pool
- * price. The backend signs the terms of a loan; the wallet sends them to the contract, which grants bonus credits
- * (compute only) and records the debt. The loan is paid back in USDG, or in UNTR at a signed price. A loan that is
- * still open three days after its due date is closed by taking UNTR from the stake, with a late charge.
+ * A wallet deposits UNTR in the contract and rents GPUs straight from it, with no credits of its own: the contract
+ * opens the job in JobEscrow and pays with bonus credit it grants itself. When a rental ends, what it used becomes
+ * the wallet's debt. The wallet pays in USDG, or in UNTR at a signed price, and gets a cashback in bonus credit when
+ * it pays before the due date. A debt still open three days after its due date is closed by taking UNTR from the
+ * deposit, with a late charge.
  *
- * Signed terms are bounded onchain (see PayLater.sol), so a wrong price here cannot lend past the contract's caps.
+ * How much a deposit backs is a share (PAYLATER_LTV_BPS) of what it is worth, valued the careful way UNTR deposits
+ * are: the lower of what it would sell for now and its value at the median pool price. The backend signs that limit;
+ * the contract bounds it (see PayLater.sol), so a wrong price here cannot go past the contract's caps.
  */
 import { formatUnits, parseEventLogs, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -18,20 +20,20 @@ import { ethToUsdg } from "./payments.ts";
 import { valueUntr, UntrError } from "./untr.ts";
 
 const ONE = 10n ** 18n;
-const USDG_PER_CREDIT = 10_000n; // base units per whole credit: 1 credit = $0.01
+const CREDIT_PER_USDG_UNIT = 10n ** 14n; // credit wei per USDG base unit: 1 credit = $0.01
 const GRACE_SEC = 3 * 86_400;
 const CURSOR_KEY = "paylater.cursor";
 
 export class PayLaterError extends Error {}
 
-type Limits = { minPrincipal: bigint; maxPrincipal: bigint; maxOutstanding: bigint; maxFeeBps: number; maxTerm: bigint; minUntrPerUsdg: bigint };
-type Loan = { principal: bigint; fee: bigint; borrowedAt: bigint; dueAt: bigint };
+type Limits = { maxLine: bigint; maxOutstanding: bigint; term: bigint; cashbackBps: number; minUntrPerUsdg: bigint };
+type Account = { staked: bigint; debt: bigint; reserved: bigint; dueAt: bigint; nonce: bigint; blocked: boolean };
 
 export function payLaterConfigured(ctx: Ctx): boolean {
   const c = ctx.chain.deployment.contracts;
   return !!(c.PayLater && c.UNTR);
 }
-/** Lending is on when the contract is deployed, UNTR can be priced, and the terms signer key is set. */
+/** Renting on credit is on when the contract is deployed, UNTR can be priced, and the terms signer key is set. */
 export function payLaterEnabled(ctx: Ctx): boolean {
   return payLaterConfigured(ctx) && !!ctx.cfg.UNTR_QUOTE_SIGNER_PRIVATE_KEY && (!!ctx.chain.deployment.untr || ctx.cfg.PAYLATER_DEV_USD_PER_UNTR > 0);
 }
@@ -93,254 +95,243 @@ export async function untrForUsdg(ctx: Ctx, usdg: bigint, probe: bigint, max?: b
 }
 
 async function limits(ctx: Ctx): Promise<Limits> {
-  const l = await read<readonly [bigint, bigint, bigint, number, bigint, bigint] | Limits>(ctx, "limits");
-  if (Array.isArray(l)) return { minPrincipal: l[0], maxPrincipal: l[1], maxOutstanding: l[2], maxFeeBps: Number(l[3]), maxTerm: l[4], minUntrPerUsdg: l[5] };
+  const l = await read<readonly [bigint, bigint, bigint, number, bigint] | Limits>(ctx, "limits");
+  if (Array.isArray(l)) return { maxLine: l[0], maxOutstanding: l[1], term: l[2], cashbackBps: Number(l[3]), minUntrPerUsdg: l[4] };
   const o = l as Limits;
-  return { ...o, maxFeeBps: Number(o.maxFeeBps) };
+  return { ...o, cashbackBps: Number(o.cashbackBps) };
+}
+async function account(ctx: Ctx, wallet: Address): Promise<Account> {
+  const a = await read<readonly [bigint, bigint, bigint, bigint, bigint, boolean] | Account>(ctx, "accounts", [wallet]);
+  if (Array.isArray(a)) return { staked: a[0], debt: a[1], reserved: a[2], dueAt: BigInt(a[3]), nonce: BigInt(a[4]), blocked: a[5] };
+  const o = a as Account;
+  return { ...o, dueAt: BigInt(o.dueAt), nonce: BigInt(o.nonce) };
 }
 
 const usd = (v: bigint) => formatUnits(v, 6);
-const fee = (ctx: Ctx, principal: bigint, days: number) => (principal * BigInt(ctx.cfg.PAYLATER_FEE_BPS_PER_30D) * BigInt(days) + 299_999n) / 300_000n;
+/** Credits (wei) as USDG base units, rounded up like the contract does. */
+const toUsdg = (credits: bigint) => (credits + CREDIT_PER_USDG_UNIT - 1n) / CREDIT_PER_USDG_UNIT;
+const DOMAIN = (ctx: Ctx) => ({ name: "Unitary PayLater", version: "2", chainId: ctx.chain.deployment.chainId, verifyingContract: ctx.chain.addr("PayLater") });
 
-export type PayLaterState = Awaited<ReturnType<typeof payLaterState>>;
-
-/** Everything the app shows for one wallet: its stake, its line, its open loan, and the rules. */
-export async function payLaterState(ctx: Ctx, wallet: Address) {
-  const [staked, loan, blocked, l, outstanding, paused, grantCap, granted] = await Promise.all([
-    read<bigint>(ctx, "staked", [wallet]),
-    read<Loan>(ctx, "loanOf", [wallet]),
-    read<boolean>(ctx, "blocked", [wallet]),
-    limits(ctx),
-    read<bigint>(ctx, "outstanding"),
-    read<boolean>(ctx, "paused"),
-    ctx.chain.read<bigint>("BonusLedger", "dailyGrantCap"),
-    ctx.chain.read<bigint>("BonusLedger", "grantedOnDay", [BigInt(Math.floor(Date.now() / 86_400_000))]),
-  ]);
+/** The most `wallet` may owe right now (USDG units), from its deposit's value and every cap. */
+async function lineOf(ctx: Ctx, a: Account, l: Limits) {
   let stakeValue = 0n;
   let priceNote: string | undefined;
   try {
-    stakeValue = await untrValueUsdg(ctx, staked);
+    stakeValue = await untrValueUsdg(ctx, a.staked);
   } catch (e) {
     if (!(e instanceof PayLaterError)) throw e;
     priceNote = e.message;
   }
-  const line = (stakeValue * BigInt(ctx.cfg.PAYLATER_LTV_BPS)) / 10_000n;
-  const open = loan.principal > 0n;
-  const room = l.maxOutstanding > outstanding ? l.maxOutstanding - outstanding : 0n;
-  const byFloor = l.minUntrPerUsdg > 0n ? (staked * 1_000_000n) / l.minUntrPerUsdg : line;
-  const grantRoom = ((grantCap > granted ? grantCap - granted : 0n) * USDG_PER_CREDIT) / ONE;
-  let available = [line, l.maxPrincipal, room, byFloor, grantRoom].reduce((a, b) => (b < a ? b : a));
-  if (open || blocked || paused || !payLaterEnabled(ctx) || available < l.minPrincipal) available = 0n;
-  const now = await chainNow(ctx);
+  const byValue = (stakeValue * BigInt(ctx.cfg.PAYLATER_LTV_BPS)) / 10_000n;
+  const byFloor = (a.staked * 1_000_000n) / l.minUntrPerUsdg;
+  const line = [byValue, byFloor, l.maxLine].reduce((x, y) => (y < x ? y : x));
+  return { stakeValue, line, priceNote };
+}
+
+export type PayLaterState = Awaited<ReturnType<typeof payLaterState>>;
+
+/** Everything the app shows for one wallet: its deposit, its limit, what it owes, and the rules. */
+export async function payLaterState(ctx: Ctx, wallet: Address) {
+  const [a, l, outstanding, paused, now] = await Promise.all([account(ctx, wallet), limits(ctx), read<bigint>(ctx, "outstanding"), read<boolean>(ctx, "paused"), chainNow(ctx)]);
+  const { stakeValue, line, priceNote } = await lineOf(ctx, a, l);
+  const used = toUsdg(a.debt + a.reserved);
+  const room = l.maxOutstanding > toUsdg(outstanding) ? l.maxOutstanding - toUsdg(outstanding) : 0n;
+  const overdue = a.debt > 0n && a.dueAt > 0n && now > Number(a.dueAt);
+  let available = line > used ? line - used : 0n;
+  if (available > room) available = room;
+  if (a.blocked || overdue || paused || !payLaterEnabled(ctx)) available = 0n;
   return {
-    enabled: payLaterEnabled(ctx) && !paused && l.maxPrincipal > 0n,
+    enabled: payLaterEnabled(ctx) && !paused,
     contract: ctx.chain.addr("PayLater"),
-    untr: ctx.chain.deployment.contracts.UNTR,
-    stakedUntr: formatUnits(staked, 18),
+    untr: ctx.chain.deployment.contracts.UNTR as Address,
+    stakedUntr: formatUnits(a.staked, 18),
     stakeValueUsd: usd(stakeValue),
-    lineUsd: usd(line),
+    limitUsd: usd(line),
     availableUsd: usd(available),
-    availableCredits: String(available / USDG_PER_CREDIT),
-    blocked,
+    availableCredits: formatUnits(available * CREDIT_PER_USDG_UNIT, 18),
+    owedUsd: usd(toUsdg(a.debt)),
+    owedUsdgWei: toUsdg(a.debt).toString(),
+    runningUsd: usd(toUsdg(a.reserved)),
+    dueAt: Number(a.dueAt),
+    seizableAt: a.dueAt > 0n ? Number(a.dueAt) + GRACE_SEC : 0,
+    overdue,
+    blocked: a.blocked,
     priceNote,
-    loan: open
-      ? {
-          principalUsd: usd(loan.principal),
-          feeUsd: usd(loan.fee),
-          owedUsd: usd(loan.principal + loan.fee),
-          owedUsdgWei: (loan.principal + loan.fee).toString(),
-          credits: String(loan.principal / USDG_PER_CREDIT),
-          borrowedAt: Number(loan.borrowedAt),
-          dueAt: Number(loan.dueAt),
-          seizableAt: Number(loan.dueAt) + GRACE_SEC,
-          overdue: now > Number(loan.dueAt),
-        }
-      : null,
-    rules: {
-      ltvBps: ctx.cfg.PAYLATER_LTV_BPS,
-      feeBpsPer30Days: ctx.cfg.PAYLATER_FEE_BPS_PER_30D,
-      lateBps: ctx.cfg.PAYLATER_LATE_BPS,
-      graceDays: GRACE_SEC / 86_400,
-      minUsd: usd(l.minPrincipal),
-      maxUsd: usd(l.maxPrincipal),
-      maxDays: Number(l.maxTerm / 86_400n),
-    },
+    rules: { ltvBps: ctx.cfg.PAYLATER_LTV_BPS, cashbackBps: l.cashbackBps, lateBps: ctx.cfg.PAYLATER_LATE_BPS, graceDays: GRACE_SEC / 86_400, termDays: Number(l.term) / 86_400, maxUsd: usd(l.maxLine) },
   };
 }
 
-/** Signed terms for a loan of `credits` whole credits over `days` days. The wallet sends `args` to PayLater.borrow. */
-export async function quoteBorrow(ctx: Ctx, wallet: Address, credits: number, days: number) {
+/**
+ * The signed limit a wallet sends with PayLater.rent or PayLater.topUp. `credits` is what the rental will lock
+ * (whole credits); it is refused here, with a reason, when it does not fit.
+ */
+export async function quoteLine(ctx: Ctx, wallet: Address, credits: number) {
   if (!payLaterEnabled(ctx)) throw new PayLaterError("Pay later is not available right now.");
+  const s = await payLaterState(ctx, wallet);
+  if (!s.enabled) throw new PayLaterError("Pay later is paused right now.");
+  if (s.blocked) throw new PayLaterError("This wallet has an unpaid debt on record and cannot rent on pay later.");
+  if (s.overdue) throw new PayLaterError("Your pay-later balance is past its due date. Pay it first, then rent again.");
+  if (s.priceNote && Number(s.limitUsd) === 0) throw new PayLaterError(s.priceNote);
+  if (Number(s.stakedUntr) === 0) throw new PayLaterError("Deposit UNTR first: it backs what you rent on pay later.");
+  if (credits > Number(s.availableCredits)) {
+    throw new PayLaterError(`This rental locks $${(credits / 100).toFixed(2)} and your deposit backs $${Number(s.availableUsd).toFixed(2)} more right now. Rent fewer minutes, deposit more UNTR, or pay what you owe.`);
+  }
   const signer = await termsSigner(ctx);
-  const [staked, loan, blocked, l, outstanding, paused, nonce] = await Promise.all([
-    read<bigint>(ctx, "staked", [wallet]),
-    read<Loan>(ctx, "loanOf", [wallet]),
-    read<boolean>(ctx, "blocked", [wallet]),
-    limits(ctx),
-    read<bigint>(ctx, "outstanding"),
-    read<boolean>(ctx, "paused"),
-    read<bigint>(ctx, "nonces", [wallet]),
-  ]);
-  if (paused || l.maxPrincipal === 0n) throw new PayLaterError("Pay later is paused right now.");
-  if (blocked) throw new PayLaterError("This wallet has an unpaid loan on record and cannot borrow. Contact support to clear it.");
-  if (loan.principal > 0n) throw new PayLaterError("You already have a loan open. Pay it back before borrowing again.");
-  if (staked === 0n) throw new PayLaterError("Stake UNTR first: your credit line comes from your stake.");
-  const principal = BigInt(Math.floor(credits)) * USDG_PER_CREDIT;
-  const maxDays = Number(l.maxTerm / 86_400n);
-  if (!(days >= 1) || days > maxDays) throw new PayLaterError(`Pick a term from 1 to ${maxDays} days.`);
-  if (principal < l.minPrincipal) throw new PayLaterError(`The smallest loan is $${usd(l.minPrincipal)} (${l.minPrincipal / USDG_PER_CREDIT} CC).`);
-  if (principal > l.maxPrincipal) throw new PayLaterError(`The largest loan is $${usd(l.maxPrincipal)} (${l.maxPrincipal / USDG_PER_CREDIT} CC) for now.`);
-  const room = l.maxOutstanding > outstanding ? l.maxOutstanding - outstanding : 0n;
-  if (principal > room) throw new PayLaterError(room < l.minPrincipal ? "The lending limit has been reached for now. Try again after some loans are paid back." : `Only $${usd(room)} can be lent right now. Borrow less.`);
-
-  const stakeValue = await untrValueUsdg(ctx, staked);
-  const line = (stakeValue * BigInt(ctx.cfg.PAYLATER_LTV_BPS)) / 10_000n;
-  if (principal > line) throw new PayLaterError(`Your stake backs up to $${usd(line)} (${line / USDG_PER_CREDIT} CC). Stake more UNTR or borrow less.`);
-  const floor = (principal * l.minUntrPerUsdg) / 1_000_000n;
-  if (staked < floor) throw new PayLaterError(`This loan needs at least ${Number(formatUnits(floor, 18)).toLocaleString("en-US", { maximumFractionDigits: 0 })} UNTR staked. Stake more UNTR or borrow less.`);
-  // The share of the stake this loan needs at today's price. The contract checks the stake is at least this.
-  let minStake = (staked * principal) / line;
-  if (minStake > staked) minStake = staked;
-
-  const f = fee(ctx, principal, days);
-  if (f * 10_000n > principal * BigInt(l.maxFeeBps)) throw new PayLaterError("The fee for this term is above the limit. Pick a shorter term.");
-  const now = await chainNow(ctx);
-  const dueAt = now + Math.floor(days) * 86_400;
-  const deadline = now + ctx.cfg.QUOTE_TTL_SEC;
-  const signature = await signer.signTypedData({
-    domain: { name: "Unitary PayLater", version: "1", chainId: ctx.chain.deployment.chainId, verifyingContract: ctx.chain.addr("PayLater") },
-    types: {
-      Borrow: [
-        { name: "user", type: "address" },
-        { name: "nonce", type: "uint256" },
-        { name: "principal", type: "uint256" },
-        { name: "fee", type: "uint256" },
-        { name: "minStake", type: "uint256" },
-        { name: "dueAt", type: "uint64" },
-        { name: "deadline", type: "uint256" },
-      ],
-    },
-    primaryType: "Borrow",
-    message: { user: wallet, nonce, principal, fee: f, minStake, dueAt: BigInt(dueAt), deadline: BigInt(deadline) },
-  });
-  ctx.log("paylater", "borrow terms signed", { wallet, principal: usd(principal), fee: usd(f), days });
-  return {
-    credits: String(principal / USDG_PER_CREDIT),
-    principalUsd: usd(principal),
-    feeUsd: usd(f),
-    owedUsd: usd(principal + f),
-    dueAt,
-    expiresAt: deadline,
-    args: [principal.toString(), f.toString(), minStake.toString(), String(dueAt), String(deadline), signature],
-  };
-}
-
-async function signSettle(ctx: Ctx, wallet: Address, untrAmount: bigint, kind: 0 | 1) {
-  const signer = await termsSigner(ctx);
-  const nonce = (await read<bigint>(ctx, "nonces", [wallet])) - 1n;
+  const [a, l] = await Promise.all([account(ctx, wallet), limits(ctx)]);
+  const { line } = await lineOf(ctx, a, l);
   const deadline = (await chainNow(ctx)) + ctx.cfg.QUOTE_TTL_SEC;
   const signature = await signer.signTypedData({
-    domain: { name: "Unitary PayLater", version: "1", chainId: ctx.chain.deployment.chainId, verifyingContract: ctx.chain.addr("PayLater") },
+    domain: DOMAIN(ctx),
+    types: { Line: [{ name: "user", type: "address" }, { name: "limit", type: "uint256" }, { name: "deadline", type: "uint256" }] },
+    primaryType: "Line",
+    message: { user: wallet, limit: line, deadline: BigInt(deadline) },
+  });
+  ctx.log("paylater", "limit signed", { wallet, limit: usd(line), credits });
+  return { limitUsd: usd(line), expiresAt: deadline, args: [line.toString(), String(deadline), signature] };
+}
+
+async function signSettle(ctx: Ctx, wallet: Address, nonce: bigint, usdgAmount: bigint, untrAmount: bigint, kind: 0 | 1) {
+  const signer = await termsSigner(ctx);
+  const deadline = (await chainNow(ctx)) + ctx.cfg.QUOTE_TTL_SEC;
+  const signature = await signer.signTypedData({
+    domain: DOMAIN(ctx),
     types: {
       Settle: [
         { name: "user", type: "address" },
         { name: "nonce", type: "uint256" },
+        { name: "usdgAmount", type: "uint256" },
         { name: "untrAmount", type: "uint256" },
         { name: "kind", type: "uint8" },
         { name: "deadline", type: "uint256" },
       ],
     },
     primaryType: "Settle",
-    message: { user: wallet, nonce, untrAmount, kind, deadline: BigInt(deadline) },
+    message: { user: wallet, nonce, usdgAmount, untrAmount, kind, deadline: BigInt(deadline) },
   });
   return { deadline, signature };
 }
 
-/** Signed terms to pay the wallet's loan in UNTR. The wallet sends `args` to PayLater.repayWithUntr. */
+/** Signed terms to pay everything the wallet owes in UNTR. The wallet sends `args` to PayLater.repayWithUntr. */
 export async function quoteRepayUntr(ctx: Ctx, wallet: Address, fromStake: boolean) {
   if (!payLaterEnabled(ctx)) throw new PayLaterError("Paying in UNTR is not available right now. You can pay in USDG.");
-  const [loan, staked] = await Promise.all([read<Loan>(ctx, "loanOf", [wallet]), read<bigint>(ctx, "staked", [wallet])]);
-  if (loan.principal === 0n) throw new PayLaterError("You have no loan to pay.");
-  const owed = loan.principal + loan.fee;
-  const untrAmount = await untrForUsdg(ctx, owed, staked);
-  if (fromStake && untrAmount > staked) throw new PayLaterError("Your stake is worth less than what you owe right now. Pay in USDG, or with UNTR from your wallet.");
-  const { deadline, signature } = await signSettle(ctx, wallet, untrAmount, 0);
+  const a = await account(ctx, wallet);
+  const owed = toUsdg(a.debt);
+  if (owed === 0n) throw new PayLaterError("You owe nothing right now.");
+  const untrAmount = await untrForUsdg(ctx, owed, a.staked);
+  if (fromStake && untrAmount > a.staked) throw new PayLaterError("Your deposit is worth less than what you owe right now. Pay in USDG, or with UNTR from your wallet.");
+  const { deadline, signature } = await signSettle(ctx, wallet, a.nonce, owed, untrAmount, 0);
   ctx.log("paylater", "repay terms signed", { wallet, owed: usd(owed), untr: formatUnits(untrAmount, 18), fromStake });
-  return { owedUsd: usd(owed), untr: formatUnits(untrAmount, 18), untrWei: untrAmount.toString(), fromStake, expiresAt: deadline, args: [untrAmount.toString(), fromStake, String(deadline), signature] };
+  return { owedUsd: usd(owed), untr: formatUnits(untrAmount, 18), untrWei: untrAmount.toString(), fromStake, expiresAt: deadline, args: [owed.toString(), untrAmount.toString(), fromStake, String(deadline), signature] };
 }
 
 // ---------------------------------------------------------------- worker
 
 type Decoded = { eventName: string; args: Record<string, unknown>; blockNumber: bigint };
 
-/** Follow PayLater's events into `paylater_loans`, so the worker knows which loans are open without scanning wallets. */
+/** Copy one wallet's onchain account into `paylater_accounts`, the worker's list of who owes what and when. */
+async function refresh(ctx: Ctx, wallet: string) {
+  const a = await account(ctx, wallet as Address);
+  await ctx.db.query(
+    `INSERT INTO paylater_accounts (wallet, staked, debt, reserved, due_at, blocked, updated_at)
+     VALUES ($1,$2,$3,$4,CASE WHEN $5::bigint = 0 THEN NULL ELSE to_timestamp($5::bigint) END,$6,now())
+     ON CONFLICT (wallet) DO UPDATE SET staked = EXCLUDED.staked, debt = EXCLUDED.debt, reserved = EXCLUDED.reserved,
+       reminded = paylater_accounts.reminded AND EXCLUDED.due_at IS NOT DISTINCT FROM paylater_accounts.due_at,
+       due_at = EXCLUDED.due_at, blocked = EXCLUDED.blocked, updated_at = now()`,
+    [wallet, a.staked.toString(), a.debt.toString(), a.reserved.toString(), a.dueAt.toString(), a.blocked],
+  );
+}
+
+/** Follow PayLater's events: every wallet that did something gets its row refreshed, and is told what happened. */
 async function follow(ctx: Ctx) {
   const d = ctx.chain.deployment as unknown as { payLater?: { block?: string }; startBlock: number | string };
   const head = (await ctx.chain.logs.getBlockNumber()) - BigInt(ctx.cfg.CONFIRMATIONS);
-  const raw = await kvGet(ctx.db, CURSOR_KEY);
+  const key = `${CURSOR_KEY}.${ctx.chain.addr("PayLater").toLowerCase()}`;
+  const raw = await kvGet(ctx.db, key);
   let from = raw ? BigInt(raw) + 1n : BigInt(d.payLater?.block ?? d.startBlock);
   while (from <= head) {
     const step = BigInt(ctx.cfg.INDEXER_BATCH_BLOCKS);
     const to = from + step - 1n < head ? from + step - 1n : head;
     const logs = await ctx.chain.logs.getLogs({ address: ctx.chain.addr("PayLater"), fromBlock: from, toBlock: to });
+    const touched = new Set<string>();
     for (const ev of parseEventLogs({ abi: ABI.PayLater, logs }) as unknown as Decoded[]) {
       const a = ev.args;
       const wallet = String(a.user ?? "").toLowerCase();
-      if (ev.eventName === "Borrowed") {
-        await ctx.db.query(
-          `INSERT INTO paylater_loans (wallet, nonce, principal, fee, due_at, status) VALUES ($1,$2,$3,$4,to_timestamp($5),'open')
-           ON CONFLICT (wallet, nonce) DO NOTHING`,
-          [wallet, String(a.nonce), String(a.principal), String(a.fee), Number(a.dueAt)],
+      if (!wallet) continue;
+      touched.add(wallet);
+      const note = (message: string) => ctx.db.query("INSERT INTO notifications (wallet, kind, message) VALUES ($1,'paylater',$2)", [wallet, message]);
+      if (ev.eventName === "Repaid" && BigInt(String(a.cashback)) > 0n) {
+        await note(`Pay later: payment received. ${formatUnits(BigInt(String(a.cashback)), 18)} credits of cashback were added to your bonus credits.`);
+      } else if (ev.eventName === "Seized") {
+        await note(
+          a.blocked
+            ? "Your pay-later balance was not paid. Your whole UNTR deposit was taken and it did not cover the debt, so this wallet cannot rent on pay later again."
+            : "Your pay-later balance was not paid, so UNTR was taken from your deposit to close it. The rest of your deposit is yours to take back.",
         );
-      } else if (ev.eventName === "Repaid" || ev.eventName === "Seized") {
-        await ctx.db.query("UPDATE paylater_loans SET status = $3, closed_at = now() WHERE wallet = $1 AND nonce = $2", [wallet, String(a.nonce), ev.eventName === "Repaid" ? "repaid" : "seized"]);
-        if (ev.eventName === "Seized") {
-          await ctx.db.query("INSERT INTO notifications (wallet, kind, message) VALUES ($1,'paylater',$2)", [
-            wallet,
-            a.blocked
-              ? "Your pay-later loan was not paid. Your whole stake was taken and it did not cover the debt, so this wallet cannot borrow again."
-              : "Your pay-later loan was not paid, so UNTR was taken from your stake to close it. The rest of your stake is yours to unstake.",
-          ]);
-        }
       }
     }
-    await kvSet(ctx.db, CURSOR_KEY, to.toString());
+    for (const w of touched) await refresh(ctx, w);
+    await kvSet(ctx.db, key, to.toString());
     from = to + 1n;
   }
 }
 
-/** One round: follow events, remind wallets whose loan is due within a day, and close loans past their grace period. */
-export async function payLaterOnce(ctx: Ctx) {
+/**
+ * One round: follow events, book ended rentals as debt, remind wallets whose balance is due within a day, stop the
+ * machines of wallets that are overdue, and close debts past their grace period.
+ */
+export async function payLaterOnce(ctx: Ctx, stopJob?: (wallet: string, jobId: string) => Promise<unknown>) {
   if (!payLaterConfigured(ctx)) return;
   await follow(ctx);
-  const due = await ctx.db.query<{ wallet: string; nonce: string }>(
-    "SELECT wallet, nonce FROM paylater_loans WHERE status = 'open' AND reminded = false AND due_at < now() + interval '1 day'",
-  );
-  for (const r of due) {
-    await ctx.db.query("UPDATE paylater_loans SET reminded = true WHERE wallet = $1 AND nonce = $2", [r.wallet, r.nonce]);
+
+  // What an ended rental used becomes its owner's debt only when someone calls collect. Do it for them.
+  for (const j of await ctx.db.query<{ job_id: string }>("SELECT job_id FROM jobs WHERE via_paylater AND NOT paylater_collected AND status IN ('closed','cancelled') ORDER BY job_id LIMIT 10")) {
+    try {
+      if (!(await read<boolean>(ctx, "collected", [BigInt(j.job_id)]))) await ctx.chain.write("settler", "PayLater", "collect", [BigInt(j.job_id)]);
+      await ctx.db.query("UPDATE jobs SET paylater_collected = true WHERE job_id = $1", [j.job_id]);
+    } catch (e) {
+      ctx.log("paylater", "could not book an ended rental", { jobId: j.job_id, error: (e as Error).message.slice(0, 300) });
+    }
+  }
+
+  for (const r of await ctx.db.query<{ wallet: string }>("SELECT wallet FROM paylater_accounts WHERE debt > 0 AND reminded = false AND due_at < now() + interval '1 day'")) {
+    await ctx.db.query("UPDATE paylater_accounts SET reminded = true WHERE wallet = $1", [r.wallet]);
     await ctx.db.query("INSERT INTO notifications (wallet, kind, message) VALUES ($1,'paylater',$2)", [
       r.wallet,
-      "Your pay-later loan is due within a day. Pay it in USDG or UNTR to keep your stake. After the due date there are 3 more days before UNTR is taken from your stake.",
+      "Your pay-later balance is due within a day. Pay it in USDG or UNTR to get your cashback and keep your deposit. After the due date there are 3 more days before UNTR is taken from your deposit.",
     ]);
   }
+
+  // Past the due date nothing more runs on credit: stop that wallet's pay-later machines.
+  if (stopJob) {
+    const running = await ctx.db.query<{ wallet: string; job_id: string }>(
+      `SELECT j.wallet, j.job_id FROM jobs j JOIN paylater_accounts p ON p.wallet = j.wallet
+       WHERE j.via_paylater AND j.status IN ('opened','provisioning','running') AND p.due_at < now() AND NOT j.stop_requested`,
+    );
+    for (const j of running) {
+      ctx.log("paylater", "stopping a rental: its owner's pay-later balance is overdue", { wallet: j.wallet, jobId: j.job_id });
+      await stopJob(j.wallet, j.job_id).catch((e: Error) => ctx.log("paylater", "could not stop an overdue rental", { jobId: j.job_id, error: e.message }));
+    }
+  }
+
   if (!payLaterEnabled(ctx)) return;
-  const late = await ctx.db.query<{ wallet: string; nonce: string }>(
-    `SELECT wallet, nonce FROM paylater_loans WHERE status = 'open' AND due_at < now() - make_interval(secs => $1) ORDER BY due_at LIMIT 10`,
-    [GRACE_SEC + 300],
-  );
+  const late = await ctx.db.query<{ wallet: string }>(`SELECT wallet FROM paylater_accounts WHERE debt > 0 AND due_at < now() - make_interval(secs => $1) ORDER BY due_at LIMIT 10`, [GRACE_SEC + 300]);
   for (const r of late) {
     try {
       const wallet = r.wallet as Address;
-      const [loan, staked] = await Promise.all([read<Loan>(ctx, "loanOf", [wallet]), read<bigint>(ctx, "staked", [wallet])]);
-      if (loan.principal === 0n) continue; // closed already; the event will be followed next round
-      const owed = ((loan.principal + loan.fee) * BigInt(10_000 + ctx.cfg.PAYLATER_LATE_BPS)) / 10_000n;
-      // Asking for more than the stake holds takes the whole stake and blocks the wallet (see PayLater.seize).
-      const need = await untrForUsdg(ctx, owed, staked, staked + 1n);
-      const { deadline, signature } = await signSettle(ctx, wallet, need, 1);
-      const tx = await ctx.chain.write("settler", "PayLater", "seize", [wallet, need, BigInt(deadline), signature]);
-      ctx.log("paylater", "unpaid loan closed from the stake", { wallet, owedUsd: usd(owed), untr: formatUnits(need, 18), staked: formatUnits(staked, 18), tx });
+      const a = await account(ctx, wallet);
+      const owed = toUsdg(a.debt);
+      if (owed === 0n) {
+        await refresh(ctx, wallet);
+        continue;
+      }
+      const withCharge = (owed * BigInt(10_000 + ctx.cfg.PAYLATER_LATE_BPS)) / 10_000n;
+      // Asking for more than the deposit holds takes all of it and blocks the wallet (see PayLater.seize).
+      const need = await untrForUsdg(ctx, withCharge, a.staked, a.staked + 1n);
+      const { deadline, signature } = await signSettle(ctx, wallet, a.nonce, owed, need, 1);
+      const tx = await ctx.chain.write("settler", "PayLater", "seize", [wallet, owed, need, BigInt(deadline), signature]);
+      ctx.log("paylater", "unpaid balance closed from the deposit", { wallet, owedUsd: usd(owed), untr: formatUnits(need, 18), staked: formatUnits(a.staked, 18), tx });
     } catch (e) {
-      ctx.log("paylater", "could not close an unpaid loan", { wallet: r.wallet, error: (e as Error).message.slice(0, 300) });
+      ctx.log("paylater", "could not close an unpaid balance", { wallet: r.wallet, error: (e as Error).message.slice(0, 300) });
     }
   }
 }
@@ -349,15 +340,17 @@ export async function payLaterOnce(ctx: Ctx) {
 export async function payLaterOverview(ctx: Ctx) {
   if (!payLaterConfigured(ctx)) return null;
   const [outstanding, totalStaked, l, paused] = await Promise.all([read<bigint>(ctx, "outstanding"), read<bigint>(ctx, "totalStaked"), limits(ctx), read<boolean>(ctx, "paused")]);
-  const rows = await ctx.db.query<{ status: string; n: string; principal: string | null }>("SELECT status, COUNT(*)::text AS n, SUM(principal)::text AS principal FROM paylater_loans GROUP BY status");
-  const overdue = await ctx.db.one<{ n: string }>("SELECT COUNT(*)::text AS n FROM paylater_loans WHERE status = 'open' AND due_at < now()");
+  const t = await ctx.db.one<{ owing: string; overdue: string; debt: string | null }>(
+    "SELECT COUNT(*) FILTER (WHERE debt > 0)::text AS owing, COUNT(*) FILTER (WHERE debt > 0 AND due_at < now())::text AS overdue, SUM(debt)::text AS debt FROM paylater_accounts",
+  );
   return {
     enabled: payLaterEnabled(ctx),
     paused,
-    outstandingUsd: usd(outstanding),
+    outstandingUsd: usd(toUsdg(outstanding)),
     maxOutstandingUsd: usd(l.maxOutstanding),
     totalStakedUntr: formatUnits(totalStaked, 18),
-    loans: Object.fromEntries(rows.map((r) => [r.status, { count: Number(r.n), principalUsd: usd(BigInt(String(r.principal ?? "0").split(".")[0])) }])),
-    overdue: Number(overdue?.n ?? 0),
+    walletsOwing: Number(t?.owing ?? 0),
+    walletsOverdue: Number(t?.overdue ?? 0),
+    owedUsd: usd(toUsdg(BigInt(String(t?.debt ?? "0").split(".")[0]))),
   };
 }

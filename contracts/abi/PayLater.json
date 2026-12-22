@@ -17,8 +17,8 @@
         "type": "address"
       },
       {
-        "internalType": "contract BonusLedger",
-        "name": "_bonus",
+        "internalType": "contract JobEscrow",
+        "name": "_escrow",
         "type": "address"
       },
       {
@@ -35,12 +35,7 @@
         "components": [
           {
             "internalType": "uint256",
-            "name": "minPrincipal",
-            "type": "uint256"
-          },
-          {
-            "internalType": "uint256",
-            "name": "maxPrincipal",
+            "name": "maxLine",
             "type": "uint256"
           },
           {
@@ -49,14 +44,14 @@
             "type": "uint256"
           },
           {
-            "internalType": "uint16",
-            "name": "maxFeeBps",
-            "type": "uint16"
+            "internalType": "uint64",
+            "name": "term",
+            "type": "uint64"
           },
           {
-            "internalType": "uint64",
-            "name": "maxTerm",
-            "type": "uint64"
+            "internalType": "uint16",
+            "name": "cashbackBps",
+            "type": "uint16"
           },
           {
             "internalType": "uint256",
@@ -71,11 +66,6 @@
     ],
     "stateMutability": "nonpayable",
     "type": "constructor"
-  },
-  {
-    "inputs": [],
-    "name": "AboveMaximum",
-    "type": "error"
   },
   {
     "inputs": [],
@@ -100,7 +90,17 @@
   },
   {
     "inputs": [],
-    "name": "BadDueDate",
+    "name": "AlreadyCollected",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "BadAmount",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "BadLimits",
     "type": "error"
   },
   {
@@ -110,17 +110,7 @@
   },
   {
     "inputs": [],
-    "name": "BelowMinimum",
-    "type": "error"
-  },
-  {
-    "inputs": [],
     "name": "Blocked",
-    "type": "error"
-  },
-  {
-    "inputs": [],
-    "name": "DeadlineTooFar",
     "type": "error"
   },
   {
@@ -162,7 +152,12 @@
   },
   {
     "inputs": [],
-    "name": "FeeTooHigh",
+    "name": "Expired",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InUse",
     "type": "error"
   },
   {
@@ -172,44 +167,32 @@
   },
   {
     "inputs": [],
-    "name": "LendingClosed",
+    "name": "NotJobOwner",
     "type": "error"
   },
   {
     "inputs": [],
-    "name": "LoanOpen",
-    "type": "error"
-  },
-  {
-    "inputs": [],
-    "name": "NoLoan",
-    "type": "error"
-  },
-  {
-    "inputs": [],
-    "name": "NotEnoughStake",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "uint256",
-        "name": "seizableAt",
-        "type": "uint256"
-      }
-    ],
     "name": "NotOverdue",
     "type": "error"
   },
   {
-    "inputs": [
-      {
-        "internalType": "uint256",
-        "name": "remaining",
-        "type": "uint256"
-      }
-    ],
-    "name": "OutstandingCapReached",
+    "inputs": [],
+    "name": "NothingOwed",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "OverLine",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "OverOutstanding",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "Overdue",
     "type": "error"
   },
   {
@@ -229,14 +212,13 @@
     "type": "error"
   },
   {
-    "inputs": [
-      {
-        "internalType": "uint256",
-        "name": "needed",
-        "type": "uint256"
-      }
-    ],
+    "inputs": [],
     "name": "StakeTooSmall",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "StillOpen",
     "type": "error"
   },
   {
@@ -248,11 +230,6 @@
       }
     ],
     "name": "StringTooLong",
-    "type": "error"
-  },
-  {
-    "inputs": [],
-    "name": "TermsExpired",
     "type": "error"
   },
   {
@@ -283,42 +260,30 @@
     "inputs": [
       {
         "indexed": true,
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      },
+      {
+        "indexed": true,
         "internalType": "address",
         "name": "user",
         "type": "address"
       },
       {
-        "indexed": true,
+        "indexed": false,
         "internalType": "uint256",
-        "name": "nonce",
+        "name": "used",
         "type": "uint256"
       },
       {
         "indexed": false,
         "internalType": "uint256",
-        "name": "principal",
+        "name": "released",
         "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "fee",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "credits",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint64",
-        "name": "dueAt",
-        "type": "uint64"
       }
     ],
-    "name": "Borrowed",
+    "name": "Collected",
     "type": "event"
   },
   {
@@ -334,12 +299,7 @@
         "components": [
           {
             "internalType": "uint256",
-            "name": "minPrincipal",
-            "type": "uint256"
-          },
-          {
-            "internalType": "uint256",
-            "name": "maxPrincipal",
+            "name": "maxLine",
             "type": "uint256"
           },
           {
@@ -348,14 +308,14 @@
             "type": "uint256"
           },
           {
-            "internalType": "uint16",
-            "name": "maxFeeBps",
-            "type": "uint16"
+            "internalType": "uint64",
+            "name": "term",
+            "type": "uint64"
           },
           {
-            "internalType": "uint64",
-            "name": "maxTerm",
-            "type": "uint64"
+            "internalType": "uint16",
+            "name": "cashbackBps",
+            "type": "uint16"
           },
           {
             "internalType": "uint256",
@@ -390,21 +350,64 @@
     "inputs": [
       {
         "indexed": true,
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      },
+      {
+        "indexed": true,
         "internalType": "address",
         "name": "user",
         "type": "address"
       },
       {
         "indexed": true,
+        "internalType": "bytes32",
+        "name": "listingId",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "mins",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
         "internalType": "uint256",
-        "name": "nonce",
+        "name": "cost",
         "type": "uint256"
       },
       {
         "indexed": false,
+        "internalType": "uint64",
+        "name": "dueAt",
+        "type": "uint64"
+      }
+    ],
+    "name": "Rented",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "user",
+        "type": "address"
+      },
+      {
+        "indexed": true,
         "internalType": "address",
         "name": "payer",
         "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "credits",
+        "type": "uint256"
       },
       {
         "indexed": false,
@@ -416,6 +419,12 @@
         "indexed": false,
         "internalType": "uint256",
         "name": "untrPaid",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "cashback",
         "type": "uint256"
       }
     ],
@@ -507,9 +516,9 @@
         "type": "address"
       },
       {
-        "indexed": true,
+        "indexed": false,
         "internalType": "uint256",
-        "name": "nonce",
+        "name": "credits",
         "type": "uint256"
       },
       {
@@ -557,6 +566,37 @@
       }
     ],
     "name": "Staked",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "user",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "mins",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "cost",
+        "type": "uint256"
+      }
+    ],
+    "name": "ToppedUp",
     "type": "event"
   },
   {
@@ -612,6 +652,19 @@
   },
   {
     "inputs": [],
+    "name": "CREDIT_PER_USDG_UNIT",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "DEFAULT_ADMIN_ROLE",
     "outputs": [
       {
@@ -628,9 +681,22 @@
     "name": "GRACE",
     "outputs": [
       {
-        "internalType": "uint256",
+        "internalType": "uint64",
         "name": "",
-        "type": "uint256"
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "MAX_CASHBACK_BPS",
+    "outputs": [
+      {
+        "internalType": "uint16",
+        "name": "",
+        "type": "uint16"
       }
     ],
     "stateMutability": "view",
@@ -676,19 +742,6 @@
     "type": "function"
   },
   {
-    "inputs": [],
-    "name": "USDG_PER_CREDIT",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
     "inputs": [
       {
         "internalType": "address",
@@ -696,11 +749,36 @@
         "type": "address"
       }
     ],
-    "name": "blocked",
+    "name": "accounts",
     "outputs": [
       {
+        "internalType": "uint256",
+        "name": "staked",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "debt",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "reserved",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint64",
+        "name": "dueAt",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "nonce",
+        "type": "uint64"
+      },
+      {
         "internalType": "bool",
-        "name": "",
+        "name": "blocked",
         "type": "bool"
       }
     ],
@@ -723,93 +801,6 @@
   {
     "inputs": [
       {
-        "internalType": "uint256",
-        "name": "principal",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "fee",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "minStake",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint64",
-        "name": "dueAt",
-        "type": "uint64"
-      },
-      {
-        "internalType": "uint256",
-        "name": "deadline",
-        "type": "uint256"
-      },
-      {
-        "internalType": "bytes",
-        "name": "signature",
-        "type": "bytes"
-      }
-    ],
-    "name": "borrow",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "nonce",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "principal",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "fee",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "minStake",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint64",
-        "name": "dueAt",
-        "type": "uint64"
-      },
-      {
-        "internalType": "uint256",
-        "name": "deadline",
-        "type": "uint256"
-      }
-    ],
-    "name": "borrowDigest",
-    "outputs": [
-      {
-        "internalType": "bytes32",
-        "name": "",
-        "type": "bytes32"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
         "internalType": "address",
         "name": "user",
         "type": "address"
@@ -818,6 +809,38 @@
     "name": "clearBlock",
     "outputs": [],
     "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      }
+    ],
+    "name": "collect",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "name": "collected",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -861,6 +884,32 @@
       }
     ],
     "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "escrow",
+    "outputs": [
+      {
+        "internalType": "contract JobEscrow",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      }
+    ],
+    "name": "forceClose",
+    "outputs": [],
+    "stateMutability": "nonpayable",
     "type": "function"
   },
   {
@@ -930,12 +979,7 @@
     "outputs": [
       {
         "internalType": "uint256",
-        "name": "minPrincipal",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "maxPrincipal",
+        "name": "maxLine",
         "type": "uint256"
       },
       {
@@ -944,14 +988,14 @@
         "type": "uint256"
       },
       {
-        "internalType": "uint16",
-        "name": "maxFeeBps",
-        "type": "uint16"
+        "internalType": "uint64",
+        "name": "term",
+        "type": "uint64"
       },
       {
-        "internalType": "uint64",
-        "name": "maxTerm",
-        "type": "uint64"
+        "internalType": "uint16",
+        "name": "cashbackBps",
+        "type": "uint16"
       },
       {
         "internalType": "uint256",
@@ -968,36 +1012,24 @@
         "internalType": "address",
         "name": "user",
         "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "limit",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "deadline",
+        "type": "uint256"
       }
     ],
-    "name": "loanOf",
+    "name": "lineDigest",
     "outputs": [
       {
-        "components": [
-          {
-            "internalType": "uint256",
-            "name": "principal",
-            "type": "uint256"
-          },
-          {
-            "internalType": "uint256",
-            "name": "fee",
-            "type": "uint256"
-          },
-          {
-            "internalType": "uint64",
-            "name": "borrowedAt",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64",
-            "name": "dueAt",
-            "type": "uint64"
-          }
-        ],
-        "internalType": "struct PayLater.Loan",
+        "internalType": "bytes32",
         "name": "",
-        "type": "tuple"
+        "type": "bytes32"
       }
     ],
     "stateMutability": "view",
@@ -1006,12 +1038,12 @@
   {
     "inputs": [
       {
-        "internalType": "address",
+        "internalType": "uint256",
         "name": "",
-        "type": "address"
+        "type": "uint256"
       }
     ],
-    "name": "nonces",
+    "name": "lockedOf",
     "outputs": [
       {
         "internalType": "uint256",
@@ -1055,6 +1087,25 @@
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "name": "ownerOfJob",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "pause",
     "outputs": [],
@@ -1069,6 +1120,19 @@
         "internalType": "bool",
         "name": "",
         "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "pricing",
+    "outputs": [
+      {
+        "internalType": "contract PricingConfig",
+        "name": "",
+        "type": "address"
       }
     ],
     "stateMutability": "view",
@@ -1095,9 +1159,58 @@
   {
     "inputs": [
       {
+        "internalType": "bytes32",
+        "name": "listingId",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint64",
+        "name": "mins",
+        "type": "uint64"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "specRef",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint256",
+        "name": "limit",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "deadline",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bytes",
+        "name": "signature",
+        "type": "bytes"
+      }
+    ],
+    "name": "rent",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "user",
         "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "usdgAmount",
+        "type": "uint256"
       }
     ],
     "name": "repay",
@@ -1107,6 +1220,11 @@
   },
   {
     "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "usdgAmount",
+        "type": "uint256"
+      },
       {
         "internalType": "uint256",
         "name": "untrAmount",
@@ -1136,6 +1254,19 @@
   {
     "inputs": [
       {
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      }
+    ],
+    "name": "requestClose",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "bytes32",
         "name": "role",
         "type": "bytes32"
@@ -1157,25 +1288,11 @@
         "internalType": "address",
         "name": "user",
         "type": "address"
-      }
-    ],
-    "name": "seizableAt",
-    "outputs": [
+      },
       {
         "internalType": "uint256",
-        "name": "",
+        "name": "usdgAmount",
         "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "user",
-        "type": "address"
       },
       {
         "internalType": "uint256",
@@ -1204,12 +1321,7 @@
         "components": [
           {
             "internalType": "uint256",
-            "name": "minPrincipal",
-            "type": "uint256"
-          },
-          {
-            "internalType": "uint256",
-            "name": "maxPrincipal",
+            "name": "maxLine",
             "type": "uint256"
           },
           {
@@ -1218,14 +1330,14 @@
             "type": "uint256"
           },
           {
-            "internalType": "uint16",
-            "name": "maxFeeBps",
-            "type": "uint16"
+            "internalType": "uint64",
+            "name": "term",
+            "type": "uint64"
           },
           {
-            "internalType": "uint64",
-            "name": "maxTerm",
-            "type": "uint64"
+            "internalType": "uint16",
+            "name": "cashbackBps",
+            "type": "uint16"
           },
           {
             "internalType": "uint256",
@@ -1266,6 +1378,11 @@
       {
         "internalType": "uint256",
         "name": "nonce",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "usdgAmount",
         "type": "uint256"
       },
       {
@@ -1311,25 +1428,6 @@
   {
     "inputs": [
       {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "name": "staked",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
         "internalType": "bytes4",
         "name": "interfaceId",
         "type": "bytes4"
@@ -1344,6 +1442,39 @@
       }
     ],
     "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint64",
+        "name": "mins",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint256",
+        "name": "limit",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "deadline",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bytes",
+        "name": "signature",
+        "type": "bytes"
+      }
+    ],
+    "name": "topUp",
+    "outputs": [],
+    "stateMutability": "nonpayable",
     "type": "function"
   },
   {

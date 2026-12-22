@@ -16,7 +16,7 @@ import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, apiK
 import { AutomationError, automationRuns, closeProposal, proposalPurchaseQuote, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
 import { creditHistory } from "../services/ledger.ts";
-import { PayLaterError, payLaterConfigured, payLaterEnabled, payLaterOverview, payLaterState, quoteBorrow, quoteRepayUntr } from "../services/paylater.ts";
+import { PayLaterError, payLaterConfigured, payLaterEnabled, payLaterOverview, payLaterState, quoteLine, quoteRepayUntr } from "../services/paylater.ts";
 import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
 import { TaskError, claimTask, listTasks, tasksEnabled, tasksOverview } from "../services/tasks.ts";
 import { publicJobError, publicNotification } from "../services/public-errors.ts";
@@ -385,6 +385,8 @@ export async function buildServer(ctx: Ctx) {
     autoRenew: Boolean(r.auto_renew),
     /** Rented by the owner's agent from the spending limit: more time goes through AgentVault. */
     viaAgent: Boolean(r.via_agent),
+    /** Rented on pay later against a UNTR deposit: more time and the forced exit go through PayLater. */
+    viaPayLater: Boolean(r.via_paylater),
     template: templateById(r.template as string | null)?.id ?? null,
     stopRequested: r.stop_requested,
     lastError: publicJobError(r.last_error, r.status),
@@ -712,7 +714,7 @@ export async function buildServer(ctx: Ctx) {
   // Credit history of the signed-in wallet: every credit added, locked, refunded, sent or received.
   app.get("/v1/credits/history", { preHandler: requireUser }, async (req) => creditHistory(ctx, req.wallet!));
 
-  // Pay later: stake UNTR, borrow compute credits against it, pay back in USDG or UNTR.
+  // Pay later: deposit UNTR, rent against it, pay what was used in USDG or UNTR.
   const payLater = async <T>(run: () => Promise<T>): Promise<T> => {
     if (!payLaterConfigured(ctx)) throw new HttpError(404, "Pay later is not available on this network.");
     try {
@@ -724,9 +726,9 @@ export async function buildServer(ctx: Ctx) {
     }
   };
   app.get("/v1/paylater", { preHandler: requireUser }, async (req) => payLater(() => payLaterState(ctx, req.wallet as `0x${string}`)));
-  app.post("/v1/paylater/borrow-quote", { preHandler: requireUser }, async (req) => {
-    const b = parse(z.object({ credits: z.number().int().min(1).max(10_000_000), days: z.number().int().min(1).max(365) }), req.body);
-    return payLater(() => quoteBorrow(ctx, req.wallet as `0x${string}`, b.credits, b.days));
+  app.post("/v1/paylater/line", { preHandler: requireUser }, async (req) => {
+    const b = parse(z.object({ credits: z.number().int().min(1).max(10_000_000) }), req.body);
+    return payLater(() => quoteLine(ctx, req.wallet as `0x${string}`, b.credits));
   });
   app.post("/v1/paylater/repay-untr-quote", { preHandler: requireUser }, async (req) => {
     const b = parse(z.object({ fromStake: z.boolean().default(false) }), req.body ?? {});

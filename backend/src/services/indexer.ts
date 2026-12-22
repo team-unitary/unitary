@@ -95,10 +95,19 @@ async function handle(ctx: Ctx, contract: ContractName, ev: Decoded) {
           viaAgent = true;
         }
       }
+      // A job rented on pay later is opened by PayLater, which records whose it is in the same transaction.
+      let viaPayLater = false;
+      if (wallet === ctx.chain.deployment.contracts.PayLater?.toLowerCase()) {
+        const owner = lc(await ctx.chain.read<string>("PayLater", "ownerOfJob", [a.jobId]));
+        if (!/^0x0{40}$/.test(owner)) {
+          wallet = owner;
+          viaPayLater = true;
+        }
+      }
       await db.query(
-        `INSERT INTO jobs (job_id, wallet, listing_id, spec_ref, node_id, rate_cc_per_minute, max_minutes, status, opened_tx, via_agent)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'opened',$8,$9) ON CONFLICT (job_id) DO NOTHING`,
-        [s(a.jobId), wallet, lc(a.listingId), lc(a.specRef), s(a.nodeId), s(a.ratePerMinute), Number(a.maxMinutes), ev.transactionHash, viaAgent],
+        `INSERT INTO jobs (job_id, wallet, listing_id, spec_ref, node_id, rate_cc_per_minute, max_minutes, status, opened_tx, via_agent, via_paylater)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'opened',$8,$9,$10) ON CONFLICT (job_id) DO NOTHING`,
+        [s(a.jobId), wallet, lc(a.listingId), lc(a.specRef), s(a.nodeId), s(a.ratePerMinute), Number(a.maxMinutes), ev.transactionHash, viaAgent, viaPayLater],
       );
       ctx.log("indexer", "job opened", { jobId: s(a.jobId), user: lc(a.user) });
       break;

@@ -9,124 +9,121 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {BonusLedger} from "./BonusLedger.sol";
+import {JobEscrow} from "./JobEscrow.sol";
+import {PricingConfig} from "./PricingConfig.sol";
 
 /// @title PayLater
-/// @notice Rent now, pay later. A wallet stakes UNTR, borrows compute credits against it, and pays the loan back in
-///         USDG or in UNTR before the due date. The stake is held here until the loan is paid.
+/// @notice Rent now, pay later. A wallet deposits UNTR as collateral and rents GPUs straight from here, with no
+///         credits of its own. When a rental ends, only what it actually used becomes the wallet's debt. The wallet
+///         pays that back in USDG or in UNTR, and gets a cashback in compute credits when it pays on time.
 ///
-///         What is lent is bonus credit (BonusLedger): it can be spent on compute and nothing else, so a loan cannot
-///         be withdrawn or sold. This contract needs the granter role on BonusLedger for that.
+///         This contract opens the job in JobEscrow itself and pays for it with bonus credit it grants to itself
+///         (it needs the granter role on BonusLedger). Bonus credit cannot be sent or sold, and what a job does not
+///         use comes back here and is reused, so nothing lent can be taken out.
 ///
-///         UNTR has a market price, so how much can be borrowed against a stake, and how much UNTR settles a debt,
-///         come from terms signed by the backend. Signed terms are not trusted on their own. Onchain they are
-///         bounded by: one loan per wallet, a cap per loan, a cap on everything lent at once, a ceiling on the fee,
-///         a longest term, and a floor on how much UNTR must back a dollar. A stake can only be taken when its loan
-///         is overdue past the grace period, and only up to what the signed terms name.
+///         UNTR has a market price, so how much a deposit can back, and how much UNTR settles a debt, come from
+///         terms signed by the backend. Signed terms are not trusted on their own. Onchain they are bounded by a cap
+///         per wallet, a cap on everything owed at once, and a floor on how much UNTR must back a dollar. A deposit
+///         can only be taken when its debt is overdue past the grace period, and only up to what the terms name.
 contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
     using SafeERC20 for IERC20;
 
     bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
     bytes32 public constant TERMS_SIGNER_ROLE = keccak256("TERMS_SIGNER_ROLE");
 
-    bytes32 private constant BORROW_TYPEHASH =
-        keccak256("Borrow(address user,uint256 nonce,uint256 principal,uint256 fee,uint256 minStake,uint64 dueAt,uint256 deadline)");
-    bytes32 private constant SETTLE_TYPEHASH = keccak256("Settle(address user,uint256 nonce,uint256 untrAmount,uint8 kind,uint256 deadline)");
-
-    /// @notice Signed terms must expire within this long, so old prices cannot be stockpiled.
+    /// @notice Signed terms are valid for at most this long.
     uint256 public constant MAX_TERMS_TTL = 15 minutes;
-    /// @notice After the due date a loan can still be paid for this long before the stake can be taken.
-    uint256 public constant GRACE = 3 days;
-    /// @notice USDG base units (6 decimals) per whole credit: 1 credit = $0.01.
-    uint256 public constant USDG_PER_CREDIT = 10_000;
+    /// @notice Days after the due date before a deposit can be taken.
+    uint64 public constant GRACE = 3 days;
+    /// @notice Credit wei per USDG unit: 1 credit (1e18) is $0.01 (10_000 USDG units).
+    uint256 public constant CREDIT_PER_USDG_UNIT = 1e14;
+    uint16 public constant MAX_CASHBACK_BPS = 2000;
 
-    uint8 private constant KIND_REPAY = 0;
-    uint8 private constant KIND_SEIZE = 1;
+    bytes32 private constant LINE_TYPEHASH = keccak256("Line(address user,uint256 limit,uint256 deadline)");
+    bytes32 private constant SETTLE_TYPEHASH =
+        keccak256("Settle(address user,uint256 nonce,uint256 usdgAmount,uint256 untrAmount,uint8 kind,uint256 deadline)");
+    bytes32 private constant REASON_RENT = keccak256("pay_later");
+    bytes32 private constant REASON_CASHBACK = keccak256("pay_later_cashback");
 
-    /// @dev Amounts are in USDG base units unless a name says otherwise.
     struct Limits {
-        /// Smallest loan. Keeps dust loans out.
-        uint256 minPrincipal;
-        /// Largest loan. 0 = lending closed.
-        uint256 maxPrincipal;
-        /// Most principal owed to this contract at one time, over all wallets.
-        uint256 maxOutstanding;
-        /// Largest fee, in basis points of the principal.
-        uint16 maxFeeBps;
-        /// Longest time from borrowing to the due date.
-        uint64 maxTerm;
-        /// Least UNTR (18 decimals) that must be staked per whole USDG borrowed. A floor under the signed terms:
-        /// it holds even if the signer is wrong about the price.
-        uint256 minUntrPerUsdg;
+        uint256 maxLine; // most one wallet may owe, in USDG units
+        uint256 maxOutstanding; // most all wallets may owe at once, in USDG units
+        uint64 term; // seconds from a wallet's first rental to its due date
+        uint16 cashbackBps; // share of an on-time payment given back as bonus credit
+        uint256 minUntrPerUsdg; // least UNTR (wei) deposited per whole USDG owed, whatever the signed terms say
     }
 
-    struct Loan {
-        /// USDG borrowed (the credits granted, at $0.01 each).
-        uint256 principal;
-        /// Fixed fee, set when borrowing. Owed in full, also when paying early.
-        uint256 fee;
-        uint64 borrowedAt;
-        uint64 dueAt;
+    struct Account {
+        uint256 staked; // UNTR deposited
+        uint256 debt; // credits used by ended rentals and not yet paid
+        uint256 reserved; // credits locked in rentals that are still running
+        uint64 dueAt; // when the debt is due; 0 with nothing owed and nothing running
+        uint64 nonce; // counts UNTR settlements, so signed terms cannot be reused
+        bool blocked;
     }
 
     IERC20 public immutable untr;
     IERC20 public immutable usdg;
     BonusLedger public immutable bonus;
+    JobEscrow public immutable escrow;
+    PricingConfig public immutable pricing;
 
-    /// @notice Receives repayments and stakes taken from loans that were not paid.
     address public treasury;
     Limits public limits;
-
-    mapping(address => uint256) public staked;
-    mapping(address => Loan) private _loans;
-    /// @notice Loans a wallet has taken so far. Part of the signed terms, so terms cannot be used twice.
-    mapping(address => uint256) public nonces;
-    /// @notice A wallet whose stake did not cover its unpaid loan. It cannot borrow again until the admin clears it.
-    mapping(address => bool) public blocked;
-    /// @notice Principal owed right now, over all wallets.
+    mapping(address => Account) public accounts;
+    mapping(uint256 => address) public ownerOfJob;
+    mapping(uint256 => uint256) public lockedOf;
+    mapping(uint256 => bool) public collected;
+    /// @notice Credits owed or reserved over all wallets.
     uint256 public outstanding;
     uint256 public totalStaked;
 
     event Staked(address indexed user, uint256 amount, uint256 staked);
     event Unstaked(address indexed user, uint256 amount, uint256 staked);
-    event Borrowed(address indexed user, uint256 indexed nonce, uint256 principal, uint256 fee, uint256 credits, uint64 dueAt);
-    event Repaid(address indexed user, uint256 indexed nonce, address payer, uint256 usdgPaid, uint256 untrPaid);
-    event Seized(address indexed user, uint256 indexed nonce, uint256 untrTaken, uint256 untrOwed, bool blocked);
+    event Rented(uint256 indexed jobId, address indexed user, bytes32 indexed listingId, uint64 mins, uint256 cost, uint64 dueAt);
+    event ToppedUp(uint256 indexed jobId, address indexed user, uint64 mins, uint256 cost);
+    event Collected(uint256 indexed jobId, address indexed user, uint256 used, uint256 released);
+    event Repaid(address indexed user, address indexed payer, uint256 credits, uint256 usdgPaid, uint256 untrPaid, uint256 cashback);
+    event Seized(address indexed user, uint256 credits, uint256 untrTaken, uint256 untrOwed, bool blocked);
     event LimitsSet(Limits limits);
     event TreasurySet(address treasury);
     event BlockCleared(address indexed user);
 
-    error ZeroAddress();
     error ZeroAmount();
-    error TermsExpired();
-    error DeadlineTooFar();
-    error BadSignature();
-    error LendingClosed();
-    error LoanOpen();
-    error NoLoan();
+    error ZeroAddress();
+    error BadLimits();
     error Blocked();
-    error BelowMinimum();
-    error AboveMaximum();
-    error FeeTooHigh();
-    error BadDueDate();
-    error OutstandingCapReached(uint256 remaining);
-    error StakeTooSmall(uint256 needed);
-    error NotOverdue(uint256 seizableAt);
-    error NotEnoughStake();
+    error Overdue();
+    error NotOverdue();
+    error InUse();
+    error NothingOwed();
+    error BadSignature();
+    error Expired();
+    error OverLine();
+    error OverOutstanding();
+    error StakeTooSmall();
+    error NotJobOwner();
+    error StillOpen();
+    error AlreadyCollected();
+    error BadAmount();
 
-    constructor(address admin, IERC20 _untr, IERC20 _usdg, BonusLedger _bonus, address _treasury, address termsSigner, Limits memory _limits)
-        EIP712("Unitary PayLater", "1")
-    {
-        if (
-            admin == address(0) || address(_untr) == address(0) || address(_usdg) == address(0) || address(_bonus) == address(0)
-                || _treasury == address(0) || termsSigner == address(0)
-        ) revert ZeroAddress();
+    constructor(
+        address admin,
+        IERC20 _untr,
+        IERC20 _usdg,
+        JobEscrow _escrow,
+        address _treasury,
+        address termsSigner,
+        Limits memory _limits
+    ) EIP712("Unitary PayLater", "2") {
+        if (admin == address(0) || _treasury == address(0) || termsSigner == address(0)) revert ZeroAddress();
         untr = _untr;
         usdg = _usdg;
-        bonus = _bonus;
+        escrow = _escrow;
+        bonus = _escrow.bonus();
+        pricing = _escrow.pricing();
         treasury = _treasury;
-        limits = _limits;
-        emit TreasurySet(_treasury);
-        emit LimitsSet(_limits);
+        _setLimits(_limits);
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
         _grantRole(PAUSER_ROLE, admin);
         _grantRole(TERMS_SIGNER_ROLE, termsSigner);
@@ -135,8 +132,7 @@ contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
     // ---------------------------------------------------------------- admin
 
     function setLimits(Limits calldata l) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        limits = l;
-        emit LimitsSet(l);
+        _setLimits(l);
     }
 
     function setTreasury(address t) external onlyRole(DEFAULT_ADMIN_ROLE) {
@@ -145,9 +141,9 @@ contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
         emit TreasurySet(t);
     }
 
-    /// @notice Let a wallet borrow again after an unpaid loan.
+    /// @notice Let a wallet that was blocked after an unpaid debt rent again.
     function clearBlock(address user) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        blocked[user] = false;
+        accounts[user].blocked = false;
         emit BlockCleared(user);
     }
 
@@ -161,166 +157,243 @@ contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
 
     // ---------------------------------------------------------------- views
 
-    function loanOf(address user) external view returns (Loan memory) {
-        return _loans[user];
-    }
-
-    /// @notice USDG the wallet owes right now: principal plus the fixed fee. 0 = no loan.
+    /// @notice What `user` owes right now, in USDG units (rounded up).
     function owed(address user) public view returns (uint256) {
-        Loan storage l = _loans[user];
-        return l.principal + l.fee;
+        return _toUsdg(accounts[user].debt);
     }
 
-    /// @notice When the stake behind this wallet's loan can be taken. 0 = no loan.
-    function seizableAt(address user) public view returns (uint256) {
-        Loan storage l = _loans[user];
-        return l.principal == 0 ? 0 : uint256(l.dueAt) + GRACE;
+    function lineDigest(address user, uint256 limit, uint256 deadline) public view returns (bytes32) {
+        return _hashTypedDataV4(keccak256(abi.encode(LINE_TYPEHASH, user, limit, deadline)));
     }
 
-    function borrowDigest(address user, uint256 nonce, uint256 principal, uint256 fee, uint256 minStake, uint64 dueAt, uint256 deadline)
+    function settleDigest(address user, uint256 nonce, uint256 usdgAmount, uint256 untrAmount, uint8 kind, uint256 deadline)
         public
         view
         returns (bytes32)
     {
-        return _hashTypedDataV4(keccak256(abi.encode(BORROW_TYPEHASH, user, nonce, principal, fee, minStake, dueAt, deadline)));
+        return _hashTypedDataV4(keccak256(abi.encode(SETTLE_TYPEHASH, user, nonce, usdgAmount, untrAmount, kind, deadline)));
     }
 
-    function settleDigest(address user, uint256 nonce, uint256 untrAmount, uint8 kind, uint256 deadline) public view returns (bytes32) {
-        return _hashTypedDataV4(keccak256(abi.encode(SETTLE_TYPEHASH, user, nonce, untrAmount, kind, deadline)));
-    }
+    // ---------------------------------------------------------------- deposit
 
-    // ---------------------------------------------------------------- stake
-
-    /// @notice Stake UNTR. It backs the next loan and stays yours.
+    /// @notice Deposit UNTR as collateral. Needs an allowance for this contract.
     function stake(uint256 amount) external whenNotPaused nonReentrant {
         if (amount == 0) revert ZeroAmount();
-        staked[msg.sender] += amount;
-        totalStaked += amount;
         untr.safeTransferFrom(msg.sender, address(this), amount);
-        emit Staked(msg.sender, amount, staked[msg.sender]);
+        Account storage a = accounts[msg.sender];
+        a.staked += amount;
+        totalStaked += amount;
+        emit Staked(msg.sender, amount, a.staked);
     }
 
-    /// @notice Take staked UNTR back. Only while no loan is open. Works while paused, so a stake is never stuck.
+    /// @notice Take UNTR back. Only with nothing owed and no rental running. Works while paused.
     function unstake(uint256 amount) external nonReentrant {
         if (amount == 0) revert ZeroAmount();
-        if (_loans[msg.sender].principal != 0) revert LoanOpen();
-        if (staked[msg.sender] < amount) revert NotEnoughStake();
-        staked[msg.sender] -= amount;
+        Account storage a = accounts[msg.sender];
+        if (a.debt != 0 || a.reserved != 0) revert InUse();
+        a.staked -= amount; // reverts when it is more than the deposit
         totalStaked -= amount;
         untr.safeTransfer(msg.sender, amount);
-        emit Unstaked(msg.sender, amount, staked[msg.sender]);
+        emit Unstaked(msg.sender, amount, a.staked);
     }
 
-    // ---------------------------------------------------------------- borrow
+    // ---------------------------------------------------------------- rent
 
-    /// @notice Borrow compute credits against the caller's stake.
-    /// @param principal USDG borrowed; the credits granted are principal / $0.01
-    /// @param fee       fixed fee in USDG, owed with the principal
-    /// @param minStake  UNTR the signed terms require to be staked for this loan
-    /// @param dueAt     when the loan is due
-    /// @param deadline  the signed terms are valid until this time
-    /// @param signature the backend's signature over the terms, bound to the caller and this loan
-    function borrow(uint256 principal, uint256 fee, uint256 minStake, uint64 dueAt, uint256 deadline, bytes calldata signature)
+    /// @notice Rent a listing for `mins` minutes against the caller's deposit. `limit` is the most the caller may owe
+    ///         (USDG units), signed by the backend from the deposit's value. Unused minutes never become debt.
+    function rent(bytes32 listingId, uint64 mins, bytes32 specRef, uint256 limit, uint256 deadline, bytes calldata signature)
+        external
+        whenNotPaused
+        nonReentrant
+        returns (uint256 jobId)
+    {
+        _checkLine(msg.sender, limit, deadline, signature);
+        uint256 cost = pricing.getListing(listingId).ccPerMinute * mins;
+        Account storage a = _reserve(msg.sender, cost, limit);
+        jobId = escrow.openJob(listingId, mins, specRef);
+        ownerOfJob[jobId] = msg.sender;
+        lockedOf[jobId] = cost;
+        emit Rented(jobId, msg.sender, listingId, mins, cost, a.dueAt);
+    }
+
+    /// @notice Add time to a rental opened here. Only its owner.
+    function topUp(uint256 jobId, uint64 mins, uint256 limit, uint256 deadline, bytes calldata signature)
         external
         whenNotPaused
         nonReentrant
     {
-        _checkDeadline(deadline);
-        if (blocked[msg.sender]) revert Blocked();
-        if (_loans[msg.sender].principal != 0) revert LoanOpen();
-        uint256 nonce = nonces[msg.sender];
-        _checkSigner(borrowDigest(msg.sender, nonce, principal, fee, minStake, dueAt, deadline), signature);
-
-        Limits memory l = limits;
-        if (l.maxPrincipal == 0) revert LendingClosed();
-        if (principal == 0) revert ZeroAmount();
-        if (principal < l.minPrincipal) revert BelowMinimum();
-        if (principal > l.maxPrincipal) revert AboveMaximum();
-        if (fee * 10_000 > principal * l.maxFeeBps) revert FeeTooHigh();
-        if (dueAt <= block.timestamp || dueAt > block.timestamp + l.maxTerm) revert BadDueDate();
-        uint256 room = l.maxOutstanding > outstanding ? l.maxOutstanding - outstanding : 0;
-        if (principal > room) revert OutstandingCapReached(room);
-        // The stake must cover what the signed terms ask for, and never less than the admin's floor.
-        uint256 floor = (principal * l.minUntrPerUsdg) / 1e6;
-        uint256 needed = minStake > floor ? minStake : floor;
-        if (staked[msg.sender] < needed) revert StakeTooSmall(needed);
-
-        nonces[msg.sender] = nonce + 1;
-        _loans[msg.sender] = Loan({principal: principal, fee: fee, borrowedAt: uint64(block.timestamp), dueAt: dueAt});
-        outstanding += principal;
-
-        uint256 credits = (principal * 1e18) / USDG_PER_CREDIT;
-        bonus.grant(msg.sender, credits, keccak256("pay_later"), bytes32(nonce));
-        emit Borrowed(msg.sender, nonce, principal, fee, credits, dueAt);
+        if (ownerOfJob[jobId] != msg.sender) revert NotJobOwner();
+        _checkLine(msg.sender, limit, deadline, signature);
+        uint256 cost = escrow.getJob(jobId).ratePerMinute * mins;
+        _reserve(msg.sender, cost, limit);
+        escrow.topUp(jobId, mins);
+        lockedOf[jobId] += cost;
+        emit ToppedUp(jobId, msg.sender, mins, cost);
     }
 
-    // ---------------------------------------------------------------- repay
-
-    /// @notice Pay a wallet's loan in USDG: principal plus fee, to the treasury. Anyone can pay for anyone.
-    ///         Works while paused, and after the due date for as long as the stake has not been taken.
-    function repay(address user) external nonReentrant {
-        uint256 amount = owed(user);
-        if (amount == 0) revert NoLoan();
-        uint256 nonce = _close(user);
-        usdg.safeTransferFrom(msg.sender, treasury, amount);
-        emit Repaid(user, nonce, msg.sender, amount, 0);
+    /// @notice The owner's exit when the platform is silent: the same two steps as JobEscrow.
+    function requestClose(uint256 jobId) external {
+        if (ownerOfJob[jobId] != msg.sender) revert NotJobOwner();
+        escrow.requestClose(jobId);
     }
 
-    /// @notice Pay the caller's loan in UNTR, at the signed price.
-    /// @param untrAmount UNTR that settles the whole loan, from the signed terms
-    /// @param fromStake  take it from the caller's stake instead of the wallet
-    function repayWithUntr(uint256 untrAmount, bool fromStake, uint256 deadline, bytes calldata signature) external nonReentrant {
+    function forceClose(uint256 jobId) external nonReentrant {
+        if (ownerOfJob[jobId] != msg.sender) revert NotJobOwner();
+        escrow.forceClose(jobId);
+        _collect(jobId);
+    }
+
+    /// @notice After a rental ended: what it used becomes its owner's debt, the rest is released. Anyone; once per job.
+    function collect(uint256 jobId) external nonReentrant {
+        _collect(jobId);
+    }
+
+    // ---------------------------------------------------------------- pay back
+
+    /// @notice Pay `usdgAmount` of `user`'s debt in USDG (anyone may pay; more than is owed pays it all).
+    ///         Paid on time, the user gets the cashback as bonus credit. Works while paused.
+    function repay(address user, uint256 usdgAmount) external nonReentrant {
+        Account storage a = accounts[user];
+        uint256 due = _toUsdg(a.debt);
+        if (due == 0) revert NothingOwed();
+        if (usdgAmount == 0) revert ZeroAmount();
+        if (usdgAmount > due) usdgAmount = due;
+        usdg.safeTransferFrom(msg.sender, treasury, usdgAmount);
+        (uint256 credits, uint256 cashback) = _clear(user, a, usdgAmount);
+        emit Repaid(user, msg.sender, credits, usdgAmount, 0, cashback);
+    }
+
+    /// @notice Pay `usdgAmount` of the caller's debt with `untrAmount` UNTR at a price signed by the backend, from the
+    ///         wallet or from the deposit. Works while paused.
+    function repayWithUntr(uint256 usdgAmount, uint256 untrAmount, bool fromStake, uint256 deadline, bytes calldata signature)
+        external
+        nonReentrant
+    {
+        Account storage a = accounts[msg.sender];
+        uint256 due = _toUsdg(a.debt);
+        if (due == 0) revert NothingOwed();
+        if (usdgAmount == 0 || untrAmount == 0) revert ZeroAmount();
+        if (usdgAmount > due) revert BadAmount();
         _checkDeadline(deadline);
-        if (untrAmount == 0) revert ZeroAmount();
-        if (_loans[msg.sender].principal == 0) revert NoLoan();
-        // nonces was raised when the loan opened, so the open loan is nonce - 1.
-        _checkSigner(settleDigest(msg.sender, nonces[msg.sender] - 1, untrAmount, KIND_REPAY, deadline), signature);
-        uint256 nonce = _close(msg.sender);
+        _checkSigner(settleDigest(msg.sender, a.nonce, usdgAmount, untrAmount, 0, deadline), signature);
+        // The deposit floor is at least four times the UNTR a dollar is worth, so a dollar is never settled for less
+        // than a quarter of it, whatever the signed price says.
+        if (untrAmount * 1e6 < usdgAmount * limits.minUntrPerUsdg / 4) revert BadAmount();
+        a.nonce++;
         if (fromStake) {
-            if (staked[msg.sender] < untrAmount) revert NotEnoughStake();
-            staked[msg.sender] -= untrAmount;
+            a.staked -= untrAmount; // reverts when the deposit is too small
             totalStaked -= untrAmount;
             untr.safeTransfer(treasury, untrAmount);
         } else {
             untr.safeTransferFrom(msg.sender, treasury, untrAmount);
         }
-        emit Repaid(msg.sender, nonce, msg.sender, 0, untrAmount);
+        (uint256 credits, uint256 cashback) = _clear(msg.sender, a, usdgAmount);
+        emit Repaid(msg.sender, msg.sender, credits, 0, untrAmount, cashback);
     }
 
-    /// @notice Close a loan that is overdue past the grace period by taking UNTR from its stake. Anyone can send
-    ///         this with signed terms. What is left of the stake stays with the wallet. If the stake does not cover
-    ///         what is owed, all of it is taken and the wallet cannot borrow again.
-    /// @param untrAmount UNTR owed for the loan (with the late charge), from the signed terms
-    function seize(address user, uint256 untrAmount, uint256 deadline, bytes calldata signature) external nonReentrant {
+    /// @notice Close an overdue debt out of the deposit. Only after the grace period, with terms that name the whole
+    ///         debt and the UNTR it is worth (with the late charge). A deposit that does not cover it is taken whole
+    ///         and the wallet is blocked.
+    function seize(address user, uint256 usdgAmount, uint256 untrAmount, uint256 deadline, bytes calldata signature)
+        external
+        nonReentrant
+    {
+        Account storage a = accounts[user];
+        uint256 due = _toUsdg(a.debt);
+        if (due == 0) revert NothingOwed();
+        if (a.dueAt == 0 || block.timestamp <= uint256(a.dueAt) + GRACE) revert NotOverdue();
+        if (usdgAmount != due) revert BadAmount();
         _checkDeadline(deadline);
-        if (untrAmount == 0) revert ZeroAmount();
-        uint256 at = seizableAt(user);
-        if (at == 0) revert NoLoan();
-        if (block.timestamp <= at) revert NotOverdue(at);
-        _checkSigner(settleDigest(user, nonces[user] - 1, untrAmount, KIND_SEIZE, deadline), signature);
-        uint256 nonce = _close(user);
-
-        uint256 have = staked[user];
-        uint256 take = untrAmount < have ? untrAmount : have;
+        _checkSigner(settleDigest(user, a.nonce, usdgAmount, untrAmount, 1, deadline), signature);
+        a.nonce++;
+        uint256 take = untrAmount < a.staked ? untrAmount : a.staked;
         bool short = take < untrAmount;
-        if (short) blocked[user] = true;
-        staked[user] = have - take;
+        uint256 credits = a.debt;
+        a.debt = 0;
+        outstanding -= credits;
+        if (a.reserved == 0) a.dueAt = 0;
+        if (short) a.blocked = true;
+        a.staked -= take;
         totalStaked -= take;
         if (take > 0) untr.safeTransfer(treasury, take);
-        emit Seized(user, nonce, take, untrAmount, short);
+        emit Seized(user, credits, take, untrAmount, short);
     }
 
     // ---------------------------------------------------------------- internal
 
-    function _close(address user) internal returns (uint256 nonce) {
-        outstanding -= _loans[user].principal;
-        delete _loans[user];
-        return nonces[user] - 1;
+    function _setLimits(Limits memory l) internal {
+        if (l.maxLine > l.maxOutstanding || l.term == 0 || l.cashbackBps > MAX_CASHBACK_BPS || l.minUntrPerUsdg == 0) revert BadLimits();
+        limits = l;
+        emit LimitsSet(l);
+    }
+
+    /// Put `cost` more credits on `user`'s tab, inside every limit, and make sure this contract holds them.
+    function _reserve(address user, uint256 cost, uint256 limit) internal returns (Account storage a) {
+        if (cost == 0) revert ZeroAmount();
+        a = accounts[user];
+        if (a.blocked) revert Blocked();
+        if (a.dueAt != 0 && block.timestamp > a.dueAt && a.debt != 0) revert Overdue();
+        Limits memory l = limits;
+        uint256 exposure = _toUsdg(a.debt + a.reserved + cost);
+        if (exposure > limit || exposure > l.maxLine) revert OverLine();
+        if (_toUsdg(outstanding + cost) > l.maxOutstanding) revert OverOutstanding();
+        if (a.staked * 1e6 < exposure * l.minUntrPerUsdg) revert StakeTooSmall();
+        a.reserved += cost;
+        outstanding += cost;
+        if (a.dueAt == 0) a.dueAt = uint64(block.timestamp) + l.term;
+        // Credits that earlier rentals did not use are still here; grant only what is missing.
+        uint256 have = bonus.available(address(this));
+        if (have < cost) bonus.grant(address(this), cost - have, REASON_RENT, bytes32(uint256(uint160(user))));
+    }
+
+    function _collect(uint256 jobId) internal {
+        address user = ownerOfJob[jobId];
+        if (user == address(0)) revert NotJobOwner();
+        if (collected[jobId]) revert AlreadyCollected();
+        JobEscrow.Job memory j = escrow.getJob(jobId);
+        if (j.status == JobEscrow.Status.Open) revert StillOpen();
+        collected[jobId] = true;
+        uint256 locked = lockedOf[jobId];
+        // Everything the job burned was paid by this contract, also minutes the settler added on its own.
+        uint256 used = j.bonusUsed + j.ccBurned;
+        lockedOf[jobId] = 0;
+        Account storage a = accounts[user];
+        a.reserved -= locked;
+        a.debt += used;
+        outstanding = outstanding + used - locked;
+        if (a.debt == 0 && a.reserved == 0) a.dueAt = 0;
+        emit Collected(jobId, user, used, locked > used ? locked - used : 0);
+    }
+
+    /// Take `usdgAmount` off the debt and pay the cashback when it is on time.
+    function _clear(address user, Account storage a, uint256 usdgAmount) internal returns (uint256 credits, uint256 cashback) {
+        credits = usdgAmount * CREDIT_PER_USDG_UNIT;
+        if (credits > a.debt) credits = a.debt;
+        bool onTime = block.timestamp <= a.dueAt;
+        a.debt -= credits;
+        outstanding -= credits;
+        if (a.debt == 0 && a.reserved == 0) a.dueAt = 0;
+        cashback = onTime ? (credits * limits.cashbackBps) / 10_000 : 0;
+        if (cashback > 0) {
+            // A full daily grant cap must not stop anyone from paying; the cashback is then skipped.
+            try bonus.grant(user, cashback, REASON_CASHBACK, bytes32(uint256(a.nonce))) {} catch {
+                cashback = 0;
+            }
+        }
+    }
+
+    function _toUsdg(uint256 credits) internal pure returns (uint256) {
+        return (credits + CREDIT_PER_USDG_UNIT - 1) / CREDIT_PER_USDG_UNIT;
+    }
+
+    function _checkLine(address user, uint256 limit, uint256 deadline, bytes calldata signature) internal view {
+        _checkDeadline(deadline);
+        _checkSigner(lineDigest(user, limit, deadline), signature);
     }
 
     function _checkDeadline(uint256 deadline) internal view {
-        if (block.timestamp > deadline) revert TermsExpired();
-        if (deadline > block.timestamp + MAX_TERMS_TTL) revert DeadlineTooFar();
+        if (block.timestamp > deadline) revert Expired();
+        if (deadline > block.timestamp + MAX_TERMS_TTL) revert Expired();
     }
 
     function _checkSigner(bytes32 digest, bytes calldata signature) internal view {

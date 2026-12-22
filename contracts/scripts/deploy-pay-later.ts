@@ -1,17 +1,16 @@
-// Deploys PayLater (borrow compute credits against staked UNTR) next to the live suite and adds it to the
+// Deploys PayLater (rent against deposited UNTR, pay later) next to the live suite and adds it to the
 // deployment file. Mainnet only: UNTR has no testnet token. Mainnet needs CONFIRM_MAINNET=yes.
 //
 //   CONFIRM_MAINNET=yes npm run deploy:pay-later
 //
 // Settings in contracts/.env.mainnet, on top of what the main deploy uses:
-//   PAYLATER_SIGNER_ADDRESS        address of the backend key that signs loan terms. The backend signs with
-//                                  UNTR_QUOTE_SIGNER_PRIVATE_KEY, so this is that key's address (roles.untrQuoteSigner).
-//   PAYLATER_MIN_USD               smallest loan, whole dollars, e.g. 5
-//   PAYLATER_MAX_USD               largest loan, e.g. 50
-//   PAYLATER_MAX_OUTSTANDING_USD   most lent at one time over all wallets, e.g. 500
-//   PAYLATER_MAX_DAYS              longest term, e.g. 30
-//   PAYLATER_MAX_FEE_BPS           optional, fee ceiling in basis points of the principal, default 500
-//   PAYLATER_MIN_UNTR_PER_USD      least UNTR staked per dollar borrowed, whatever the price says, e.g. 100000
+//   PAYLATER_SIGNER_ADDRESS        address of the backend key that signs the terms. The backend signs with
+//                                  UNTR_QUOTE_SIGNER_PRIVATE_KEY, so this is that key's address (roles.quoteSigner).
+//   PAYLATER_MAX_LINE_USD          most one wallet may owe, whole dollars, e.g. 25
+//   PAYLATER_MAX_OUTSTANDING_USD   most owed at one time over all wallets, e.g. 250
+//   PAYLATER_TERM_DAYS             days from a wallet's first rental to its due date, e.g. 14
+//   PAYLATER_CASHBACK_BPS          optional, cashback on an on-time payment in basis points, default 500 (5%)
+//   PAYLATER_MIN_UNTR_PER_USD      least UNTR deposited per dollar owed, whatever the price says, e.g. 100000
 //   PAYLATER_ADMIN_ADDRESS         optional, default: the wallet that holds the admin role on ComputeCredit
 //   PAYLATER_TREASURY_ADDRESS      optional, default: roles.treasury in the deployment file
 //
@@ -39,11 +38,10 @@ const whole = (name: string, fallback?: string): bigint => {
   return BigInt(v);
 };
 const limits = payLaterLimitsArg({
-  minUsd: whole("PAYLATER_MIN_USD"),
-  maxUsd: whole("PAYLATER_MAX_USD"),
+  maxLineUsd: whole("PAYLATER_MAX_LINE_USD"),
   maxOutstandingUsd: whole("PAYLATER_MAX_OUTSTANDING_USD"),
-  maxFeeBps: Number(whole("PAYLATER_MAX_FEE_BPS", "500")),
-  maxDays: whole("PAYLATER_MAX_DAYS"),
+  termDays: whole("PAYLATER_TERM_DAYS"),
+  cashbackBps: Number(whole("PAYLATER_CASHBACK_BPS", "500")),
   minUntrPerUsd: whole("PAYLATER_MIN_UNTR_PER_USD"),
 });
 
@@ -71,13 +69,14 @@ console.log(`Deploying PayLater to ${networkName} from ${deployer}`);
 console.log(`  UNTR ${d.contracts.UNTR}\n  USDG ${d.contracts.USDG}\n  BonusLedger ${d.contracts.BonusLedger}\n  admin ${admin}\n  treasury ${treasury}\n  terms signer ${signer}\n  limits ${JSON.stringify(show)}`);
 const pc = await viem.getPublicClient();
 const block = await pc.getBlockNumber();
-const pl = await viem.deployContract("PayLater", [admin, d.contracts.UNTR, d.contracts.USDG, d.contracts.BonusLedger, treasury, signer, limits]);
+const pl = await viem.deployContract("PayLater", [admin, d.contracts.UNTR, d.contracts.USDG, d.contracts.JobEscrow, treasury, signer, limits]);
 
+if (d.contracts.PayLater) d.payLaterPrevious = [...(d.payLaterPrevious ?? []), d.contracts.PayLater];
 d.contracts = { ...d.contracts, PayLater: pl.address };
 d.roles = { ...d.roles, payLaterSigner: signer };
 d.payLater = { deployedAt: new Date().toISOString(), block: block.toString(), limits: show };
 writeFileSync(file, JSON.stringify(d, null, 2));
 console.log(`\nPayLater: ${pl.address}\nSaved ${file}`);
-console.log(`\nNothing can be borrowed yet. From the admin wallet (${admin}), on BonusLedger ${d.contracts.BonusLedger}, call:`);
+console.log(`\nNothing can be rented on credit yet. From the admin wallet (${admin}), on BonusLedger ${d.contracts.BonusLedger}, call:`);
 console.log(`  grantRole(${keccak256(toHex("GRANTER_ROLE"))}, ${pl.address})`);
-console.log("Each loan counts against BonusLedger's dailyGrantCap; raise it with setDailyGrantCap if loans should not compete with other bonuses.");
+console.log("Rentals and cashback count against BonusLedger's dailyGrantCap; raise it with setDailyGrantCap if they should not compete with other bonuses.");

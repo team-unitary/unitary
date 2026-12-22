@@ -370,17 +370,17 @@ ALTER TABLE automation_proposals ADD COLUMN IF NOT EXISTS pay_token TEXT;
 ALTER TABLE automation_proposals ADD COLUMN IF NOT EXISTS credits NUMERIC;
 ALTER TABLE automation_proposals ADD COLUMN IF NOT EXISTS pay_amount TEXT;
 
--- Pay later (PayLater contract): one row per loan, followed from the contract's events.
-CREATE TABLE IF NOT EXISTS paylater_loans (
-  wallet TEXT NOT NULL,
-  nonce NUMERIC NOT NULL,               -- the wallet's loan number onchain
-  principal NUMERIC NOT NULL,           -- USDG base units
-  fee NUMERIC NOT NULL,
-  due_at TIMESTAMPTZ NOT NULL,
-  status TEXT NOT NULL,                 -- open | repaid | seized
+-- Pay later (PayLater contract): a job rented against a UNTR deposit is opened by the contract, for this wallet.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS via_paylater BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS paylater_collected BOOLEAN NOT NULL DEFAULT false;
+-- One row per wallet that used pay later, copied from the contract whenever one of its events names the wallet.
+CREATE TABLE IF NOT EXISTS paylater_accounts (
+  wallet TEXT PRIMARY KEY,
+  staked NUMERIC NOT NULL DEFAULT 0,    -- UNTR wei
+  debt NUMERIC NOT NULL DEFAULT 0,      -- credit wei used by ended rentals, not yet paid
+  reserved NUMERIC NOT NULL DEFAULT 0,  -- credit wei locked in running rentals
+  due_at TIMESTAMPTZ,
+  blocked BOOLEAN NOT NULL DEFAULT false,
   reminded BOOLEAN NOT NULL DEFAULT false,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  closed_at TIMESTAMPTZ,
-  PRIMARY KEY (wallet, nonce)
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS paylater_loans_open ON paylater_loans (status, due_at);

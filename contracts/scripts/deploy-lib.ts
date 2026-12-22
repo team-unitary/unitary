@@ -35,24 +35,24 @@ export type DeployParams = {
   minPurchaseUsdg?: bigint;
   /** Deploy TaskRewards (USDG rewards for completed tasks) with the suite. */
   taskRewards?: TaskRewardsParams;
-  /** Dev chains only: deploy PayLater (borrow credits against staked UNTR) with a mock UNTR token. */
+  /** Dev chains only: deploy PayLater (rent against deposited UNTR, pay later) with a mock UNTR token. */
   payLater?: { termsSigner: Address; limits: PayLaterLimits };
 };
 
 /** Whole dollars, whole days, and whole UNTR per dollar. */
-export type PayLaterLimits = { minUsd: bigint; maxUsd: bigint; maxOutstandingUsd: bigint; maxFeeBps: number; maxDays: bigint; minUntrPerUsd: bigint };
+export type PayLaterLimits = { maxLineUsd: bigint; maxOutstandingUsd: bigint; termDays: bigint; cashbackBps: number; minUntrPerUsd: bigint };
 
 /** PayLater.Limits as the contract takes it. */
 export function payLaterLimitsArg(l: PayLaterLimits) {
-  if (l.minUsd > l.maxUsd || l.maxUsd > l.maxOutstandingUsd) throw new Error("PayLater limits must satisfy: smallest loan <= largest loan <= total outstanding");
-  if (l.maxFeeBps < 0 || l.maxFeeBps > 5000) throw new Error("PayLater maxFeeBps must be between 0 and 5000");
-  if (l.maxDays < 1n || l.maxDays > 365n) throw new Error("PayLater maxDays must be between 1 and 365");
+  if (l.maxLineUsd < 1n || l.maxLineUsd > l.maxOutstandingUsd) throw new Error("PayLater limits must satisfy: 1 <= most per wallet <= total outstanding");
+  if (l.cashbackBps < 0 || l.cashbackBps > 2000) throw new Error("PayLater cashbackBps must be between 0 and 2000");
+  if (l.termDays < 1n || l.termDays > 365n) throw new Error("PayLater termDays must be between 1 and 365");
+  if (l.minUntrPerUsd < 1n) throw new Error("PayLater minUntrPerUsd must be at least 1");
   return {
-    minPrincipal: parseUnits(l.minUsd.toString(), 6),
-    maxPrincipal: parseUnits(l.maxUsd.toString(), 6),
+    maxLine: parseUnits(l.maxLineUsd.toString(), 6),
     maxOutstanding: parseUnits(l.maxOutstandingUsd.toString(), 6),
-    maxFeeBps: l.maxFeeBps,
-    maxTerm: l.maxDays * 86_400n,
+    term: l.termDays * 86_400n,
+    cashbackBps: l.cashbackBps,
     minUntrPerUsdg: parseUnits(l.minUntrPerUsd.toString(), 18),
   };
 }
@@ -255,7 +255,7 @@ export async function deployAll(viem: any, p: DeployParams): Promise<Deployment>
   if (p.payLater) {
     if (!p.devMocks) throw new Error("payLater in the main deploy is for dev chains (mock UNTR). On mainnet use scripts/deploy-pay-later.ts");
     const untr = await viem.deployContract("MockToken", ["Unitary", "UNTR", 18]);
-    const pl = await viem.deployContract("PayLater", [p.admin, untr.address, usdgAddr, bonus.address, p.treasury, p.payLater.termsSigner, payLaterLimitsArg(p.payLater.limits)]);
+    const pl = await viem.deployContract("PayLater", [p.admin, untr.address, usdgAddr, escrow.address, p.treasury, p.payLater.termsSigner, payLaterLimitsArg(p.payLater.limits)]);
     await wait(await bonus.write.grantRole([ROLES.GRANTER, pl.address]));
     contracts.UNTR = untr.address as Address;
     contracts.PayLater = pl.address as Address;

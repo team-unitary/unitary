@@ -135,7 +135,6 @@ const Env = z.object({
   /** Credit line as a share of the stake's value. 2500 = a stake worth $100 backs $25 of loans. */
   PAYLATER_LTV_BPS: z.coerce.number().int().min(100).max(9000).default(2500),
   /** Fee per 30 days of term, in basis points of the principal. Fixed when borrowing. */
-  PAYLATER_FEE_BPS_PER_30D: z.coerce.number().int().min(0).max(2000).default(100),
   /** Added to what is owed when a stake is taken for an unpaid loan. */
   PAYLATER_LATE_BPS: z.coerce.number().int().min(0).max(5000).default(1000),
   /** Development chains without a UNTR pool: value one UNTR at this many dollars. Never set on mainnet. */
