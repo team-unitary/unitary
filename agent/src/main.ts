@@ -13,7 +13,7 @@ import { agentById, AGENTS, systemPrompt, type AgentDef } from "./agents.ts";
 import { apiBase, connect, publicApi, type Client } from "./client.ts";
 import { accessLines, chatWithKey, ChatError, toolSummary, toolTitle, turn, type TurnHooks } from "./engine.ts";
 import { isApiKey, loadKey, loadSettings, normalizeKey, saveKey, saveSettings, UsageError, walletPath } from "./store.ts";
-import { ask, askSecret, banner, box, c, Cancelled, confirm, isTTY, out, select, spinner, toolLine, wrap } from "./ui.ts";
+import { ask, askLine, askSecret, banner, box, c, Cancelled, confirm, isTTY, out, select, spinner, toolLine, wrap, type SlashCommand } from "./ui.ts";
 
 declare const __VERSION__: string;
 const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
@@ -50,7 +50,26 @@ const COMMANDS = `Commands
   /budget [usd]     show or change this session's GPU budget
   /agent  /model    switch agent or model
   /clear            forget the conversation so far
-  /help  /exit`;
+  /help  /exit
+
+  Type / to pick a command from a list.`;
+
+/** The same commands, for the list that opens when "/" is typed. */
+const SLASH: SlashCommand[] = [
+  { name: "gpus", args: "[search]", hint: "GPUs on offer, cheapest first" },
+  { name: "balance", hint: "credits, USDG, gas and the budget left" },
+  { name: "buy", args: "<usd>", hint: "buy credits with USDG" },
+  { name: "jobs", hint: "your rentals" },
+  { name: "access", args: "<job>", hint: "how to reach a running rental" },
+  { name: "ssh", args: "<job>", hint: "open an SSH session to it" },
+  { name: "stop", args: "<job>", hint: "stop a rental and refund the unused minutes" },
+  { name: "budget", args: "[usd]", hint: "show or change this session's GPU budget" },
+  { name: "agent", hint: "switch agent" },
+  { name: "model", hint: "switch the AI model" },
+  { name: "clear", hint: "forget the conversation so far" },
+  { name: "help", hint: "all commands" },
+  { name: "exit", hint: "close the agent" },
+];
 
 type Session = {
   api: string;
@@ -440,7 +459,7 @@ async function repl(s: Session) {
     out();
     let line: string;
     try {
-      line = (await ask(`${c.blue("❯")} `)).trim();
+      line = (await askLine(`${c.blue("❯")} `, SLASH)).trim();
     } catch (e) {
       if (e instanceof Cancelled) return;
       throw e;

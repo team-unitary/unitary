@@ -291,3 +291,32 @@ test("runAgent: stops at maxSteps and leaves a valid conversation", async () => 
   assert.deepEqual([last.role, last.tool_call_id], ["tool", "c3"]);
   assert.match(String(last.content), /step limit reached/);
 });
+
+test("spending limit: a rental that never started and was refunded gives its room back, once", async () => {
+  const { client, jobs } = fakeClient({ neverStarts: true });
+  const kit = createUnitaryTools({ unitary: client, fetch: fakeFetch, maxSpendCC: 100, maxMinutes: 60 });
+  const first = (await kit.call("unitary_rent_gpu", { gpu: "h100", minutes: 12 })) as R;
+  assert.equal(first.status, "not_running_yet");
+  assert.equal(kit.spentCC, 60, "locked credits count while the rental may still start");
+  // The platform cancels it and refunds everything.
+  jobs.get(first.job_id)!.status = "cancelled";
+  const seen = (await kit.call("unitary_job_status", { job_id: first.job_id })) as R;
+  assert.equal(seen.limit_left_cc, 100);
+  assert.equal(kit.spentCC, 0);
+  await kit.call("unitary_job_status", { job_id: first.job_id });
+  assert.equal(kit.spentCC, 0, "given back only once");
+
+  // Cancelled before the wait even ended: the rent call itself reports it and gives the room back.
+  client.waitUntilRunning = async (id) => {
+    jobs.get(id)!.status = "cancelled";
+    throw new Error(`job ${id} did not start in time`);
+  };
+  const second = (await kit.call("unitary_rent_gpu", { gpu: "h100", minutes: 12 })) as R;
+  assert.deepEqual([second.status, second.limit_left_cc, kit.spentCC], ["cancelled", 100, 0]);
+  // A rental that ran and was stopped keeps counting: only a full refund gives room back.
+  client.waitUntilRunning = async () => ({ ssh: "x" });
+  const third = (await kit.call("unitary_rent_gpu", { gpu: "h100", minutes: 12 })) as R;
+  jobs.get(third.job_id)!.status = "closed";
+  await kit.call("unitary_job_status", { job_id: third.job_id });
+  assert.equal(kit.spentCC, 60);
+});

@@ -12,7 +12,7 @@ Paste your Unitary API key, pick an agent, set a budget, and say what you want t
  ╚██████╔╝██║ ╚████║██║   ██║   ██║  ██║██║  ██║   ██║
   ╚═════╝ ╚═╝  ╚═══╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝
 ╭─────────────────────────────────────────────────────────╮
-│ ✻ Unitary Agent v0.1.2                                  │
+│ ✻ Unitary Agent v0.1.3                                  │
 │ An AI agent that finds, rents and sets up GPUs for you. │
 │ Paid per minute in Compute Credits. 1 CC = $0.01.       │
 ╰─────────────────────────────────────────────────────────╯
@@ -106,6 +106,8 @@ Switch any time with `/agent`.
 "Best GPU in your budget" means: every free machine whose full cost for the time you asked fits the budget, most GPU memory first, then cheapest. The agent then picks from that list to suit the work.
 
 ## Commands
+
+Type `/` on the chat line and a list of commands opens under it. It narrows as you type, the arrow keys move in it, **Tab** fills in the highlighted command, **Enter** runs it and **Esc** closes the list.
 
 Type these at the prompt. They run straight away and cost nothing.
 

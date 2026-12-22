@@ -108,3 +108,18 @@ test("settings: the API key is saved for the owner only, and its shape is checke
   assert.deepEqual(loadSettings(), { apiKey: "uk_" + "b".repeat(43), agent: "scout", budgetUsd: 3 });
   assert.equal(statSync(join(process.env.UNITARY_HOME, "agent.json")).mode & 0o777, 0o600);
 });
+
+test("slash menu: narrows as you type, and Enter runs the highlighted command unless a full one was typed", async () => {
+  const { matchCommands, completeCommand } = await import("../src/ui.ts");
+  const cmds = [{ name: "balance", hint: "" }, { name: "budget", args: "[usd]", hint: "" }, { name: "buy", args: "<usd>", hint: "" }, { name: "gpus", hint: "" }];
+  assert.deepEqual(matchCommands("/", cmds).map((x) => x.name), ["balance", "budget", "buy", "gpus"]);
+  assert.deepEqual(matchCommands("/bu", cmds).map((x) => x.name), ["budget", "buy"]);
+  assert.deepEqual(matchCommands("/BU", cmds).map((x) => x.name), ["budget", "buy"]);
+  assert.deepEqual(matchCommands("/buy 5", cmds), [], "the list closes once the arguments start");
+  assert.deepEqual(matchCommands("hello /b", cmds), [], "only a line that starts with / is a command");
+  assert.equal(completeCommand("/bu", cmds[2], cmds), "/buy", "the highlighted command runs");
+  assert.equal(completeCommand("/buy", cmds[1], cmds), "/buy", "a command typed in full wins over the highlight");
+  assert.equal(completeCommand("/budget 10", cmds[0], cmds), "/budget 10");
+  assert.equal(completeCommand("rent me a GPU", cmds[0], cmds), "rent me a GPU");
+  assert.equal(completeCommand("/zzz", undefined, cmds), "/zzz");
+});

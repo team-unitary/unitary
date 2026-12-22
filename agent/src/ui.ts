@@ -165,6 +165,88 @@ export async function ask(prompt: string): Promise<string> {
   }
 }
 
+export type SlashCommand = { name: string; args?: string; hint: string };
+
+/** The commands whose name starts with what was typed after "/". Nothing once a space follows the name. */
+export function matchCommands(line: string, commands: SlashCommand[]): SlashCommand[] {
+  if (!line.startsWith("/") || /\s/.test(line)) return [];
+  const typed = line.slice(1).toLowerCase();
+  return commands.filter((cmd) => cmd.name.startsWith(typed));
+}
+
+/** What Enter runs: the typed line, or the highlighted command when the line is only the start of one. */
+export function completeCommand(line: string, picked: SlashCommand | undefined, commands: SlashCommand[]): string {
+  const typed = line.trim();
+  if (!picked || !typed.startsWith("/") || /\s/.test(typed)) return typed;
+  return commands.some((cmd) => `/${cmd.name}` === typed.toLowerCase()) ? typed : `/${picked.name}`;
+}
+
+/**
+ * The chat line. Typing "/" opens a list of commands under it: it narrows as you type, the arrow keys move in it,
+ * Tab fills in the highlighted command, Enter runs it and Esc closes the list. Without a terminal it is plain `ask`.
+ */
+export async function askLine(prompt: string, commands: SlashCommand[]): Promise<string> {
+  if (!stdin.isTTY || !stdout.isTTY) return ask(prompt);
+  const rl = createInterface({ input: stdin, output: stdout, completer: (line: string): [string[], string] => [[], line], historySize: 0 });
+  const live = rl as unknown as { line: string; cursor: number };
+  const promptWidth = prompt.replace(/\x1b\[[0-9;]*m/g, "").length;
+  let at = 0;
+  let closed = false;
+  let shown: SlashCommand[] = [];
+  const width = Math.max(...commands.map((cmd) => cmd.name.length + (cmd.args ? cmd.args.length + 1 : 0)));
+
+  const draw = () => {
+    const list = closed ? [] : matchCommands(live.line, commands);
+    if (!list.length && !shown.length) return;
+    at = Math.min(at, Math.max(0, list.length - 1));
+    const rows = list.map((cmd, i) => {
+      const label = `/${cmd.name}${cmd.args ? ` ${cmd.args}` : ""}`.padEnd(width + 2);
+      return i === at ? `  ${c.blue("❯")} ${c.bold(label)} ${cmd.hint}` : `    ${label} ${c.dim(cmd.hint)}`;
+    });
+    // Make room under the prompt first (this may scroll), come back to the cursor, then draw the list and return.
+    const room = Math.max(rows.length, shown.length);
+    stdout.write("\n".repeat(room) + `\x1b[${room}A` + `\x1b[${promptWidth + live.cursor + 1}G`);
+    stdout.write("\x1b7\n\x1b[0J" + rows.join("\n") + "\x1b8");
+    shown = list;
+  };
+  const onKey = (_s: string | undefined, key: { name?: string } = {}) => {
+    if (key.name === "return" || key.name === "enter") return;
+    const open = !closed && matchCommands(live.line, commands).length > 0;
+    if (key.name === "escape") closed = true;
+    else if (open && key.name === "up") at = (at + shown.length - 1) % Math.max(1, shown.length);
+    else if (open && key.name === "down") at = (at + 1) % Math.max(1, shown.length);
+    else if (open && key.name === "tab" && shown[at]) {
+      const pick = shown[at];
+      rl.write(null, { ctrl: true, name: "u" });
+      rl.write(`/${pick.name}${pick.args ? " " : ""}`);
+      at = 0;
+    } else if (key.name !== "up" && key.name !== "down") {
+      at = 0;
+      if (!live.line.startsWith("/")) closed = false;
+    }
+    draw();
+  };
+  stdin.on("keypress", onKey);
+  try {
+    const typed = await new Promise<string>((resolve, reject) => {
+      rl.on("SIGINT", () => reject(new Cancelled()));
+      rl.on("close", () => reject(new Cancelled()));
+      rl.question(prompt).then(resolve, reject);
+    });
+    const line = completeCommand(typed, closed ? undefined : shown[at], commands);
+    // Enter left the cursor on the first row of the list: clear it, and show the command that will run.
+    stdout.write("\x1b[0J");
+    if (line !== typed.trim()) stdout.write(`\x1b[1A\x1b[2K${prompt}${line}\n`);
+    return line;
+  } catch (e) {
+    stdout.write("\x1b[0J");
+    throw e;
+  } finally {
+    stdin.removeListener("keypress", onKey);
+    rl.close();
+  }
+}
+
 export async function confirm(question: string, fallback = false): Promise<boolean> {
   const a = (await ask(`${question} ${c.dim(fallback ? "[Y/n]" : "[y/N]")} `)).trim().toLowerCase();
   return a === "" ? fallback : a === "y" || a === "yes";

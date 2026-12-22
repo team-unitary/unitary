@@ -1,6 +1,6 @@
 {
   "name": "@unitary/agent-kit",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Give an AI agent GPUs: ready-made tools for OpenAI, Anthropic and the Vercel AI SDK to browse, rent and stop Unitary machines, with spending limits built in.",
   "type": "module",
   "main": "./dist/index.js",

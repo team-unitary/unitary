@@ -208,7 +208,7 @@ const kit = createUnitaryTools({
 
 Good to know:
 
-- `kit.spentCC` is what the kit has locked so far. Refunds for unused minutes are not subtracted, so the limit is a ceiling on what the agent can ever lock, not on the net cost.
+- `kit.spentCC` is what the kit has locked so far. Refunds for unused minutes are not subtracted, so the limit is a ceiling on what the agent can ever lock, not on the net cost. The one exception is a rental that never started: it is cancelled and refunded in full, and the kit gives its room back as soon as it sees that (in the rent call itself, or in `unitary_job_status`).
 - The limit is counted per kit, in memory. A new process starts at zero, so keep only what you are willing to spend in the agent's wallet. That wallet balance is the outer limit.
 - Credits for a rental are locked in an onchain escrow, not held by Unitary. A machine that never starts is refunded in full.
 - If the agent crashes with a machine running, the machine stops by itself when its prepaid minutes run out, unless auto-renew was turned on. `unitary_rent_gpu` leaves auto-renew off unless the model asks for it; `unitary_host_agent` turns it on, because an agent is meant to stay up.
