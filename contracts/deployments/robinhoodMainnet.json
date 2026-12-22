@@ -18,7 +18,7 @@
     "UntrPayout": "0x0496c5f6eeae21a87f49d68678b27f18a71daf55",
     "TaskRewards": "0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089",
     "AgentVault": "0x31e6a7a5e96b3d73039cb2a30c6bc53be0ace5fb",
-    "PayLater": "0x0f83687c416dee57ef2f5b5357873cf4cba682a1"
+    "PayLater": "0x2b2de9563f1dd5daff26810ea9d692dfcdf69537"
   },
   "payments": {
     "swapRouter": "0xcaf681a66d020601342297493863e78c959e5cb2",
@@ -134,15 +134,17 @@
     "agent": "0x594559334eD301B226D2782f668Cc7F8bedEB35B"
   },
   "payLater": {
-    "deployedAt": "2026-12-22T13:47:29.794Z",
-    "block": "144140461",
+    "deployedAt": "2026-12-22T14:27:46.129Z",
+    "block": "144162809",
     "limits": {
-      "minPrincipal": "5000000",
-      "maxPrincipal": "25000000",
+      "maxLine": "25000000",
       "maxOutstanding": "250000000",
-      "maxFeeBps": 500,
-      "maxTerm": "2592000",
+      "term": "1209600",
+      "cashbackBps": 500,
       "minUntrPerUsdg": "100000000000000000000000"
     }
-  }
+  },
+  "payLaterPrevious": [
+    "0x0f83687c416dee57ef2f5b5357873cf4cba682a1"
+  ]
 }

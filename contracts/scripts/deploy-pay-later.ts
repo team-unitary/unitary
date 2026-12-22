@@ -48,7 +48,7 @@ const limits = payLaterLimitsArg({
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const file = join(root, "deployments", `${networkName}.json`);
 const d = JSON.parse(readFileSync(file, "utf8"));
-if (d.contracts.PayLater) throw new Error(`${file} already has a PayLater (${d.contracts.PayLater}). Remove it from the file first if you really mean to replace it.`);
+if (d.contracts.PayLater && process.env.PAYLATER_REPLACE !== "yes") throw new Error(`${file} already has a PayLater (${d.contracts.PayLater}). Set PAYLATER_REPLACE=yes to deploy a new one in its place; the old address is kept under payLaterPrevious.`);
 if (!d.contracts.UNTR) throw new Error(`${file} has no UNTR token address`);
 
 const deployer = (await viem.getWalletClients())[0].account.address as Address;
