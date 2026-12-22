@@ -17,7 +17,8 @@
     "UntrVault": "0x77c07b2e1d34ff6a2c1ff0d1e46b4a2989ece70c",
     "UntrPayout": "0x0496c5f6eeae21a87f49d68678b27f18a71daf55",
     "TaskRewards": "0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089",
-    "AgentVault": "0x31e6a7a5e96b3d73039cb2a30c6bc53be0ace5fb"
+    "AgentVault": "0x31e6a7a5e96b3d73039cb2a30c6bc53be0ace5fb",
+    "PayLater": "0x0f83687c416dee57ef2f5b5357873cf4cba682a1"
   },
   "payments": {
     "swapRouter": "0xcaf681a66d020601342297493863e78c959e5cb2",
@@ -93,7 +94,8 @@
     "oracle": "0xAA680ad656855ab3E9d6171ec3bAA79248A0D7a5",
     "rateSetter": "0x9beBB4461507aBAe1f26fea9bAe9bA790E6470e9",
     "quoteSigner": "0x21da6a798D09c09385186B9635cA2F937b1B2CAb",
-    "taskSigner": "0x4E3928CcFDeC87aCcFE257272738Ce9459dfB8da"
+    "taskSigner": "0x4E3928CcFDeC87aCcFE257272738Ce9459dfB8da",
+    "payLaterSigner": "0x21da6a798D09c09385186B9635cA2F937b1B2CAb"
   },
   "untr": {
     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
@@ -130,5 +132,17 @@
   "agentVault": {
     "deployedAt": "2026-12-22T04:20:37.423Z",
     "agent": "0x594559334eD301B226D2782f668Cc7F8bedEB35B"
+  },
+  "payLater": {
+    "deployedAt": "2026-12-22T13:47:29.794Z",
+    "block": "144140461",
+    "limits": {
+      "minPrincipal": "5000000",
+      "maxPrincipal": "25000000",
+      "maxOutstanding": "250000000",
+      "maxFeeBps": 500,
+      "maxTerm": "2592000",
+      "minUntrPerUsdg": "100000000000000000000000"
+    }
   }
 }
