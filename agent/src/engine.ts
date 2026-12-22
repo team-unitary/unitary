@@ -92,7 +92,9 @@ export function toolSummary(name: string, r: R): string {
       return `${r.credits_cc} CC (${usd(r.usd_value)}), ${r.limit_left_cc} CC of the session budget left`;
     case "unitary_rent_gpu":
     case "unitary_host_agent":
-      return `job ${r.job_id} ${String(r.status).replace(/_/g, " ")} on ${r.gpu}, ${r.cost_cc} CC (${usd(r.cost_usd)}) locked`;
+      return `job ${r.job_id} ${String(r.status).replace(/_/g, " ")} on ${r.gpu}, ${r.cost_cc} CC (${usd(r.cost_usd)}) ${r.status === "cancelled" ? "refunded" : "locked"}${
+        Array.isArray(r.tried_first) && r.tried_first.length ? ` (after ${(r.tried_first as R[]).map((t) => t.gpu).join(", ")} could not start)` : ""
+      }`;
     case "unitary_list_jobs":
       return (r as R[]).length ? (r as R[]).map((j) => `${j.job_id} ${j.status}`).join(", ") : "none";
     case "unitary_job_status":

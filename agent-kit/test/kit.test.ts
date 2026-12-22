@@ -320,3 +320,41 @@ test("spending limit: a rental that never started and was refunded gives its roo
   await kit.call("unitary_job_status", { job_id: third.job_id });
   assert.equal(kit.spentCC, 60);
 });
+
+test("a machine that cannot start: the next GPU with the same memory is tried, each one approved and counted on its own", async () => {
+  const { client, jobs, calls } = fakeClient();
+  const asked: string[] = [];
+  let failFirst = 1;
+  client.waitUntilRunning = async (id) => {
+    if (failFirst-- > 0) {
+      jobs.get(id)!.status = "cancelled";
+      throw new Error(`job ${id} is cancelled`);
+    }
+    return { ssh: "ssh root@10.0.0.1 -p 2201" };
+  };
+  const kit = createUnitaryTools({ unitary: client, fetch: fakeFetch, maxSpendCC: 1000, approve: (r) => (asked.push(String(r.gpu)), true) });
+  const free = ((await kit.call("unitary_list_gpus", { min_vram_gb: 24 })) as R).gpus as R[];
+  const r = (await kit.call("unitary_rent_gpu", { listing_id: free[0].listing_id, minutes: 10 })) as R;
+  assert.equal(r.status, "running");
+  assert.equal(r.tried_first.length, 1);
+  assert.equal(r.tried_first[0].gpu, free[0].gpu);
+  assert.equal(asked.length, 2, "the second GPU was approved separately");
+  assert.equal(kit.spentCC, r.cost_cc, "only the rental that runs counts against the limit");
+  const rented = calls.filter((c) => c.fn === "rent").map((c) => (c.args[0] as R).listingId);
+  assert.equal(new Set(rented).size, 2);
+
+  // Turned off: one try, and the model is told to pick another.
+  failFirst = 1;
+  const once = (await kit.call("unitary_rent_gpu", { listing_id: free[0].listing_id, minutes: 10, retry_other_gpus: false })) as R;
+  assert.deepEqual([once.status, once.tried_first], ["cancelled", undefined]);
+
+  // The user says no to the second GPU: the answer says so, and nothing else is rented.
+  failFirst = 1;
+  let n = 0;
+  const picky = createUnitaryTools({ unitary: client, fetch: fakeFetch, maxSpendCC: 1000, approve: () => ++n === 1 });
+  const no = (await picky.call("unitary_rent_gpu", { listing_id: free[0].listing_id, minutes: 10 })) as R;
+  assert.equal(no.status, "cancelled");
+  assert.match(no.retry_stopped, /was not rented/);
+  assert.equal(picky.spentCC, 0);
+});
+

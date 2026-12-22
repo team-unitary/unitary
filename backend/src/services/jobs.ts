@@ -40,7 +40,9 @@ async function cancelOnchain(ctx: Ctx, j: JobRow, reason: string) {
     ctx.log("orchestrator", "cancel failed", { jobId: j.job_id, error: (e as Error).message });
     return;
   }
-  await ctx.db.query("UPDATE jobs SET status = 'cancelled', last_error = $2, closed_at = now() WHERE job_id = $1", [j.job_id, reason]);
+  // start_error keeps the first real cause (the provider's own words, saved when the start failed); last_error is
+  // overwritten here by the reason for the cancel, which is often a generic one.
+  await ctx.db.query("UPDATE jobs SET status = 'cancelled', last_error = $2, start_error = COALESCE(start_error, $2), closed_at = now() WHERE job_id = $1", [j.job_id, reason]);
   // `reason` can be the upstream cloud's own words: it goes to last_error and the log, never to the user.
   await notify(ctx, j.wallet, "job_cancelled", `Job #${j.job_id} could not start. ${publicJobError(reason, "cancelled")}`, j.job_id);
   ctx.log("orchestrator", "job cancelled + refunded", { jobId: j.job_id, reason });
@@ -194,7 +196,7 @@ export async function orchestrateOnce(ctx: Ctx) {
     } catch (e) {
       const retryable = e instanceof ProviderError && e.retryable;
       const attempts = j.provision_attempts + 1;
-      await db.query("UPDATE jobs SET provision_attempts = $2, last_error = $3 WHERE job_id = $1", [j.job_id, attempts, (e as Error).message]);
+      await db.query("UPDATE jobs SET provision_attempts = $2, last_error = $3, start_error = $3 WHERE job_id = $1", [j.job_id, attempts, (e as Error).message]);
       // The user only sees a generic reason; the provider's own words must be in the log to debug a failed start.
       ctx.log("orchestrator", "provision failed", { jobId: j.job_id, provider: plan.provider, attempt: attempts, retryable, error: (e as Error).message });
       if (!retryable || attempts >= MAX_PROVISION_ATTEMPTS) {

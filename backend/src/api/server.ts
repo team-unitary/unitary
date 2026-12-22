@@ -792,6 +792,13 @@ export async function buildServer(ctx: Ctx) {
         WHERE (status IN ('opened','provisioning') AND opened_at < now() - interval '20 minutes')
            OR (status = 'stopping' AND closed_at IS NULL) LIMIT 50`,
     );
+    // Rentals that never started, newest first, with the provider's own reason. Operators only: users see a generic one.
+    const failedStarts = await db.query(
+      `SELECT j.job_id, j.provider, l.gpu_name AS gpu, l.region, j.provision_attempts AS attempts, j.start_error, j.last_error, j.opened_at, j.closed_at
+         FROM jobs j LEFT JOIN listings l ON l.listing_id = j.listing_id
+        WHERE j.status = 'cancelled' AND COALESCE(j.last_error, '') <> 'stopped before start'
+        ORDER BY j.job_id DESC LIMIT 20`,
+    );
     const burned = await db.one<{ total: string | null }>("SELECT SUM(cc_burned)::text AS total FROM settlements");
     const bonusClaims = await db.query("SELECT status, COUNT(*)::int AS n FROM bonus_claims GROUP BY status");
     const hot = await Promise.all(
@@ -804,7 +811,7 @@ export async function buildServer(ctx: Ctx) {
     const treasuryUsdg = treasury
       ? formatUnits((await chain.pub.readContract({ address: chain.addr("USDG"), abi: ABI.ERC20, functionName: "balanceOf", args: [treasury] })) as bigint, 6)
       : null;
-    return { jobs, stuck, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), untrPayout: await untrPayoutOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), tasks: await tasksOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), automations: await automationsOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
+    return { jobs, stuck, failedStarts, ccBurnedTotal: ccFmt(burned?.total ?? "0"), bonusClaims, hotWallets: hot, providers: await providerFunding(ctx), treasury, treasuryUsdg, untr: await untrOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), untrPayout: await untrPayoutOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), tasks: await tasksOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })), automations: await automationsOverview(ctx).catch((e) => ({ error: (e as Error).message.slice(0, 200) })) };
   });
 
   app.addHook("onSend", async (_req, reply) => {

@@ -293,6 +293,8 @@ CREATE INDEX IF NOT EXISTS ai_keys_wallet ON ai_keys (wallet);
 ALTER TABLE ai_keys ADD COLUMN IF NOT EXISTS prefix TEXT;
 ALTER TABLE ai_keys ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ;
 ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS key_id TEXT;
+-- Why a machine did not start, in the provider's own words. Kept when the job is cancelled; admin overview only.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS start_error TEXT;
 CREATE INDEX IF NOT EXISTS ai_usage_key ON ai_usage (key_id, created_at);
 
 -- Agent automation (services/automations.ts). One prompt becomes an automation: the agent writes its own task and

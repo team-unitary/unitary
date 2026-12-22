@@ -5,10 +5,10 @@ AI models API, the SDK and the agent kit. Written 2026-12-22 for these versions:
 
 | Package | Version | What it is |
 |---|---|---|
-| `@useunitary/agent` | 0.1.4 | An AI agent in your terminal that finds, rents and sets up GPUs for you |
+| `@useunitary/agent` | 0.1.5 | An AI agent in your terminal that finds, rents and sets up GPUs for you |
 | `@useunitary/cli` | 0.1.1 | The `unitary` command: wallet, credits, rentals, AI models |
 | `@useunitary/sdk` | 0.1.1 | The same actions from your own TypeScript or JavaScript code |
-| `@useunitary/agent-kit` | 0.1.2 | Ready-made tools that let your own AI agent rent GPUs |
+| `@useunitary/agent-kit` | 0.1.3 | Ready-made tools that let your own AI agent rent GPUs |
 
 All of them need **Node.js 20 or newer** and talk to `https://api.unitary.cloud` (Robinhood Chain mainnet, chain
 4663). Everything is paid in Compute Credits: **1 CC is always $0.01**.
@@ -316,7 +316,7 @@ Everything is in `~/.unitary`, readable by your user only.
 | `The API key was rejected` | Wrong or deleted key | Make a new key, or delete `~/.unitary/agent.json` and start again |
 | `The AI budget is used up: No active AI budget` | Nothing is locked for AI models | `unitary ai lock 200` |
 | `this would lock … and only … of this agent's … limit is left` | The session budget is reached | `/budget <usd>` |
-| A rental "could not start" | The provider had no machine. Everything was refunded | Try another GPU |
+| A rental "could not start" | The provider had no machine. Everything was refunded | The agent tries up to two other GPUs with the same memory by itself, asking you each time |
 | Still shows an old version | `npx` used its cache | `npx clear-npx-cache`, then `npx @useunitary/agent@latest` |
 | A transaction fails with no gas | The wallet has no ETH | Send a little ETH on Robinhood Chain to `unitary wallet show` |
 

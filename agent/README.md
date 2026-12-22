@@ -12,7 +12,7 @@ Paste your Unitary API key, pick an agent, set a budget, and say what you want t
  ╚██████╔╝██║ ╚████║██║   ██║   ██║  ██║██║  ██║   ██║
   ╚═════╝ ╚═╝  ╚═══╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝
 ╭─────────────────────────────────────────────────────────╮
-│ ✻ Unitary Agent v0.1.4                                  │
+│ ✻ Unitary Agent v0.1.5                                  │
 │ An AI agent that finds, rents and sets up GPUs for you. │
 │ Paid per minute in Compute Credits. 1 CC = $0.01.       │
 ╰─────────────────────────────────────────────────────────╯

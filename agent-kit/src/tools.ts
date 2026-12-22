@@ -368,6 +368,7 @@ export function createUnitaryTools(opts: KitOptions = {}): Kit {
           ssh_public_key: { type: "string", description: "SSH public key to put on the machine." },
           auto_renew: { type: "boolean", description: "Keep topping up from the wallet when time runs low. Default false." },
           wait: { type: "boolean", description: "Wait for the machine to be running. Default true." },
+          retry_other_gpus: { type: "boolean", description: "If the machine cannot start, try up to two other GPUs with at least the same memory and at most twice the price. Default true." },
         },
         required: ["minutes"],
         additionalProperties: false,
@@ -381,18 +382,39 @@ export function createUnitaryTools(opts: KitOptions = {}): Kit {
         const model = str(a, "model");
         if (model && tpl?.id !== "llm") throw new ToolError("model goes with the llm template");
         const listing = await pick(a, tpl);
-        return open("unitary_rent_gpu", "rent", a, listing, {
-          listingId: listing.listingId,
-          minutes,
-          kind: "gpu",
-          image: str(a, "image"),
-          template: tpl?.id,
-          templateParams: model ? { model } : undefined,
-          env: envOf(a),
-          ports: portsOf(a),
-          sshPublicKey: !tpl || tpl.ssh ? (str(a, "ssh_public_key") ?? opts.sshPublicKey) : undefined,
-          autoRenew: a.auto_renew === true,
-        });
+        const rentOn = (l: Listing) =>
+          open("unitary_rent_gpu", "rent", a, l, {
+            listingId: l.listingId,
+            minutes,
+            kind: "gpu",
+            image: str(a, "image"),
+            template: tpl?.id,
+            templateParams: model ? { model } : undefined,
+            env: envOf(a),
+            ports: portsOf(a),
+            sshPublicKey: !tpl || tpl.ssh ? (str(a, "ssh_public_key") ?? opts.sshPublicKey) : undefined,
+            autoRenew: a.auto_renew === true,
+          });
+        let result: Awaited<ReturnType<typeof open>> & { retry_stopped?: string } = await rentOn(listing);
+        // A machine that could not start was refunded in full. Try up to two other free GPUs with at least the same
+        // memory and at most twice the price, cheapest first. Each one is a new spend: same limit, same approval.
+        const tried: Array<{ gpu: string; job_id: string; outcome: string }> = [];
+        const used = new Set([listing.listingId]);
+        while (result.status === "cancelled" && a.retry_other_gpus !== false && tried.length < 2) {
+          tried.push({ gpu: result.gpu, job_id: result.job_id, outcome: "could not start; refunded in full" });
+          const next = filterListings(await listings(), { minVramGb: listing.vramGb || undefined, maxUsdPerHour: num(a, "max_usd_per_hour") }).find(
+            (l) => !used.has(l.listingId) && (!tpl || templateFits(tpl, l)) && Number(l.ccPerHour) <= Number(listing.ccPerHour) * 2,
+          );
+          if (!next) break;
+          used.add(next.listingId);
+          try {
+            result = await rentOn(next);
+          } catch (e) {
+            result = { ...result, retry_stopped: `${next.gpu} was not rented: ${(e as Error).message}` };
+            break;
+          }
+        }
+        return tried.length ? { ...result, tried_first: tried } : result;
       },
     },
     {
