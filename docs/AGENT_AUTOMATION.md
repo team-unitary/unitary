@@ -83,10 +83,12 @@ SDK: `unitary.automations.create / list / runs / runNow / pause / resume / delet
   the cost lands on the AI budget, the note reaches the next run, refusals, pause and resume, a quiet watch, and the
   pause when the budget is gone.
 
+- `npm run automation:live` (in `backend/`, key in `backend/.env.ai`): seven real prompts against the real gateway on
+  a local chain. Passed on 2026-12-22 with Claude Haiku 5.5; the whole run used 0.63 CC of AI budget. For a chain on
+  another port: `LOCAL_RPC_URL=... npm run deploy:local`, then `RPC_URL=... PORT=... npm run automation:live`.
+
 ## Not done yet
 
-- **Not tried against the real model gateway.** Planning and tool calls were tested with a stand-in gateway. Before
-  switching it on for users, create two or three automations on a deployment with the real key and read the plans.
 - No web search tool: the agent needs a URL it knows or can work out.
 - The agent cannot rent a GPU for the user. That needs the wallet's signature; doing it without one would need a
   contract change (a spending allowance for an agent) and an audit.

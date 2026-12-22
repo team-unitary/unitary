@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Schedule, fromZoned, minGapMinutes, nextRun, parseLocal, validTimeZone, zonedParts } from "../src/services/schedule.ts";
 import { isPublicAddress, pageText, safeGet, SafeHttpError } from "../src/services/safe-http.ts";
-import { AutomationError, readPlan } from "../src/services/automations.ts";
+import { AutomationError, isQuiet, readPlan } from "../src/services/automations.ts";
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
@@ -89,4 +89,9 @@ test("a plan from the model is checked before it becomes an automation", () => {
   assert.equal(status("sure! here you go")[0], 502);
   assert.equal(status({ ...base, schedule: { kind: "cron", expr: "* * * * *" } })[0], 502);
   assert.equal(status({ ...base, schedule: { kind: "daily", times: ["soon"] } })[0], 502);
+});
+
+test("a run with nothing to tell stays quiet, whatever bare marker the model used", () => {
+  for (const x of ["NOTHING_TO_REPORT", "`NOTHING_TO_REPORT`", "NOTHING_TO_REPORT.", "NO_ALERT", "no alert", "No changes.", "NO_UPDATE", "Nothing"]) assert.equal(isQuiet(x), true, x);
+  for (const x of ["No alert: H100 is at 300 CC/hour", "Nothing was stopped. Balance: 9,350 CC", "NOTHING_TO_REPORT but the page was down", "No machines are running."]) assert.equal(isQuiet(x), false, x);
 });

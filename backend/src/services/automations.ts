@@ -116,6 +116,7 @@ Reply with ONE JSON object and nothing else (no code fence):
   "stopMachines": true only if the request asks to stop or shut down a machine,
   "webhook": "the webhook URL, copied exactly from the request, if there is one"
 }
+For a watch or alert, the task must say what counts as worth telling the owner, but must NOT say what to reply when there is nothing to tell: the agent has its own fixed way to stay quiet.
 No schedule in the request means {"kind":"now"}. "Watch", "monitor" or "alert me when" without a rhythm means every 60 minutes.
 Write name, summary and task in the language of the request.
 If the request cannot be done with what the agent can do, or is harmful, reply {"ok": false, "reason": "one plain sentence for the user, in their language"}.`;
@@ -248,7 +249,7 @@ Rules:
 - Never invent facts, numbers or quotes. If a source cannot be read, try another one or say what could not be checked.
 - You cannot spend credits, rent machines, move money or sign anything${a.can_stop_jobs ? "; you may stop the owner's machines when the task says so" : ""}.
 - Your last message is what the owner reads. Make it the finished result: short, plain text, no preamble, in the language of the task.
-- If the task is to watch for something and there is nothing to tell the owner this time, reply with exactly ${QUIET}.
+- If the task is to watch for something and there is nothing to tell the owner this time, reply with exactly ${QUIET} and nothing else. This is the only way to stay quiet: use it even if the task names another word for it.
 - Use remember() when the next run needs to know something from this one.
 ${a.memory ? `\nYour note from the previous run:\n${a.memory}\n` : ""}`;
 
@@ -360,6 +361,12 @@ async function agentLoop(ctx: Ctx, a: Row, runId: string, steps: Step[]): Promis
   throw new AutomationError(502, "The agent ran out of steps.");
 }
 
+/** True when the agent's whole answer is "nothing to tell": our own marker, or a bare marker of the model's making. */
+export function isQuiet(output: string): boolean {
+  const bare = output.replace(/[`*."'\s]/g, "").toUpperCase();
+  return bare === QUIET || /^(NO|NOTHING)[_-]?(ALERTS?|UPDATES?|CHANGES?|REPORT|NEWS|ACTION|TO[_-]?REPORT)?$/.test(bare);
+}
+
 /** Wallets and automations with a run in flight: one run per automation at a time, and a small number in total. */
 const running = new Set<string>();
 const MAX_PARALLEL = 4;
@@ -390,7 +397,7 @@ async function runAutomation(ctx: Ctx, a: Row, startedBy: "schedule" | "manual")
         : "The run failed unexpectedly.";
     if (!(e instanceof AutomationError) && !(e instanceof AiError)) ctx.log("automations", "run crashed", { id: a.id, error: (e as Error).message });
   }
-  const quiet = output !== undefined && output.replace(/[`*."'\s]/g, "") === QUIET;
+  const quiet = output !== undefined && isQuiet(output);
   await db.query("UPDATE automation_runs SET status = $2, output = $3, error = $4, steps = $5, finished_at = now() WHERE id = $1", [
     runId,
     error ? "failed" : quiet ? "quiet" : "ok",
