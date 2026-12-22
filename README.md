@@ -12,6 +12,8 @@ Full product spec: [COMPUTE_CREDIT_PLATFORM_SPEC.md](COMPUTE_CREDIT_PLATFORM_SPE
 | `backend/` | Node 24 + TypeScript (no build step). REST API, chain indexer, job orchestrator, per-minute metering + onchain settlement, BYOK key vault, bonus grants, community node verification. Postgres in production, embedded Postgres (PGlite) in dev. |
 | `node-agent/` | Runs on a supplier's GPU box: heartbeat, benchmark, runs rented jobs in Docker. |
 | `sdk/` | `@unitary/sdk` for apps and AI agents: sign in, list GPUs, rent, wait, access, stop, trustless force-close. |
+| `cli/` | `@unitary/cli`, the `unitary` command: browse GPUs, create a wallet, buy credits, rent with one-click templates, host agents, use AI models. 16 tests. |
+| `agent-kit/` | `@unitary/agent-kit`: tools that let an AI agent rent GPUs by itself (OpenAI, Anthropic and Vercel AI SDK formats), with spending limits and a small agent loop. 16 tests. |
 | `deploy/backend/` | Cloudflare Containers setup for the backend (Worker, Dockerfile, secrets upload). |
 | `web/` | Landing page and the app at `/app` (Next.js 16): wallet connect, deposits with Review, rent, jobs, API keys, earn. |
 
