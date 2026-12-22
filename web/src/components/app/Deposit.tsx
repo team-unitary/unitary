@@ -32,7 +32,7 @@ type Quote = {
   tx: { to: Address; abi: "PaymentRouter" | "CreditVault" | "UntrVault"; functionName: string; args: string[]; value: string; approve?: { token: Address; spender: Address; amount: string } };
 };
 
-const TX_ABI = {
+export const TX_ABI = {
   PaymentRouter: [
     {
       type: "function",

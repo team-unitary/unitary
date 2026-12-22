@@ -828,7 +828,8 @@ export const DOCS: DocPage[] = [
               rows={[
                 ["Read public web pages and public JSON or RSS feeds", "Log in anywhere or open private links"],
                 [`Read ${N}'s live GPU list and prices`, `Spend, send or move your ${CC}`],
-                ["Read your balance, your running machines and your AI budget", "Buy credits for you"],
+                ["Read your balance, your running machines, your tokens and your AI budget", "Move or send your tokens"],
+                ["Prepare a purchase of credits: it works out how many you need and picks a token you hold", "Buy without your signature"],
                 ["Prepare a GPU rental, or more time for a machine: it picks the GPU, the time and works out the cost", "Rent or pay without your signature"],
                 ["Stop one of your machines, if your prompt asks for that", "Sign a transaction with your wallet"],
                 ["Keep a short note from one run to the next", "Send email or SMS"],
@@ -843,7 +844,8 @@ export const DOCS: DocPage[] = [
             <P>
               When a task needs a GPU, the agent does all the work: it compares prices, picks the machine and the time, checks your balance and prepares the rental.
               It then appears at the top of the <B>Automation</B> tab under <B>Waiting for your signature</B>, with the cost. Press <B>Sign and rent</B>, confirm in
-              your wallet, and the machine starts. Nothing is spent before you sign, a prepared rental is valid for 24 hours, and <B>Not now</B> turns it down.
+              your wallet, and the machine starts. Buying credits works the same way (<B>Sign and buy</B>): the price is fixed at the moment you sign, with a
+              guaranteed minimum. Nothing is spent before you sign, a prepared rental is valid for 24 hours, and <B>Not now</B> turns it down.
             </P>
           </>
         ),

@@ -12,7 +12,7 @@ import { enrollNode, heartbeat, nodeFromToken, pullAssignments, reportAssignment
 import { COMMUNITY_GPUS, syncListings } from "../services/listings.ts";
 import { providerFunding } from "../services/treasury.ts";
 import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, createAiKey, listAiKeys, listAiModels, revokeAiKey, walletForAiKey } from "../services/ai.ts";
-import { AutomationError, automationRuns, closeProposal, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
+import { AutomationError, automationRuns, closeProposal, proposalPurchaseQuote, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
 import { creditHistory } from "../services/ledger.ts";
 import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
@@ -603,6 +603,9 @@ export async function buildServer(ctx: Ctx) {
     if (!(await closeProposal(ctx, req.wallet!, autoId(req), b.status, b.jobId))) throw new HttpError(404, "request not found, or it is already closed");
     return { ok: true };
   });
+
+  /** A purchase of credits the agent prepared, priced now: the transaction for the owner's wallet to sign. */
+  app.post("/v1/automations/proposals/:id/quote", { preHandler: requireUser }, async (req) => auto(() => proposalPurchaseQuote(ctx, req.wallet!, autoId(req))));
 
   app.delete("/v1/automations/:id", { preHandler: requireUser }, async (req) => {
     if (!(await deleteAutomation(ctx, req.wallet!, autoId(req)))) throw new HttpError(404, "automation not found");

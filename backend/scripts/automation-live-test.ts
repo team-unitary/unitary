@@ -113,6 +113,28 @@ try {
       },
     ],
     [
+      "I want to rent an H100 for 200 hours but I may not have enough credits. Work out how many credits I am short and get that purchase ready with the best token I hold, so I only have to sign.",
+      {
+        status: "ok",
+        tool: "prepare_purchase",
+        text: /sign/i,
+        before: async () => {
+          await send(C.MockNVDA!, "mint", [user.account.address, parseUnits("3", 18)]);
+        },
+        after: async () => {
+          const p = (await u.automations.proposals()).find((x) => x.kind === "buy");
+          console.log(`   prepared  ${p ? `buy ${p.credits} CC with about ${p.payAmount} ${p.payToken} · "${p.reason}"` : "nothing"}`);
+          check(!!p && Number(p.credits) >= 100, "prepared a purchase of credits with a token the owner holds");
+          if (!p) return;
+          const before = Number((await u.me()).credits);
+          await u.automations.approve(p.id); // the owner's one signature; priced at this moment
+          const got = Number((await u.me()).credits) - before;
+          console.log(`   signed    +${got.toFixed(2)} CC`);
+          check(got >= Number(p.credits) && got < Number(p.credits) * 1.03, `after one signature the wallet has the ${p.credits} CC the agent prepared (got ${got.toFixed(2)})`);
+        },
+      },
+    ],
+    [
       "Check my machines now. If one has less than 5000 minutes left, prepare 60 more minutes for it so I only have to sign.",
       {
         status: "ok",

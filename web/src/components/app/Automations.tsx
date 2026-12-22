@@ -8,6 +8,7 @@ import { BRAND } from "@/lib/site";
 import type { Address, Hex } from "viem";
 import { ABI, api, ensureAllowance, jobIdFrom, send, type Session } from "@/lib/unitary";
 import { Badge, Btn, Notice, Panel, Select, Skeleton, useAction } from "./kit";
+import { TX_ABI } from "./Deposit";
 
 type Schedule =
   | { kind: "once"; at: string }
@@ -37,7 +38,10 @@ type Automation = {
 type Proposal = {
   id: string;
   automationName: string;
-  kind: "rent" | "extend";
+  kind: "rent" | "extend" | "buy";
+  credits: string | null;
+  payToken: string | null;
+  payAmount: string | null;
   listingId: Hex | null;
   jobId: string | null;
   gpu: string | null;
@@ -49,6 +53,12 @@ type Proposal = {
   cost: string | null;
   ready: boolean;
   expiresAt: string;
+};
+type BuyQuote = {
+  asset: { symbol: string };
+  amountIn: string;
+  credits: string;
+  tx: { to: Address; functionName: string; args: string[]; value: string; abi: keyof typeof TX_ABI; approve?: { token: Address; spender: Address; amount: string } };
 };
 type Overview = {
   proposals?: Proposal[];
@@ -105,6 +115,7 @@ const TOOL: Record<string, [string, string]> = {
   stop_machine: ["Stopped machine", "停止机器"],
   remember: ["Saved a note", "保存备注"],
   prepare_rental: ["Prepared rental", "已准备租用"],
+  prepare_purchase: ["Prepared purchase", "已准备购买"],
   prepare_extension: ["Prepared more time", "已准备续时"],
 };
 
@@ -146,6 +157,25 @@ export function AutomationsTab({ s, onChange, onGoAi, onGoGpus }: { s: Session; 
   const sign = (p: Proposal) =>
     a.run(`auto-sign${p.id}`, async () => {
       const escrow = s.cfg.contracts.JobEscrow as Address;
+      if (p.kind === "buy") {
+        // Priced at this moment: the quote is good for two minutes and guarantees a minimum, like a deposit you review yourself.
+        const q = await api<BuyQuote>(`/v1/automations/proposals/${p.id}/quote`, { body: {} });
+        if (q.tx.approve) await ensureAllowance(s, q.tx.approve.token, q.tx.approve.spender, BigInt(q.tx.approve.amount));
+        const hash = await s.wallet.writeContract({
+          address: q.tx.to,
+          abi: TX_ABI[q.tx.abi] as never,
+          functionName: q.tx.functionName as never,
+          args: q.tx.args.map((x) => (/^\d+$/.test(x) ? BigInt(x) : x)) as never,
+          value: BigInt(q.tx.value),
+          account: s.address,
+          chain: s.chain,
+        });
+        const r = await s.pub.waitForTransactionReceipt({ hash });
+        if (r.status !== "success") throw new Error(t("The price moved past your guaranteed minimum, so nothing was charged. Sign again.", "价格变动超出了最低保证，未扣款。请重新签名。"));
+        await api(`/v1/automations/proposals/${p.id}`, { body: { status: "signed" } }).catch(() => undefined);
+        await Promise.all([load(), onChange()]);
+        return t(<>Bought about {num(q.credits)} {BRAND.credit} with {q.amountIn} {q.asset.symbol}.</>, <>已用 {q.amountIn} {q.asset.symbol} 购买约 {num(q.credits)} {BRAND.credit}。</>);
+      }
       if (p.kind === "rent") {
         const spec = await api<{ specRef: Hex; escrow: Address }>("/v1/specs", { body: { kind: "gpu", listingId: p.listingId, template: p.template ?? undefined } });
         const q = await api<{ costWei: string }>("/v1/quote", { body: { listingId: p.listingId, minutes: p.minutes } });
@@ -205,7 +235,9 @@ export function AutomationsTab({ s, onChange, onGoAi, onGoGpus }: { s: Session; 
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-display text-[16.5px] font-medium tracking-[-0.02em] text-fg">
-                        {p.kind === "rent"
+                        {p.kind === "buy"
+                          ? t(`Buy ${num(p.credits ?? "0")} ${BRAND.credit} with ${p.payToken}`, `用 ${p.payToken} 购买 ${num(p.credits ?? "0")} ${BRAND.credit}`)
+                          : p.kind === "rent"
                           ? t(`Rent ${p.gpu ?? "a GPU"} for ${duration(p.minutes, t)}`, `租用 ${p.gpu ?? "GPU"} ${duration(p.minutes, t)}`)
                           : t(`Add ${duration(p.minutes, t)} to ${p.gpu ?? "machine"} #${p.jobId}`, `为 ${p.gpu ?? "机器"} #${p.jobId} 增加 ${duration(p.minutes, t)}`)}
                       </h3>
@@ -219,8 +251,13 @@ export function AutomationsTab({ s, onChange, onGoAi, onGoGpus }: { s: Session; 
                   </div>
                   <div className="text-right">
                     <div className="font-display text-[24px] leading-none font-medium tracking-[-0.03em] text-cyan tabular-nums">
-                      {p.cost ? num(p.cost) : "–"} <span className="text-[13px] font-normal text-muted">{BRAND.credit}</span>
+                      {p.kind === "buy" ? `+${num(p.credits ?? "0")}` : p.cost ? num(p.cost) : "–"} <span className="text-[13px] font-normal text-muted">{BRAND.credit}</span>
                     </div>
+                    {p.kind === "buy" && (
+                      <div className="mt-1 text-[12px] text-dim">
+                        ≈ {p.payAmount} {p.payToken} · ${(Number(p.credits ?? 0) / 100).toFixed(2)}
+                      </div>
+                    )}
                     {p.cost && p.ccPerHour && (
                       <div className="mt-1 text-[12px] text-dim">
                         ${(Number(p.cost) / 100).toFixed(2)} · {num(p.ccPerHour)} {BRAND.credit}/{t("hour", "小时")}
@@ -230,12 +267,16 @@ export function AutomationsTab({ s, onChange, onGoAi, onGoGpus }: { s: Session; 
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Btn onClick={() => sign(p)} busy={a.busy === `auto-sign${p.id}`} disabled={!!a.busy || !p.ready}>
-                    {a.busy === `auto-sign${p.id}` ? t("Confirm in your wallet…", "请在钱包中确认…") : p.kind === "rent" ? t("Sign and rent", "签名并租用") : t("Sign and add time", "签名并续时")}
+                    {a.busy === `auto-sign${p.id}` ? t("Confirm in your wallet…", "请在钱包中确认…") : p.kind === "buy" ? t("Sign and buy", "签名并购买") : p.kind === "rent" ? t("Sign and rent", "签名并租用") : t("Sign and add time", "签名并续时")}
                   </Btn>
                   <Btn variant="glass" onClick={() => dismiss(p)} busy={a.busy === `auto-dismiss${p.id}`} disabled={!!a.busy}>
                     {t("Not now", "暂不")}
                   </Btn>
-                  <span className="text-[12px] text-dim">{t("Billed per minute. Unused minutes are refunded when you stop.", "按分钟计费，停止后未使用的分钟会退还。")}</span>
+                  <span className="text-[12px] text-dim">
+                    {p.kind === "buy"
+                      ? t("The exact price is fixed when you sign, with a guaranteed minimum.", "签名时锁定确切价格，并保证最低到账数量。")
+                      : t("Billed per minute. Unused minutes are refunded when you stop.", "按分钟计费，停止后未使用的分钟会退还。")}
+                  </span>
                 </div>
               </li>
             ))}
@@ -340,8 +381,8 @@ export function AutomationsTab({ s, onChange, onGoAi, onGoGpus }: { s: Session; 
       <p className="px-1 text-[12.5px] leading-relaxed text-dim">
         {data &&
           t(
-            `The agent can read public web pages, GPU prices and your account, stop your machines when your prompt asks for it, and prepare a rental or more time for you to sign. It cannot spend your ${BRAND.credit}, send tokens or sign anything: your wallet signature is always the last step. A run stops at ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}, and a schedule can repeat at most every ${data.limits.minIntervalMinutes} minutes.`,
-            `智能体可以读取公开网页、GPU 价格和你的账户，在你的指令要求时停止你的机器，并为你准备好租用或续时，等你签名。它不能花费你的 ${BRAND.credit}、不能转账，也不能签署任何交易：最后一步始终是你的钱包签名。单次运行上限为 ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}，计划最快每 ${data.limits.minIntervalMinutes} 分钟重复一次。`,
+            `The agent can read public web pages, GPU prices and your account, stop your machines when your prompt asks for it, and prepare a rental, more time or a purchase of credits for you to sign. It cannot spend your ${BRAND.credit}, send tokens or sign anything: your wallet signature is always the last step. A run stops at ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}, and a schedule can repeat at most every ${data.limits.minIntervalMinutes} minutes.`,
+            `智能体可以读取公开网页、GPU 价格和你的账户，在你的指令要求时停止你的机器，并为你准备好租用、续时或购买积分，等你签名。它不能花费你的 ${BRAND.credit}、不能转账，也不能签署任何交易：最后一步始终是你的钱包签名。单次运行上限为 ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}，计划最快每 ${data.limits.minIntervalMinutes} 分钟重复一次。`,
           )}
       </p>
     </div>

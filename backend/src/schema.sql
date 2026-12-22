@@ -339,7 +339,7 @@ CREATE TABLE IF NOT EXISTS automation_proposals (
   wallet TEXT NOT NULL,
   automation_id TEXT NOT NULL,
   run_id TEXT,
-  kind TEXT NOT NULL,                       -- rent | extend
+  kind TEXT NOT NULL,                       -- rent | extend | buy
   listing_id TEXT,                          -- rent: what to rent
   job_id BIGINT,                            -- extend: which machine
   minutes INTEGER NOT NULL,
@@ -351,3 +351,7 @@ CREATE TABLE IF NOT EXISTS automation_proposals (
   expires_at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS automation_proposals_wallet ON automation_proposals (wallet, status);
+-- kind "buy": credits to buy and the token to pay with. The price is quoted again at the moment the owner signs.
+ALTER TABLE automation_proposals ADD COLUMN IF NOT EXISTS pay_token TEXT;
+ALTER TABLE automation_proposals ADD COLUMN IF NOT EXISTS credits NUMERIC;
+ALTER TABLE automation_proposals ADD COLUMN IF NOT EXISTS pay_amount TEXT;

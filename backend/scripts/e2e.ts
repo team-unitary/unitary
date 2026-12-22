@@ -68,7 +68,7 @@ const gateway = createServer((req, res) => {
       if (sys.startsWith("You set up automations")) {
         const ask = String(msgs[1]?.content);
         if (/email/i.test(ask)) return answer({ content: JSON.stringify({ ok: false, reason: "The agent cannot send email." }) });
-        const schedule = /FASTCASE/.test(ask) ? { kind: "interval", everyMinutes: 1 } : /QUIETCASE|RENTCASE|EXTENDCASE/.test(ask) ? { kind: "now" } : /every morning/i.test(ask) ? { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] } : { kind: "interval", everyMinutes: 60 };
+        const schedule = /FASTCASE/.test(ask) ? { kind: "interval", everyMinutes: 1 } : /QUIETCASE|RENTCASE|EXTENDCASE|BUYCASE/.test(ask) ? { kind: "now" } : /every morning/i.test(ask) ? { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] } : { kind: "interval", everyMinutes: 60 };
         return answer({ content: "```json\n" + JSON.stringify({ ok: true, name: "GPU watch", summary: "Checks GPU prices on a schedule.", task: `Do this: ${ask}`, schedule, stopMachines: /stop/i.test(ask), webhook: null }) + "\n```" });
       }
       if (sys.startsWith("You are an automation agent")) {
@@ -80,6 +80,11 @@ const gateway = createServer((req, res) => {
           if (!results.length) return answer({ content: null, tool_calls: [call("gpu_prices", {})] });
           if (results.length === 1) return answer({ content: null, tool_calls: [call("prepare_rental", { gpu: /H100[^:]*?(?= \d+ GB)/.exec(results[0]!)![0], minutes: 45, template: "jupyter", reason: "Fastest GPU for the training run." })] });
           return answer({ content: "I prepared an H100 for 45 minutes. It is waiting for your signature." });
+        }
+        if (/BUYCASE/.test(task)) {
+          if (!results.length) return answer({ content: null, tool_calls: [call("my_account", {})] });
+          if (results.length === 1) return answer({ content: null, tool_calls: [call("prepare_purchase", { credits: 2500, payWith: "TSLA", reason: "Enough for the week." }), call("prepare_purchase", { credits: 400, payWith: "DOGE", reason: "x" }, 1), call("prepare_purchase", { credits: 4000000, payWith: "NVDA", reason: "x" }, 2)] });
+          return answer({ content: "2500 CC with TSLA is ready for your signature." });
         }
         if (/EXTENDCASE/.test(task)) {
           if (!results.length) return answer({ content: null, tool_calls: [call("my_account", {})] });
@@ -662,7 +667,31 @@ try {
     assert.equal((await u.automations.proposals()).length, 0);
     await u.stop(signed.jobId);
     await until("rented machine closed", async () => (await u.job(signed.jobId)).status === "closed");
-    for (const z of [renter, extender, again]) await u.automations.delete(z.id);
+    // Buying credits: the agent picks the token and the amount, the owner signs, and the price is quoted at that moment.
+    const tslaOf = async () => (await api<Array<{ symbol: string; balance: string }>>(`/v1/payments/assets?wallet=${user.account.address}`)).body.find((x) => x.symbol === "TSLA")!.balance;
+    await send(user, C.MockTSLA, ABI.ERC20, "mint", [user.account.address, CC(1)]);
+    const buyer = await u.automations.create("BUYCASE top me up by 2500 credits");
+    const [b] = await until("purchase prepared", async () => {
+      const l = await u.automations.proposals();
+      const r = (await u.automations.runs(buyer.id))[0];
+      if (!l.length && r && r.status !== "running") throw new Error(`no purchase prepared: ${JSON.stringify(r.steps)} ${r.error ?? ""}`);
+      return l.length === 1 && l;
+    });
+    assert.deepEqual([b.kind, b.credits, b.payToken, b.ready], ["buy", "2500", "TSLA", true]);
+    const buyRun = await until("buy run", async () => {
+      const r = (await u.automations.runs(buyer.id))[0];
+      return r?.status === "ok" && r;
+    });
+    assert.deepEqual(buyRun.steps.map((s) => [s.tool, s.ok]), [["my_account", true], ["prepare_purchase", true], ["prepare_purchase", false], ["prepare_purchase", false]]);
+    const [ccBefore, tslaBefore] = [await ccOf(user.account.address), await tslaOf()];
+    await u.automations.approve(b.id);
+    const got = Number(formatUnits((await ccOf(user.account.address)) - ccBefore, 18));
+    assert.ok(got >= 2500 && got < 2500 * 1.02, `bought ${got} CC for a 2500 CC request`);
+    const paid = Number(tslaBefore) - Number(await tslaOf());
+    assert.ok(Math.abs(paid - Number(b.payAmount)) / paid < 0.02, `paid ${paid} TSLA, the agent said about ${b.payAmount}`);
+    assert.equal((await u.automations.proposals()).length, 0);
+    assert.equal((await api(`/v1/automations/proposals/${b.id}/quote`, { token, body: {} })).status, 404, "a signed purchase cannot be quoted again");
+    for (const z of [renter, extender, again, buyer]) await u.automations.delete(z.id);
 
     // Out of budget: a due run fails, the automation is paused and the owner is told why.
     await u.stop(budget.jobId);

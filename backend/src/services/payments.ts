@@ -108,6 +108,17 @@ export type DepositQuote = {
   tx: { to: Address; functionName: string; args: string[]; value: string; abi: "PaymentRouter" | "CreditVault" | "UntrVault"; approve?: { token: Address; spender: Address; amount: string } };
 };
 
+/** USDG (6 decimals) that one whole token fetches right now, from a small trade. 0 when there is no pool. */
+export async function spotUsdg(ctx: Ctx, asset: Asset): Promise<bigint> {
+  if (asset.kind === "usdg") return 10n ** 6n;
+  const p = ctx.chain.deployment.payments;
+  if (!p || asset.kind === "untr") return 0n;
+  const unit = 10n ** BigInt(asset.decimals);
+  const small = unit / 100n;
+  const q = await bestQuote(ctx, asset.kind === "eth" ? p.weth : asset.address, small);
+  return q ? (q.out * unit) / small : 0n;
+}
+
 export async function quoteDeposit(ctx: Ctx, symbolOrAddress: string, amount: string, recipient: Address): Promise<DepositQuote> {
   const asset = findAsset(ctx, symbolOrAddress);
   if (!asset) throw new QuoteError("That token isn't accepted.");

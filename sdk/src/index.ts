@@ -29,6 +29,10 @@ const ERC20_ABI = parseAbi([
   "function transfer(address to, uint256 amount) returns (bool)",
 ]);
 const VAULT_ABI = parseAbi(["function buyWithUSDG(uint256 usdgAmount)"]);
+const ROUTER_ABI = parseAbi([
+  "function buyWithToken(address token, uint256 amountIn, uint256 minUsdgOut, address target, bytes swapData, address recipient, uint256 deadline)",
+  "function buyWithETH(uint256 minUsdgOut, address target, bytes swapData, address recipient, uint256 deadline) payable",
+]);
 
 export type Listing = {
   listingId: Hex;
@@ -151,7 +155,11 @@ export type AutomationProposal = {
   id: string;
   automationId: string;
   automationName: string;
-  kind: "rent" | "extend";
+  kind: "rent" | "extend" | "buy";
+  /** kind "buy": credits to buy, the token to pay with and roughly how much of it (priced exactly at signing). */
+  credits: string | null;
+  payToken: string | null;
+  payAmount: string | null;
   listingId: string | null;
   jobId: string | null;
   gpu: string | null;
@@ -398,7 +406,7 @@ export class Unitary {
     /** Rentals and extensions an agent prepared, waiting for your wallet's signature. */
     proposals: async (): Promise<AutomationProposal[]> => (await this.automations.list()).proposals,
     /**
-     * Sign what the agent prepared: opens the rental (or adds the time) from your wallet, exactly as proposed.
+     * Sign what the agent prepared: opens the rental, adds the time or buys the credits from your wallet, as proposed.
      * This is the only step an agent cannot do for you.
      */
     approve: async (id: string): Promise<{ jobId: string }> => {
@@ -406,6 +414,31 @@ export class Unitary {
       if (!p) throw new UnitaryError(404, "request not found, or it is already closed");
       if (!p.ready) throw new UnitaryError(409, p.kind === "rent" ? "that GPU is out of stock right now" : "that machine is no longer running");
       let jobId = p.jobId ?? "";
+      if (p.kind === "buy") {
+        // Priced now; the transaction guarantees a minimum and expires in two minutes.
+        const q = await this.req<{ tx: { to: Address; abi: string; functionName: string; args: string[]; value: string; approve?: { token: Address; spender: Address; amount: string } } }>(
+          `/v1/automations/proposals/${id}/quote`,
+          { body: {} },
+        );
+        const { pub } = await this.chain();
+        const ap = q.tx.approve;
+        if (ap && (await pub.readContract({ address: ap.token, abi: ERC20_ABI, functionName: "allowance", args: [this.address, ap.spender] })) < BigInt(ap.amount)) {
+          await this.tx(ap.token, ERC20_ABI, "approve", [ap.spender, BigInt(ap.amount)]);
+        }
+        const abi = q.tx.abi === "CreditVault" ? VAULT_ABI : ROUTER_ABI;
+        const hash = await this.wallet.writeContract({
+          address: q.tx.to,
+          abi: abi as never,
+          functionName: q.tx.functionName as never,
+          args: q.tx.args.map((x) => (/^\d+$/.test(x) ? BigInt(x) : x)) as never,
+          value: BigInt(q.tx.value),
+          account: this.wallet.account!,
+          chain: this.wallet.chain,
+        });
+        if ((await pub.waitForTransactionReceipt({ hash })).status !== "success") throw new UnitaryError(0, `the price moved past the guaranteed minimum, nothing was charged (${hash})`);
+        await this.req(`/v1/automations/proposals/${id}`, { body: { status: "signed" } });
+        return { jobId: "" };
+      }
       if (p.kind === "rent") jobId = (await this.rent({ listingId: p.listingId as Hex, minutes: p.minutes, template: p.template ?? undefined })).jobId;
       else await this.topUp(jobId, p.minutes);
       await this.req(`/v1/automations/proposals/${id}`, { body: { status: "signed", jobId } });

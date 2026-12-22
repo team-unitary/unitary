@@ -28,6 +28,7 @@ It is on wherever AI models are on (`AI_GATEWAY_API_KEY` set), and shows as the 
    | `my_account` | The owner's CC, bonus credits, running machines with minutes left, AI budget left |
    | `stop_machine` | Stops one of the owner's machines. Only offered when the plan says the prompt asked for it |
    | `prepare_rental` | Picks a GPU and a time (optionally Jupyter or ComfyUI) and leaves a ready rental for the owner to sign |
+   | `prepare_purchase` | Picks how many credits to buy and a token the owner holds, and leaves the purchase for the owner to sign |
    | `prepare_extension` | Leaves "add N minutes to machine #X" for the owner to sign |
    | `remember` | A note (2,000 characters) handed to the next run |
 
@@ -45,6 +46,12 @@ proposal (`automation_proposals`). The owner gets an alert and sees it at the to
 wallet (`POST /v1/specs`, allowance, `JobEscrow.openJob`, or `topUp` for more time), then marks the proposal signed.
 Nothing is spent before that. A proposal lasts 24 hours; one automation keeps one open proposal of each kind, so an
 hourly agent that reaches the same conclusion again neither piles them up nor alerts twice.
+
+Buying credits works the same way (`prepare_purchase`, proposal kind `buy`). A deposit quote only lives two minutes,
+so the proposal stores the intent (credits and token), not a quote. When the owner presses **Sign and buy** the app
+asks `POST /v1/automations/proposals/:id/quote` for a fresh quote (token amount = credits at the price right now plus
+1%, so slippage still leaves at least the credits asked for) and sends that transaction, with the usual guaranteed
+minimum. The agent refuses a token the owner does not hold enough of.
 
 Giving the platform a user's private key was considered and rejected: the backend would hold the whole wallet
 (credits, ETH, stock tokens) of every user. Fully hands-off renting needs an onchain spending allowance for the agent
@@ -81,6 +88,7 @@ in `JobEscrow`, which is a contract change and an audit.
 | `POST /v1/automations/:id/run` | Run now (the schedule does not change) |
 | `POST /v1/automations/:id/status` | `{ status: "active" \| "paused" }` |
 | `DELETE /v1/automations/:id` | Delete |
+| `POST /v1/automations/proposals/:id/quote` | A prepared purchase priced now: the deposit transaction to sign |
 | `POST /v1/automations/proposals/:id` | `{ status: "signed" \| "dismissed", jobId? }`: the owner signed it in the app, or said no |
 
 `GET /v1/automations` also returns `proposals`: what is waiting for a signature, priced now.
@@ -105,7 +113,7 @@ SDK: `unitary.automations.create / list / runs / runNow / pause / resume / delet
 
 - `npm run automation:live` (in `backend/`, key in `backend/.env.ai`): seven real prompts against the real gateway on
   a local chain, including "find the cheapest 24 GB GPU and get it ready" followed by the signature. Passed on
-  2026-12-22 with Claude Haiku 5.5; the whole run used 0.97 CC of AI budget. For a chain on
+  2026-12-22 with Claude Haiku 5.5; the whole run used 1.62 CC of AI budget. For a chain on
   another port: `LOCAL_RPC_URL=... npm run deploy:local`, then `RPC_URL=... PORT=... npm run automation:live`.
 
 ## Not done yet
@@ -113,5 +121,5 @@ SDK: `unitary.automations.create / list / runs / runNow / pause / resume / delet
 - No web search tool: the agent needs a URL it knows or can work out.
 - Renting with no signature at all (the agent rents while the owner sleeps) is not possible today: it needs a spending
   allowance for the agent in `JobEscrow`, so a contract change and an audit.
-- The agent cannot buy credits: a deposit quote lives two minutes, too short to wait for a signature.
+- Buying or renting with no signature at all is the same limit: the wallet must sign.
 - Editing a prompt means deleting the automation and creating it again.
