@@ -8,7 +8,7 @@ import { test } from "node:test";
 const HOME = mkdtempSync(join(tmpdir(), "unitary-agent-extras-"));
 process.env.UNITARY_HOME = join(HOME, ".unitary");
 
-const { machineTools, sshArgs, shq, clip, uploadable, LOGS_COMMAND } = await import("../src/machine.ts");
+const { machineTools, sshArgs, shq, clip, uploadable, findSshKey, LOGS_COMMAND } = await import("../src/machine.ts");
 const { metered, usageLines, costCC } = await import("../src/usage.ts");
 const { saveHistory, listHistory, newSessionId, titleOf, ago } = await import("../src/history.ts");
 const { waitForLogin } = await import("../src/login.ts");
@@ -153,3 +153,23 @@ test("browser sign-in: waits while pending, returns the key once approved, and s
     globalThis.fetch = realFetch;
   }
 });
+
+test("the SSH key: the usual names first, then any other pair, which ssh must be pointed at", async () => {
+  const dir = join(HOME, "ssh-a");
+  mkdirSync(dir, { recursive: true });
+  assert.equal(findSshKey(dir), undefined);
+  assert.equal(findSshKey(join(HOME, "no-such-dir")), undefined);
+  writeFileSync(join(dir, "work_ed25519.pub"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIwork me@laptop\n");
+  assert.equal(findSshKey(dir), undefined, "a public key without its private half cannot log in");
+  writeFileSync(join(dir, "work_ed25519"), "private");
+  writeFileSync(join(dir, "notes.pub"), "this is not a key\n");
+  assert.deepEqual(findSshKey(dir), { publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIwork me@laptop", identity: join(dir, "work_ed25519") });
+  writeFileSync(join(dir, "id_ed25519.pub"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIdefault me@laptop\n");
+  assert.deepEqual(findSshKey(dir), { publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIdefault me@laptop" }, "a usual name needs no pointing");
+
+  const sent: string[][] = [];
+  const tools = machineTools({ access: async () => ({ ssh: "ssh root@h -p 22" }), approve: async () => true, identity: "/k/work_ed25519", run: async (args) => (sent.push(args), { exit_code: 0, output: "", truncated: false, timed_out: false }) });
+  await tools[0].execute({ job_id: "1", command: "ls" });
+  assert.deepEqual(sent[0], ["-i", "/k/work_ed25519", "root@h", "-p", "22", "--", "ls"]);
+});
+

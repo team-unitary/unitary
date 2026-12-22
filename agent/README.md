@@ -166,7 +166,7 @@ Without `--yes` nothing is rented: with nobody to ask, every spend is refused.
 
 **It can:** list GPUs and prices, find the best machine for a budget, rent a machine (with a Jupyter, ComfyUI or LLM setup), host a container, check, extend and stop your rentals, and read your balance.
 
-**It can work on the machine too.** On a running rental the agent can run a shell command and send a file from your computer, over your own SSH. Say "install the requirements and start train.py" and it does it, one step at a time. You see every command and every file first, and nothing runs without your yes. This needs an SSH key on your computer (`~/.ssh/id_ed25519.pub` or similar) when the machine is rented. Files from `~/.unitary`, `~/.ssh`, `~/.aws`, `~/.gnupg` and `.env` files are never sent.
+**It can work on the machine too.** On a running rental the agent can run a shell command and send a file from your computer, over your own SSH. Say "install the requirements and start train.py" and it does it, one step at a time. You see every command and every file first, and nothing runs without your yes. This needs an SSH key on your computer when the machine is rented: `~/.ssh/id_ed25519`, `id_ecdsa` or `id_rsa`, or failing those any other key pair in `~/.ssh` (the agent says which one it uses). Files from `~/.unitary`, `~/.ssh`, `~/.aws`, `~/.gnupg` and `.env` files are never sent.
 
 ## Carry on later
 

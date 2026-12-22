@@ -14,7 +14,7 @@ import { apiBase, connect, publicApi, type Client } from "./client.ts";
 import { accessLines, chatWithKey, ChatError, toolSummary, toolTitle, turn, type TurnHooks } from "./engine.ts";
 import { ago, listHistory, newSessionId, saveHistory, titleOf, type SavedSession } from "./history.ts";
 import { openBrowser, startLogin, waitForLogin } from "./login.ts";
-import { LOGS_COMMAND, machineTools, runSsh, sshArgs, type MachineRequest } from "./machine.ts";
+import { findSshKey, LOGS_COMMAND, machineTools, runSsh, sshArgs, type MachineRequest } from "./machine.ts";
 import { metered, usageLines, type Price, type Usage } from "./usage.ts";
 import { isApiKey, loadKey, loadSettings, normalizeKey, saveKey, saveSettings, UsageError, walletPath } from "./store.ts";
 import { ask, askLine, askSecret, banner, box, c, Cancelled, confirm, isTTY, out, select, spinner, toolLine, wrap, type SlashCommand } from "./ui.ts";
@@ -99,6 +99,8 @@ type Session = {
   /** Jobs opened in this session, to offer stopping them on the way out. */
   started: Set<string>;
   sshKey?: string;
+  /** The private key file to log in with, when it is not one ssh tries by itself. */
+  sshIdentity?: string;
   stopSpin: () => void;
   oneShot: boolean;
   /** Where progress lines go: the screen, or stderr in one-shot mode so stdout carries only the answer. */
@@ -113,16 +115,6 @@ const note = (s: string) => out(c.dim(s));
 const fail = (s: string) => out(c.red(`✗ ${s}`));
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const money = (cc: number | string) => `${Number(cc)} CC ($${(Number(cc) * 0.01).toFixed(2)})`;
-
-function sshPublicKey(): string | undefined {
-  for (const f of ["id_ed25519.pub", "id_ecdsa.pub", "id_rsa.pub"]) {
-    const p = join(homedir(), ".ssh", f);
-    if (!existsSync(p)) continue;
-    const key = readFileSync(p, "utf8").trim();
-    if (/^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) /.test(key)) return key;
-  }
-  return undefined;
-}
 
 // ---------------------------------------------------------------- setup
 
@@ -324,7 +316,7 @@ function makeKit(s: Session): Kit {
   const client = s.client;
   if (!client) return kit;
   // With a wallet the agent can also work on the machines it rents, over the user's own SSH.
-  const extra = machineTools({ access: (id) => client.unitary.access(id), approve: (r) => approveMachine(s, r) });
+  const extra = machineTools({ access: (id) => client.unitary.access(id), approve: (r) => approveMachine(s, r), identity: s.sshIdentity });
   const byName = new Map(extra.map((t) => [t.name, t]));
   return {
     tools: [...kit.tools, ...extra],
@@ -443,6 +435,7 @@ function explain(e: unknown): string {
 
 // ---------------------------------------------------------------- slash commands
 
+const identityArgs = (s: Session) => (s.sshIdentity ? ["-i", s.sshIdentity] : []);
 const needWallet = (s: Session): Client => {
   if (!s.client) throw new UsageError("No wallet is connected in this session. Restart without --read-only to connect one.");
   return s.client;
@@ -514,7 +507,7 @@ async function slash(s: Session, line: string): Promise<"exit" | void> {
       if (!a.ssh) throw new UsageError("This job has no SSH access. See its links with /access.");
       const parts = a.ssh.trim().split(/\s+/);
       if (parts[0] !== "ssh" || parts.slice(1).some((p) => !/^[\w.@:\-/[\]]+$/.test(p))) throw new UsageError(`Unexpected SSH command from the API: ${a.ssh}`);
-      await new Promise<void>((resolve) => spawn("ssh", parts.slice(1), { stdio: "inherit" }).on("exit", () => resolve()).on("error", (e) => (fail(`Could not start ssh: ${e.message}`), resolve())));
+      await new Promise<void>((resolve) => spawn("ssh", [...identityArgs(s), ...parts.slice(1)], { stdio: "inherit" }).on("exit", () => resolve()).on("error", (e) => (fail(`Could not start ssh: ${e.message}`), resolve())));
       return;
     }
     case "logs": {
@@ -523,7 +516,7 @@ async function slash(s: Session, line: string): Promise<"exit" | void> {
       const stop = spinner(() => "Reading the machine's logs");
       let r;
       try {
-        r = await runSsh([...sshArgs(a.ssh), "--", LOGS_COMMAND], { timeoutMs: 45_000 });
+        r = await runSsh([...identityArgs(s), ...sshArgs(a.ssh), "--", LOGS_COMMAND], { timeoutMs: 45_000 });
       } finally {
         stop();
       }
@@ -671,6 +664,7 @@ export async function main(argv: string[]): Promise<number> {
     const model = await pickModel(api, f.model ?? resumed?.model, interactive);
     const budgetUsd = await pickBudget(f.budget ?? (resumed ? String(resumed.budgetUsd) : undefined), interactive && Boolean(client));
     const usage: Usage = {};
+    const ssh = findSshKey();
 
     const s = {
       api,
@@ -685,7 +679,8 @@ export async function main(argv: string[]): Promise<number> {
       autoApprove: Boolean(f.yes),
       messages: [],
       started: new Set<string>(),
-      sshKey: sshPublicKey(),
+      sshKey: ssh?.publicKey,
+      sshIdentity: ssh?.identity,
       stopSpin: () => {},
       oneShot,
       log: oneShot ? (line: string) => void process.stderr.write(line + "\n") : out,
@@ -702,6 +697,7 @@ export async function main(argv: string[]): Promise<number> {
 
     out();
     out(c.dim(`${agent.name} · ${model} · budget $${budgetUsd}${client ? "" : " · no wallet (prices only)"} · /help for commands`));
+    if (client && ssh?.identity) note(`SSH key for your machines: ${ssh.identity}`);
     out();
     if (resumed) note(`Carrying on from ${ago(resumed.at)}: "${resumed.title}"`);
     else agentSays(agent.opener);

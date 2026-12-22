@@ -1,11 +1,43 @@
 // Working on a rented machine from the user's own computer: run a command or send a file over SSH.
 // Nothing here goes through Unitary: it is the user's ssh, with the user's key, to a machine the user rented.
 import { spawn } from "node:child_process";
-import { createReadStream, existsSync, realpathSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { ToolError, type Tool } from "@unitary/agent-kit";
 import { home } from "./store.ts";
+
+/**
+ * This computer's SSH key: the public half goes onto rented machines, and the same key logs in later.
+ * The usual names come first. Failing those, any other key pair in ~/.ssh is used, and then `identity` is its
+ * private file, because ssh does not try a key with an unusual name unless it is told to.
+ */
+export function findSshKey(dir = join(homedir(), ".ssh")): { publicKey: string; identity?: string } | undefined {
+  const read = (file: string) => {
+    try {
+      const key = readFileSync(join(dir, file), "utf8").trim().split("\n")[0] ?? "";
+      return /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/=]+( .*)?$/.test(key) ? key : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  for (const f of ["id_ed25519.pub", "id_ecdsa.pub", "id_rsa.pub"]) {
+    const key = read(f);
+    if (key) return { publicKey: key };
+  }
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir).filter((f) => f.endsWith(".pub")).sort();
+  } catch {
+    return undefined;
+  }
+  for (const f of names) {
+    const key = read(f);
+    const identity = join(dir, f.slice(0, -4));
+    if (key && existsSync(identity)) return { publicKey: key, identity };
+  }
+  return undefined;
+}
 
 /** The most output handed back to the model from one command. The tail is kept: that is where errors are. */
 export const MAX_OUTPUT = 6000;
@@ -86,8 +118,9 @@ export const LOGS_COMMAND =
  * Two tools for a running rental: run a command, send a file. Each call is shown to the user first, and nothing runs
  * without their yes. `access` gives the machine's SSH command; `run` is ssh itself, replaceable in tests.
  */
-export function machineTools(o: { access: (jobId: string) => Promise<{ ssh?: string | null }>; approve: (r: MachineRequest) => Promise<boolean>; run?: Runner }): Tool[] {
-  const run = o.run ?? runSsh;
+export function machineTools(o: { access: (jobId: string) => Promise<{ ssh?: string | null }>; approve: (r: MachineRequest) => Promise<boolean>; run?: Runner; identity?: string }): Tool[] {
+  const base = o.run ?? runSsh;
+  const run: Runner = (args, opts) => base(o.identity ? ["-i", o.identity, ...args] : args, opts);
   const job = (a: Record<string, unknown>) => {
     const id = String(a.job_id ?? "").trim();
     if (!/^\d+$/.test(id)) throw new ToolError("job_id must be the job's number");
