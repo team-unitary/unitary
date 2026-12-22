@@ -7,7 +7,8 @@ import type { Translate } from "@/lib/locale";
 import { BRAND } from "@/lib/site";
 import type { Address, Hex } from "viem";
 import { ABI, api, ensureAllowance, jobIdFrom, send, type Session } from "@/lib/unitary";
-import { Badge, Btn, Notice, Panel, Select, Skeleton, useAction } from "./kit";
+import { Badge, Btn, Notice, Panel, Select, Skeleton, inputCls, useAction } from "./kit";
+import { parseUnits } from "viem";
 import { TX_ABI } from "./Deposit";
 
 type Schedule =
@@ -62,6 +63,7 @@ type BuyQuote = {
 };
 type Overview = {
   proposals?: Proposal[];
+  agentLimit?: { vault: Address; balance: string } | null;
   enabled: boolean;
   allowed: boolean;
   budgetLeft: string;
@@ -114,7 +116,7 @@ const TOOL: Record<string, [string, string]> = {
   my_account: ["Your account", "你的账户"],
   stop_machine: ["Stopped machine", "停止机器"],
   remember: ["Saved a note", "保存备注"],
-  prepare_rental: ["Prepared rental", "已准备租用"],
+  prepare_rental: ["Rental", "租用"],
   prepare_purchase: ["Prepared purchase", "已准备购买"],
   prepare_extension: ["Prepared more time", "已准备续时"],
 };
@@ -200,6 +202,21 @@ export function AutomationsTab({ s, onChange, onGoAi, onGoGpus }: { s: Session; 
       await load();
     });
   const proposals = data?.proposals ?? [];
+  const limit = data?.agentLimit ?? null;
+  const [limitCc, setLimitCc] = useState("");
+  const limitOk = /^\d+(\.\d{1,2})?$/.test(limitCc) && Number(limitCc) > 0;
+  // The limit is a deposit in AgentVault: the agent can only turn it into rentals for this wallet, and it can be taken back at any time.
+  const changeLimit = (add: boolean) =>
+    a.run(add ? "auto-limit-add" : "auto-limit-take", async () => {
+      const wei = parseUnits(limitCc, 18);
+      if (add) await ensureAllowance(s, s.cfg.contracts.ComputeCredit, limit!.vault, wei);
+      await send(s, limit!.vault, ABI.agentVault, add ? "deposit" : "withdraw", [wei]);
+      setLimitCc("");
+      await Promise.all([load(), onChange()]);
+      return add
+        ? t(<>Your agent can now spend {num(limitCc)} {BRAND.credit} more without asking.</>, <>你的智能体现在可以再自行花费 {num(limitCc)} {BRAND.credit}。</>)
+        : t(<>{num(limitCc)} {BRAND.credit} are back in your wallet.</>, <>{num(limitCc)} {BRAND.credit} 已回到你的钱包。</>);
+    });
 
   const create = () =>
     a.run("auto-create", async () => {
@@ -281,6 +298,42 @@ export function AutomationsTab({ s, onChange, onGoAi, onGoGpus }: { s: Session; 
               </li>
             ))}
           </ul>
+        </Panel>
+      )}
+      {limit && (
+        <Panel
+          title={t("Agent spending limit", "智能体花费额度")}
+          sub={t(
+            `Set how many ${BRAND.credit} your agent may spend by itself. Inside this limit it rents GPUs and adds time without asking you, even while you sleep. Above it, it prepares everything and waits for your signature.`,
+            `设定智能体可以自行花费多少 ${BRAND.credit}。在额度内，它会直接租用 GPU 和续时，无需你确认，你睡觉时也一样。超出额度时，它会准备好一切并等待你签名。`,
+          )}
+          right={
+            <Badge tone={Number(limit.balance) > 0 ? "ok" : "dim"}>
+              {t(`Limit left: ${num(limit.balance)} ${BRAND.credit}`, `剩余额度：${num(limit.balance)} ${BRAND.credit}`)}
+            </Badge>
+          }
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              className={clsx(inputCls, "w-40")}
+              inputMode="decimal"
+              placeholder={t("Amount in CC", "CC 数量")}
+              value={limitCc}
+              onChange={(e) => setLimitCc(e.target.value.trim())}
+            />
+            <Btn onClick={() => changeLimit(true)} busy={a.busy === "auto-limit-add"} disabled={!!a.busy || !limitOk}>
+              {t("Add to limit", "增加额度")}
+            </Btn>
+            <Btn variant="glass" onClick={() => changeLimit(false)} busy={a.busy === "auto-limit-take"} disabled={!!a.busy || !limitOk || Number(limitCc) > Number(limit.balance)}>
+              {t("Take back", "取回")}
+            </Btn>
+          </div>
+          <p className="mt-3 text-[12.5px] leading-relaxed text-dim">
+            {t(
+              `These credits sit in a contract, not with us. The agent can only use them to rent machines for your wallet; it cannot send them anywhere. What a machine does not use returns to the limit, and you can take the rest back at any time.`,
+              `这些积分存放在合约中，而不是由我们保管。智能体只能用它们为你的钱包租用机器，无法转到别处。机器未用完的部分会回到额度中，你随时可以取回剩余部分。`,
+            )}
+          </p>
         </Panel>
       )}
       <Panel
@@ -381,8 +434,8 @@ export function AutomationsTab({ s, onChange, onGoAi, onGoGpus }: { s: Session; 
       <p className="px-1 text-[12.5px] leading-relaxed text-dim">
         {data &&
           t(
-            `The agent can read public web pages, GPU prices and your account, stop your machines when your prompt asks for it, and prepare a rental, more time or a purchase of credits for you to sign. It cannot spend your ${BRAND.credit}, send tokens or sign anything: your wallet signature is always the last step. A run stops at ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}, and a schedule can repeat at most every ${data.limits.minIntervalMinutes} minutes.`,
-            `智能体可以读取公开网页、GPU 价格和你的账户，在你的指令要求时停止你的机器，并为你准备好租用、续时或购买积分，等你签名。它不能花费你的 ${BRAND.credit}、不能转账，也不能签署任何交易：最后一步始终是你的钱包签名。单次运行上限为 ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}，计划最快每 ${data.limits.minIntervalMinutes} 分钟重复一次。`,
+            `The agent can read public web pages, GPU prices and your account, stop your machines when your prompt asks for it, and prepare a rental, more time or a purchase of credits for you to sign. Without a spending limit it cannot spend your ${BRAND.credit}: your wallet signature is the last step. It can never send tokens or sign for you. A run stops at ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}, and a schedule can repeat at most every ${data.limits.minIntervalMinutes} minutes.`,
+            `智能体可以读取公开网页、GPU 价格和你的账户，在你的指令要求时停止你的机器，并为你准备好租用、续时或购买积分，等你签名。未设置花费额度时，它不能花费你的 ${BRAND.credit}：最后一步是你的钱包签名。它永远不能转账，也不能替你签名。单次运行上限为 ${num(data.limits.maxCreditsPerRun, 0)} ${BRAND.credit}，计划最快每 ${data.limits.minIntervalMinutes} 分钟重复一次。`,
           )}
       </p>
     </div>

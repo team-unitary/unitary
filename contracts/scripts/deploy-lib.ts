@@ -17,6 +17,8 @@ export type DeployParams = {
   /** Existing USDG token. Leave empty on dev chains to deploy a mock. */
   usdg?: Address;
   settler: Address;
+  /** Holds AGENT_ROLE on AgentVault: may rent for an owner out of that owner's deposit. Defaults to the settler. */
+  agent?: Address;
   bonusGranter: Address;
   oracle: Address;
   rateSetter: Address;
@@ -155,6 +157,10 @@ export async function deployAll(viem: any, p: DeployParams): Promise<Deployment>
     registry.address,
     payouts.address,
   ]);
+
+  // The agent's spending limit: needs no role on any other contract, so it can also be added to a live deployment.
+  const agentVault = await viem.deployContract("AgentVault", [p.admin, credit.address, escrow.address, p.agent ?? p.settler]);
+  contracts.AgentVault = agentVault.address;
 
   Object.assign(contracts, {
     USDG: usdgAddr,

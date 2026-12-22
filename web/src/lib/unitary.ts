@@ -36,6 +36,7 @@ export const ABI = {
     "function forceClose(uint256 jobId)",
     "event JobOpened(uint256 indexed jobId, address indexed user, bytes32 indexed listingId, bytes32 specRef, uint256 nodeId, uint256 ratePerMinute, uint64 maxMinutes, uint256 bonusLocked, uint256 ccLocked)",
   ]),
+  agentVault: parseAbi(["function deposit(uint256 amount)", "function withdraw(uint256 amount)", "function requestClose(uint256 jobId)", "function forceClose(uint256 jobId)"]),
   registry: parseAbi([
     "function registerNode(bytes32 specHash) returns (uint256)",
     "function setPausedByOwner(uint256 nodeId, bool paused)",

@@ -840,6 +840,13 @@ export const DOCS: DocPage[] = [
               Renting and paying always need your own wallet signature, so an automation can never spend more than the AI budget you locked. If you ask for something
               the agent cannot do, it tells you so instead of creating the automation.
             </Callout>
+            <H3>Spending limit: no signature at all</H3>
+            <P>
+              If you want the agent to rent while you are away, give it a limit. In the <B>Automation</B> tab, under <B>Agent spending limit</B>, enter an amount
+              and press <B>Add to limit</B> (one signature). Inside that amount the agent rents GPUs and adds time by itself; above it, it prepares the rental and
+              waits for you. The credits sit in a contract: the agent can only use them to rent machines for your wallet, unused minutes return to the limit, and
+              <B>Take back</B> returns the rest to your wallet at any time. This appears once the limit contract is live on the network you use.
+            </P>
             <H3>You only sign</H3>
             <P>
               When a task needs a GPU, the agent does all the work: it compares prices, picks the machine and the time, checks your balance and prepares the rental.

@@ -84,10 +84,21 @@ async function handle(ctx: Ctx, contract: ContractName, ev: Decoded) {
       ctx.log("indexer", "UNTR burned for credits", { user: lc(a.user), untr: s(a.untrAmount), credits: s(a.credits) });
       break;
     case "JobEscrow.JobOpened": {
+      // A job the agent rented from an owner's spending limit is opened by AgentVault. Only the backend's agent key
+      // can do that, with a spec it registered for that owner, so the spec says whose machine it is.
+      let wallet = lc(a.user);
+      let viaAgent = false;
+      if (wallet === ctx.chain.deployment.contracts.AgentVault?.toLowerCase()) {
+        const spec = await db.one<{ wallet: string }>("SELECT wallet FROM job_specs WHERE spec_ref = $1", [lc(a.specRef)]);
+        if (spec) {
+          wallet = spec.wallet;
+          viaAgent = true;
+        }
+      }
       await db.query(
-        `INSERT INTO jobs (job_id, wallet, listing_id, spec_ref, node_id, rate_cc_per_minute, max_minutes, status, opened_tx)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'opened',$8) ON CONFLICT (job_id) DO NOTHING`,
-        [s(a.jobId), lc(a.user), lc(a.listingId), lc(a.specRef), s(a.nodeId), s(a.ratePerMinute), Number(a.maxMinutes), ev.transactionHash],
+        `INSERT INTO jobs (job_id, wallet, listing_id, spec_ref, node_id, rate_cc_per_minute, max_minutes, status, opened_tx, via_agent)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'opened',$8,$9) ON CONFLICT (job_id) DO NOTHING`,
+        [s(a.jobId), wallet, lc(a.listingId), lc(a.specRef), s(a.nodeId), s(a.ratePerMinute), Number(a.maxMinutes), ev.transactionHash, viaAgent],
       );
       ctx.log("indexer", "job opened", { jobId: s(a.jobId), user: lc(a.user) });
       break;

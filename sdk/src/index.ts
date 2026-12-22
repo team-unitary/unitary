@@ -29,6 +29,13 @@ const ERC20_ABI = parseAbi([
   "function transfer(address to, uint256 amount) returns (bool)",
 ]);
 const VAULT_ABI = parseAbi(["function buyWithUSDG(uint256 usdgAmount)"]);
+const AGENT_VAULT_ABI = parseAbi([
+  "function deposit(uint256 amount)",
+  "function withdraw(uint256 amount)",
+  "function balanceOf(address owner) view returns (uint256)",
+  "function requestClose(uint256 jobId)",
+  "function forceClose(uint256 jobId)",
+]);
 const ROUTER_ABI = parseAbi([
   "function buyWithToken(address token, uint256 amountIn, uint256 minUsdgOut, address target, bytes swapData, address recipient, uint256 deadline)",
   "function buyWithETH(uint256 minUsdgOut, address target, bytes swapData, address recipient, uint256 deadline) payable",
@@ -56,6 +63,8 @@ export type Job = {
   settledMinutes: number;
   ccPerHour: string;
   autoRenew: boolean;
+  /** Rented by your agent from its spending limit (AgentVault). */
+  viaAgent?: boolean;
   /** One-click template the job was started from, if any. */
   template?: string | null;
   lastError: string | null;
@@ -176,6 +185,8 @@ export type AutomationProposal = {
 };
 export type AutomationList = {
   proposals: AutomationProposal[];
+  /** Credits (CC) the agent may still spend without a signature; null when the network has no AgentVault. */
+  agentLimit: { vault: string; balance: string } | null;
   enabled: boolean;
   allowed: boolean;
   budgetLeft: string;
@@ -403,6 +414,27 @@ export class Unitary {
     pause: (id: string): Promise<Automation> => this.req(`/v1/automations/${id}/status`, { body: { status: "paused" } }),
     resume: (id: string): Promise<Automation> => this.req(`/v1/automations/${id}/status`, { body: { status: "active" } }),
     delete: (id: string) => this.req<{ ok: true }>(`/v1/automations/${id}`, { method: "DELETE" }),
+    /**
+     * The agent's spending limit, in CC wei: credits you put in AgentVault. Inside it the agent rents and extends
+     * by itself; it can never send them anywhere, and takeBackLimit returns what is unspent.
+     */
+    limit: async (): Promise<bigint> => {
+      const { pub, c } = await this.chain();
+      if (!c.AgentVault) throw new UnitaryError(404, "this network has no agent spending limit yet");
+      return pub.readContract({ address: c.AgentVault, abi: AGENT_VAULT_ABI, functionName: "balanceOf", args: [this.address] });
+    },
+    addLimit: async (cc: bigint) => {
+      const { pub, c } = await this.chain();
+      if (!c.AgentVault) throw new UnitaryError(404, "this network has no agent spending limit yet");
+      const allowance = await pub.readContract({ address: c.ComputeCredit, abi: ERC20_ABI, functionName: "allowance", args: [this.address, c.AgentVault] });
+      if (allowance < cc) await this.tx(c.ComputeCredit, ERC20_ABI, "approve", [c.AgentVault, cc]);
+      return this.tx(c.AgentVault, AGENT_VAULT_ABI, "deposit", [cc]);
+    },
+    takeBackLimit: async (cc: bigint) => {
+      const { c } = await this.chain();
+      if (!c.AgentVault) throw new UnitaryError(404, "this network has no agent spending limit yet");
+      return this.tx(c.AgentVault, AGENT_VAULT_ABI, "withdraw", [cc]);
+    },
     /** Rentals and extensions an agent prepared, waiting for your wallet's signature. */
     proposals: async (): Promise<AutomationProposal[]> => (await this.automations.list()).proposals,
     /**

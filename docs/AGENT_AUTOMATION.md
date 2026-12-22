@@ -53,9 +53,31 @@ asks `POST /v1/automations/proposals/:id/quote` for a fresh quote (token amount 
 1%, so slippage still leaves at least the credits asked for) and sends that transaction, with the usual guaranteed
 minimum. The agent refuses a token the owner does not hold enough of.
 
+## Spending limit: the agent rents with no signature
+
+`AgentVault` (`contracts/contracts/AgentVault.sol`) is the agent's spending limit. The owner deposits CC into it once
+(**Automation → Agent spending limit → Add to limit**); that deposit is the limit. Inside it, `prepare_rental` and
+`prepare_extension` do the thing at once: the backend's agent key calls `rentFor(owner, listing, minutes, specRef)` or
+`topUp(jobId, minutes)`, the vault opens the job in `JobEscrow` and takes the cost off the owner's balance. Above the
+limit the agent falls back to preparing the rental for a signature. At most two unsigned rentals or extensions per run.
+
+What the agent key can and cannot do is fixed in the contract:
+
+- It can only turn an owner's balance into a rental for that same owner. It cannot withdraw, send or reassign credits,
+  and one owner's balance never pays for another's job (the vault approves the escrow only for the length of a call).
+- What a job does not use returns to the owner's balance (`collect(jobId)`, callable by anyone once the job ended; the
+  backend does it within a tick).
+- The owner can `withdraw` at any time. There is no pause and no admin path to balances. The owner can also
+  `requestClose` / `forceClose` an agent job through the vault, the same exit `JobEscrow` gives.
+
+Onchain the vault is the job's `user`; the indexer records the owner from the spec the backend registered
+(`jobs.via_agent`). Auto-renew of such a job also draws on the limit. It needs no role on any other contract, so it
+is added to a live deployment with `npm run deploy:agent-vault:testnet` / `:mainnet` (`CONFIRM_MAINNET=yes`), which
+writes `AgentVault` into the deployment file; the feature is hidden on a network without it. The contract is new and
+not audited: 5 tests in `contracts/test/agent-vault.test.ts`.
+
 Giving the platform a user's private key was considered and rejected: the backend would hold the whole wallet
-(credits, ETH, stock tokens) of every user. Fully hands-off renting needs an onchain spending allowance for the agent
-in `JobEscrow`, which is a contract change and an audit.
+(credits, ETH, stock tokens) of every user.
 
 ## Money
 
@@ -93,7 +115,8 @@ in `JobEscrow`, which is a contract change and an audit.
 
 `GET /v1/automations` also returns `proposals`: what is waiting for a signature, priced now.
 
-SDK: `unitary.automations.create / list / runs / runNow / pause / resume / delete / proposals / approve / dismiss`
+SDK: `unitary.automations.create / list / runs / runNow / pause / resume / delete / proposals / approve / dismiss /
+limit / addLimit / takeBackLimit`
 (`approve(id)` is the signature: it opens the rental or adds the time from the SDK's wallet). `/v1/config` has
 `automations: true` where the feature is on, and the admin overview has an `automations` block.
 
@@ -119,7 +142,6 @@ SDK: `unitary.automations.create / list / runs / runNow / pause / resume / delet
 ## Not done yet
 
 - No web search tool: the agent needs a URL it knows or can work out.
-- Renting with no signature at all (the agent rents while the owner sleeps) is not possible today: it needs a spending
-  allowance for the agent in `JobEscrow`, so a contract change and an audit.
-- Buying or renting with no signature at all is the same limit: the wallet must sign.
+- Buying credits always needs the owner's signature: the agent has no way to move the owner's tokens.
+- Unsigned renting works only on a network where `AgentVault` is deployed, and bonus credits are not used for it.
 - Editing a prompt means deleting the automation and creating it again.

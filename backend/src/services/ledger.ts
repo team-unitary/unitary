@@ -130,6 +130,7 @@ export async function creditHistory(ctx: Ctx, wallet: string, limit = 200) {
   const usd = (base: string | null) => (Number(base ?? 0) / 1e6).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const whole = (v: string | null) => Number(fmt(big(v))).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
+  const vault = ctx.chain.deployment.contracts.AgentVault?.toLowerCase();
   const entries: LedgerEntry[] = rows.map((r) => {
     const base = { id: `${r.tx_hash}:${r.log_index}:${r.kind}`, kind: r.kind!, amount: fmt(big(r.amount)), bonus: r.kind === "bonus", at: new Date(r.at as string).toISOString(), tx: r.tx_hash!, jobId: r.open_job ?? r.close_job ?? null };
     switch (r.kind) {
@@ -153,8 +154,10 @@ export async function creditHistory(ctx: Ctx, wallet: string, limit = 200) {
         return { ...base, type: "refunded", title: `Unused time back from ${r.close_gpu ?? "a job"}`, detail: `Job #${r.close_job}: ${used}` };
       }
       case "sent":
+        if (vault && r.counterparty === vault) return { ...base, type: "deducted", title: "Added to your agent's spending limit", detail: "Your agent can rent with it; take it back at any time in Automation" };
         return { ...base, type: "deducted", title: `Sent to ${short(r.counterparty ?? "")}`, detail: r.counterparty };
       case "received":
+        if (vault && r.counterparty === vault) return { ...base, type: "credited", title: "Taken back from your agent's spending limit", detail: null };
         return { ...base, type: "credited", title: `Received from ${short(r.counterparty ?? "")}`, detail: r.counterparty };
       default:
         return { ...base, type: "deducted", title: "Credits burned", detail: null };

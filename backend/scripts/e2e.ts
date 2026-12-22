@@ -68,7 +68,7 @@ const gateway = createServer((req, res) => {
       if (sys.startsWith("You set up automations")) {
         const ask = String(msgs[1]?.content);
         if (/email/i.test(ask)) return answer({ content: JSON.stringify({ ok: false, reason: "The agent cannot send email." }) });
-        const schedule = /FASTCASE/.test(ask) ? { kind: "interval", everyMinutes: 1 } : /QUIETCASE|RENTCASE|EXTENDCASE|BUYCASE/.test(ask) ? { kind: "now" } : /every morning/i.test(ask) ? { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] } : { kind: "interval", everyMinutes: 60 };
+        const schedule = /FASTCASE/.test(ask) ? { kind: "interval", everyMinutes: 1 } : /QUIETCASE|RENTCASE|EXTENDCASE|BUYCASE|AGENTCASE|AGENTMORE/.test(ask) ? { kind: "now" } : /every morning/i.test(ask) ? { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] } : { kind: "interval", everyMinutes: 60 };
         return answer({ content: "```json\n" + JSON.stringify({ ok: true, name: "GPU watch", summary: "Checks GPU prices on a schedule.", task: `Do this: ${ask}`, schedule, stopMachines: /stop/i.test(ask), webhook: null }) + "\n```" });
       }
       if (sys.startsWith("You are an automation agent")) {
@@ -80,6 +80,17 @@ const gateway = createServer((req, res) => {
           if (!results.length) return answer({ content: null, tool_calls: [call("gpu_prices", {})] });
           if (results.length === 1) return answer({ content: null, tool_calls: [call("prepare_rental", { gpu: /H100[^:]*?(?= \d+ GB)/.exec(results[0]!)![0], minutes: 45, template: "jupyter", reason: "Fastest GPU for the training run." })] });
           return answer({ content: "I prepared an H100 for 45 minutes. It is waiting for your signature." });
+        }
+        if (/AGENTCASE/.test(task)) {
+          if (!results.length) return answer({ content: null, tool_calls: [call("my_account", {})] });
+          if (results.length === 1) return answer({ content: null, tool_calls: [call("prepare_rental", { gpu: "RTX 4090 24GB", minutes: 40, template: "jupyter", reason: "As asked." })] });
+          return answer({ content: `LIMIT[${/Agent spending limit: ([\d.]+) CC/.exec(results[0]!)?.[1]}] ${results[1]!.slice(0, 60)}` });
+        }
+        if (/AGENTMORE/.test(task)) {
+          if (!results.length) return answer({ content: null, tool_calls: [call("my_account", {})] });
+          const id = [...results[0]!.matchAll(/job (\d+):/g)].pop()?.[1] ?? "0";
+          if (results.length === 1) return answer({ content: null, tool_calls: [call("prepare_extension", { jobId: id, minutes: 15, reason: "A little more." })] });
+          return answer({ content: results[1]!.slice(0, 60) });
         }
         if (/BUYCASE/.test(task)) {
           if (!results.length) return answer({ content: null, tool_calls: [call("my_account", {})] });
@@ -716,7 +727,61 @@ try {
     assert.ok(Math.abs(paid - Number(b.payAmount)) / paid < 0.02, `paid ${paid} TSLA, the agent said about ${b.payAmount}`);
     assert.equal((await u.automations.proposals()).length, 0);
     assert.equal((await api(`/v1/automations/proposals/${b.id}/quote`, { token, body: {} })).status, 404, "a signed purchase cannot be quoted again");
-    for (const z of [renter, extender, again, buyer]) await u.automations.delete(z.id);
+    // Spending limit: the owner puts credits in AgentVault once; inside that the agent rents and extends with no signature.
+    assert.equal((await u.automations.list()).agentLimit?.balance, "0");
+    await u.automations.addLimit(CC(300));
+    assert.equal(await u.automations.limit(), CC(300));
+    const walletCc = await ccOf(user.account.address);
+    const solo = await u.automations.create("AGENTCASE rent me a 4090 for 40 minutes and keep it going");
+    const soloRun = await until("agent rented by itself", async () => {
+      const r = (await u.automations.runs(solo.id))[0];
+      if (r && r.status === "failed") throw new Error(`agent run failed: ${r.error} ${JSON.stringify(r.steps)}`);
+      return r?.status === "ok" && r;
+    });
+    assert.deepEqual(soloRun.steps.map((s) => [s.tool, s.ok]), [["my_account", true], ["prepare_rental", true]], JSON.stringify(soloRun.steps));
+    assert.match(soloRun.output!, /^LIMIT\[300\] DONE, no signature needed: rented .*RTX 4090/);
+    assert.equal((await u.automations.proposals()).length, 0, "nothing waits for a signature");
+    assert.equal(await ccOf(user.account.address), walletCc, "the wallet itself was not touched");
+    const agentJob = await until("agent's machine running", async () => {
+      const j = (await u.jobs()).find((x) => x.viaAgent && x.status === "running");
+      return j;
+    });
+    assert.deepEqual([agentJob.maxMinutes, agentJob.template], [40, "jupyter"]);
+    const more = await u.automations.create("AGENTMORE give my machine 15 more minutes");
+    const moreRun = await until("agent extended by itself", async () => {
+      const r = (await u.automations.runs(more.id))[0];
+      return r && r.status !== "running" && r;
+    });
+    assert.deepEqual([moreRun.status, moreRun.steps.map((s) => [s.tool, s.ok])], ["ok", [["my_account", true], ["prepare_extension", true]]], JSON.stringify(moreRun));
+    assert.match(moreRun.output!, /^DONE, no signature needed: added 15 minutes/);
+    await until("time added by the agent", async () => (await u.job(agentJob.jobId)).maxMinutes === 55);
+    assert.equal((await u.automations.proposals()).length, 0);
+    const rate = parseUnits(agentJob.ccPerHour, 18) / 60n;
+    assert.equal(await u.automations.limit(), CC(300) - rate * 55n, "the limit went down by exactly the rental and the extra time");
+    assert.ok((await api<Array<{ message: string }>>("/v1/notifications", { token })).body.some((n) => /rented RTX 4090.* from your agent's spending limit\. Machine #\d+ is starting/.test(n.message)));
+    // Stopping it returns what was not used to the limit, and the owner takes the whole limit back.
+    await u.stop(agentJob.jobId);
+    const closed = await until("agent's machine closed", async () => {
+      const j = await u.job(agentJob.jobId);
+      return j.status === "closed" && j;
+    });
+    const back = await until("unused credits back on the limit", async () => {
+      const l = await u.automations.limit();
+      return l > CC(300) - rate * 55n && l;
+    });
+    assert.equal(back, CC(300) - rate * BigInt(closed.settledMinutes));
+    await u.automations.takeBackLimit(back);
+    assert.equal(await ccOf(user.account.address), walletCc + back);
+    assert.equal(await u.automations.limit(), 0n);
+    // Both movements are in the credit history, named for what they are.
+    const { ledgerIndexOnce, creditHistory } = await import("../src/services/ledger.ts");
+    const moves = await until("limit movements in the credit history", async () => {
+      await ledgerIndexOnce(app.ctx);
+      const e = (await creditHistory(app.ctx, user.account.address)).entries.filter((x) => /agent's spending limit/.test(x.title));
+      return e.length === 2 && e;
+    });
+    assert.deepEqual(moves.map((e) => [e.type, e.amount]).reverse(), [["deducted", "-300"], ["credited", formatUnits(back, 18)]]);
+    for (const z of [renter, extender, again, buyer, solo, more]) await u.automations.delete(z.id);
 
     // Out of budget: a due run fails, the automation is paused and the owner is told why.
     await u.stop(budget.jobId);

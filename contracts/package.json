@@ -11,6 +11,8 @@
     "deploy:mainnet": "sh -c 'set -a; . ./.env.mainnet; set +a; hardhat run scripts/deploy.ts --network robinhoodMainnet'",
     "deploy:untr": "sh -c 'set -a; . ./.env.mainnet; set +a; hardhat run scripts/deploy-untr.ts --network robinhoodMainnet'",
     "deploy:untr-payout": "sh -c 'set -a; . ./.env.mainnet; set +a; hardhat run scripts/deploy-untr-payout.ts --network robinhoodMainnet'",
+    "deploy:agent-vault:testnet": "sh -c 'set -a; . ./.env.testnet; set +a; hardhat run scripts/deploy-agent-vault.ts --network robinhoodTestnet'",
+    "deploy:agent-vault:mainnet": "sh -c 'set -a; . ./.env.mainnet; set +a; hardhat run scripts/deploy-agent-vault.ts --network robinhoodMainnet'",
     "deploy:tasks:testnet": "sh -c 'set -a; . ./.env.testnet; set +a; hardhat run scripts/deploy-task-rewards.ts --network robinhoodTestnet'",
     "deploy:tasks:mainnet": "sh -c 'set -a; . ./.env.mainnet; set +a; hardhat run scripts/deploy-task-rewards.ts --network robinhoodMainnet'",
     "rehearse:untr": "hardhat run scripts/rehearse-untr.ts --network mainnetFork",

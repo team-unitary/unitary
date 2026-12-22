@@ -376,6 +376,8 @@ export async function buildServer(ctx: Ctx) {
     settledMinutes: r.settled_minutes,
     ccPerHour: ccFmt((BigInt(String(r.rate_cc_per_minute).split(".")[0]) * 60n).toString()),
     autoRenew: Boolean(r.auto_renew),
+    /** Rented by the owner's agent from the spending limit: more time goes through AgentVault. */
+    viaAgent: Boolean(r.via_agent),
     template: templateById(r.template as string | null)?.id ?? null,
     stopRequested: r.stop_requested,
     lastError: publicJobError(r.last_error, r.status),

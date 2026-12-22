@@ -335,6 +335,19 @@ export async function meterOnce(ctx: Ctx) {
 async function tryRenew(ctx: Ctx, j: JobRow, units?: number): Promise<boolean> {
   const mins = BigInt(units ?? ctx.cfg.RENEW_BLOCK_MINUTES);
   const need = BigInt(j.rate_cc_per_minute) * mins;
+  if ((j as JobRow & { via_agent?: boolean }).via_agent) {
+    // Rented by the owner's agent: more time comes from the same spending limit, through AgentVault.
+    const limit = await ctx.chain.read<bigint>("AgentVault", "balanceOf", [j.wallet]);
+    if (limit < need) return false;
+    try {
+      await ctx.chain.write("settler", "AgentVault", "topUp", [BigInt(j.job_id), mins]);
+      await notify(ctx, j.wallet, "renewed", `Job #${j.job_id} auto-renewed for ${mins} more minutes from your agent's spending limit.`, j.job_id);
+      return true;
+    } catch (e) {
+      ctx.log("meter", "renew failed", { jobId: j.job_id, error: (e as Error).message });
+      return false;
+    }
+  }
   const wallet = j.wallet as `0x${string}`;
   const [bal, allowance, bonus] = await Promise.all([
     ctx.chain.read<bigint>("ComputeCredit", "balanceOf", [wallet]),

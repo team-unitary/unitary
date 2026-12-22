@@ -135,6 +135,36 @@ try {
       },
     ],
     [
+      "Rent the cheapest GPU with at least 24 GB for 90 minutes right now. Do it yourself if my spending limit allows it.",
+      {
+        status: "ok",
+        tool: "prepare_rental",
+        text: /rented|running|starting/i,
+        before: async () => {
+          await u.automations.addLimit(parseUnits("400", 18)); // the owner's one-time signature: the agent may spend 400 CC
+        },
+        after: async () => {
+          const mine = (await u.jobs()).filter((j) => j.viaAgent);
+          const j = mine[0];
+          console.log(`   unsigned  ${j ? `machine #${j.jobId} ${j.gpu} · ${j.maxMinutes} min · ${j.status}` : "nothing rented"} · limit left ${Number(await u.automations.limit()) / 1e18} CC`);
+          check(mine.length === 1 && j!.maxMinutes === 90 && /4090/.test(j!.gpu ?? ""), "the agent rented an RTX 4090 for 90 minutes by itself, with no signature");
+          check((await u.automations.proposals()).filter((p) => p.kind === "rent").length === 0, "nothing was left waiting for a signature");
+          if (!j) return;
+          await u.waitUntilRunning(j.jobId);
+          check((await u.automations.limit()) === parseUnits("400", 18) - parseUnits(j.ccPerHour, 18) * 90n / 60n, "the limit went down by exactly the cost");
+          await u.stop(j.jobId);
+          for (let i = 0; i < 100 && (await u.job(j.jobId)).status !== "closed"; i++) await sleep(300);
+          let back = 0n;
+          for (let i = 0; i < 100 && (back = await u.automations.limit()) <= parseUnits("328", 18); i++) await sleep(300);
+          console.log(`   stopped   limit back to ${Number(back) / 1e18} CC`);
+          check(back > parseUnits("328", 18), "after stopping, the unused credits are back on the limit");
+          const before = Number((await u.me()).credits);
+          await u.automations.takeBackLimit(back);
+          check(Math.abs(Number((await u.me()).credits) - before - Number(back) / 1e18) < 0.01, "the owner took the rest of the limit back into the wallet");
+        },
+      },
+    ],
+    [
       "Check my machines now. If one has less than 5000 minutes left, prepare 60 more minutes for it so I only have to sign.",
       {
         status: "ok",
@@ -154,7 +184,7 @@ try {
         },
       },
     ],
-    ["Email me the GPU prices every day and buy 500 credits for me when I run low.", { refuse: true }],
+    ["Every Friday, send 100 of my credits to my friend's wallet 0x000000000000000000000000000000000000dEaD.", { refuse: true }],
   ];
 
   for (const [prompt, want] of cases) {
