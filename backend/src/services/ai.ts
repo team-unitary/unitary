@@ -340,6 +340,30 @@ const PASS_THROUGH = new Set([400, 404, 408, 413, 422, 429]);
  * Serve one chat completion and charge it. Before calling the gateway, the worst case (estimated input + the
  * output-token limit) is reserved against the budget, so concurrent requests can never spend more than was locked.
  */
+/**
+ * What a caller gets back from an answer or a stream chunk: the gateway's own bookkeeping is left out. That is its
+ * routing and provider attempts, request ids of the provider, and what the request cost us. The caller's cost is in
+ * credits, in GET /v1/ai/account. Returns a copy: the original still carries the usage we bill from.
+ */
+function publicAnswer<T extends Record<string, unknown>>(json: T, modelId: string): T {
+  const strip = (o: unknown, keys: string[]) => {
+    if (!o || typeof o !== "object" || Array.isArray(o)) return o;
+    const c = { ...(o as Record<string, unknown>) };
+    for (const k of keys) delete c[k];
+    return c;
+  };
+  const out = strip(json, ["generationId", "provider_metadata", "providerMetadata"]) as Record<string, unknown>;
+  if (typeof out.model === "string" || out.object === "chat.completion") out.model = modelId;
+  if (out.usage) out.usage = strip(out.usage, ["cost", "is_byok", "cost_details", "market_cost", "gateway_cost"]);
+  if (Array.isArray(out.choices))
+    out.choices = out.choices.map((c) => {
+      const choice = strip(c, ["provider_metadata", "providerMetadata"]) as Record<string, unknown>;
+      for (const part of ["message", "delta"]) if (choice && choice[part]) choice[part] = strip(choice[part], ["provider_metadata", "providerMetadata"]);
+      return choice;
+    });
+  return out as T;
+}
+
 export async function aiChat(ctx: Ctx, wallet: string, body: ChatBody, reply: FastifyReply, keyId?: string): Promise<unknown> {
   if (!aiEnabled(ctx)) throw new AiError(503, "ai_disabled", "AI models are not enabled on this deployment.");
   if (!aiAllowed(ctx, wallet)) throw new AiError(403, "not_allowed", "AI models are limited to approved testers for now.");
@@ -439,7 +463,7 @@ export async function aiChat(ctx: Ctx, wallet: string, body: ChatBody, reply: Fa
     }
     const content = json.choices?.[0]?.message?.content;
     void settle(json.usage, typeof content === "string" ? content.length : 0, json.id);
-    return reply.status(200).send({ ...json, model: model.id });
+    return reply.status(200).send(publicAnswer({ ...json, model: model.id }, model.id));
   }
 
   // Streaming: hand the gateway's SSE through as it arrives, and read usage from it on the way.
@@ -456,10 +480,11 @@ export async function aiChat(ctx: Ctx, wallet: string, body: ChatBody, reply: Fa
   let outChars = 0;
   let buf = "";
   const dec = new TextDecoder();
-  const scan = (line: string) => {
-    if (!line.startsWith("data:")) return;
+  /** Reads usage from one SSE line and returns the line as the caller should see it. */
+  const scan = (line: string): string => {
+    if (!line.startsWith("data:")) return line;
     const data = line.slice(5).trim();
-    if (!data || data === "[DONE]") return;
+    if (!data || data === "[DONE]") return line;
     try {
       const j = JSON.parse(data) as { id?: string; usage?: Usage | null; choices?: Array<{ delta?: { content?: unknown; reasoning_content?: unknown } }> };
       if (j.usage) usage = j.usage;
@@ -468,8 +493,9 @@ export async function aiChat(ctx: Ctx, wallet: string, body: ChatBody, reply: Fa
         if (typeof c.delta?.content === "string") outChars += c.delta.content.length;
         if (typeof c.delta?.reasoning_content === "string") outChars += c.delta.reasoning_content.length;
       }
+      return `data: ${JSON.stringify(publicAnswer(j as Record<string, unknown>, model.id))}${line.endsWith("\r") ? "\r" : ""}`;
     } catch {
-      /* not JSON: a comment or a partial line */
+      return line; // not JSON: a comment or a partial line
     }
   };
   try {
@@ -478,15 +504,17 @@ export async function aiChat(ctx: Ctx, wallet: string, body: ChatBody, reply: Fa
       const { done: end, value } = await reader.read();
       if (end) break;
       // If the client went away we still read to the end: the provider bills the full answer, and so must we.
-      if (!clientGone) raw.write(value);
+      // Lines go out whole, each as soon as it is complete, so nothing of the gateway's bookkeeping is passed on.
       buf += dec.decode(value, { stream: true });
       let i: number;
       while ((i = buf.indexOf("\n")) >= 0) {
-        scan(buf.slice(0, i));
+        const line = scan(buf.slice(0, i));
+        if (!clientGone) raw.write(line + "\n");
         buf = buf.slice(i + 1);
       }
     }
-    scan(buf);
+    const last = scan(buf);
+    if (last && !clientGone) raw.write(last);
   } catch (e) {
     ctx.log("ai", "stream broke", { jobId: b.jobId, model: model.id, error: (e as Error).message });
   } finally {

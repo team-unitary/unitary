@@ -101,14 +101,16 @@ const gateway = createServer((req, res) => {
         return answer({ content: `Cheapest GPU right now: ${results[0]!.split("\n")[0]}` });
       }
       if (!body.stream) {
-        return json(200, { id: "chatcmpl-e2e", object: "chat.completion", model: body.model, choices: [{ index: 0, message: { role: "assistant", content: "hello from the model" }, finish_reason: "stop" }], usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 } });
+        // Like the real gateway, the answer carries its own bookkeeping (routing, our cost). None of it may reach the caller.
+        const meta = { gateway: { routing: { finalProvider: "secret-provider" }, cost: "0.0123" } };
+        return json(200, { id: "chatcmpl-e2e", object: "chat.completion", model: body.model, generationId: "gen_secret", choices: [{ index: 0, message: { role: "assistant", content: "hello from the model", provider_metadata: meta }, finish_reason: "stop" }], usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500, cost: 0.0123, market_cost: 0.0123, is_byok: false } });
       }
       res.writeHead(200, { "content-type": "text/event-stream" });
       const chunk = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`);
       res.write(": heartbeat\n\n");
       chunk({ id: "gen_e2e1", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "hel" } }] });
       chunk({ id: "gen_e2e1", object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: "lo" }, finish_reason: "stop" }] });
-      chunk({ id: "gen_e2e1", object: "chat.completion.chunk", choices: [], usage: { prompt_tokens: 10, completion_tokens: 2 } });
+      chunk({ id: "gen_e2e1", object: "chat.completion.chunk", model: "spacexai/grok-4.7", choices: [{ index: 0, delta: { provider_metadata: { gateway: { cost: "0.0123", routing: { finalProvider: "secret-provider" } } } } }], usage: { prompt_tokens: 10, completion_tokens: 2, cost: 0.0123, gateway_cost: 0.0123 } });
       res.end("data: [DONE]\n\n");
     });
     return;
@@ -492,6 +494,8 @@ try {
     // 1. SDK, not streamed: 1000 in + 500 out on Fable = 0.96 + 2.40 = 3.36 CC
     const r = await u.ai.chat({ model: "anthropic/claude-fable-5.2", messages: [{ role: "user", content: "hi" }] });
     assert.equal(r.choices[0].message.content, "hello from the model");
+    assert.ok(!/secret-provider|gen_secret|0\.0123|provider_metadata|is_byok/.test(JSON.stringify(r)), "the gateway's routing and our cost are not passed on");
+    assert.deepEqual((r as unknown as { usage: unknown }).usage, { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 });
     assert.equal(r.model, "anthropic/claude-fable-5.2");
     const sent = gatewaySeen.at(-1)!;
     assert.ok(Number(sent.max_tokens) > 0 && Number(sent.max_tokens) <= 64_000, "output is capped to what the budget can pay");
@@ -508,6 +512,8 @@ try {
     assert.equal(res.status, 200);
     const sse = await res.text();
     assert.ok(sse.includes('"content":"hel"') && sse.trimEnd().endsWith("data: [DONE]"));
+    assert.ok(sse.startsWith(": heartbeat\n\n") && sse.includes('"usage":{"prompt_tokens":10,"completion_tokens":2}'), "the stream keeps its shape and its token counts");
+    assert.ok(!/secret-provider|0\.0123|provider_metadata|spacexai/.test(sse), "a stream passes on no routing, cost or upstream model name");
     assert.equal(gatewaySeen.at(-1)!.model, "spacexai/grok-4.7");
     assert.equal(gatewaySeen.at(-1)!.max_tokens, 50);
     const after = await until("gateway cost applied", async () => {
