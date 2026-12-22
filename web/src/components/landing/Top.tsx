@@ -84,7 +84,7 @@ export function Nav() {
             <Link href={lp("/docs")} className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg lg:block">
               {t("Docs", "文档")}
             </Link>
-            <Link href={lp("/docs/mcp")} className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg min-[1120px]:block">
+            <Link href={lp("/connect")} className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg min-[1120px]:block">
               MCP
             </Link>
             <a

@@ -10,6 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const pages = [
     { path: "", priority: 1 },
     { path: "/app", priority: 0.8 },
+    { path: "/connect", priority: 0.8 },
     ...DOCS.map((d) => ({ path: docHref(d.slug), priority: d.slug ? 0.6 : 0.8 })),
   ];
   return pages.flatMap(({ path, priority }) => {

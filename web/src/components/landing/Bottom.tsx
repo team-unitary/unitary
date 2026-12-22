@@ -257,9 +257,12 @@ export function Developers() {
               </Reveal>
             ))}
           </ul>
-          <Reveal delay={0.2} className="mt-8 flex gap-2.5">
-            <Btn href={lp("/docs/sdk")}>
-              {t("SDK docs", "SDK 文档")} <Arrow />
+          <Reveal delay={0.2} className="mt-8 flex flex-wrap gap-2.5">
+            <Btn href={lp("/connect")}>
+              {t("Connect your editor", "连接你的编辑器")} <Arrow />
+            </Btn>
+            <Btn href={lp("/docs/sdk")} variant="line">
+              {t("SDK docs", "SDK 文档")}
             </Btn>
             <Btn href={lp("/docs/contracts")} variant="line">
               {t("Contracts", "合约")}
