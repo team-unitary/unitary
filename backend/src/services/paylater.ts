@@ -3,8 +3,8 @@
  *
  * A wallet deposits UNTR in the contract and rents GPUs straight from it, with no credits of its own: the contract
  * opens the job in JobEscrow and pays with bonus credit it grants itself. When a rental ends, what it used becomes
- * the wallet's debt. The wallet pays in USDG, or in UNTR at a signed price, and gets a cashback in bonus credit when
- * it pays before the due date. A debt still open three days after its due date is closed by taking UNTR from the
+ * the wallet's debt. The wallet pays in USDG, or in UNTR at a signed price, and gets a cashback in USDG when it pays
+ * before the due date (a UNTR payment's cashback comes from the contract's USDG pool). A debt still open three days after its due date is closed by taking UNTR from the
  * deposit, with a late charge.
  *
  * How much a deposit backs is a share (PAYLATER_LTV_BPS) of what it is worth, valued the careful way UNTR deposits
@@ -108,6 +108,9 @@ async function account(ctx: Ctx, wallet: Address): Promise<Account> {
 }
 
 const usd = (v: bigint) => formatUnits(v, 6);
+/** USDG held by the contract: the pool that pays the cashback of payments made in UNTR. */
+const cashbackPool = (ctx: Ctx) =>
+  ctx.chain.pub.readContract({ address: ctx.chain.deployment.contracts.USDG as Address, abi: ABI.ERC20, functionName: "balanceOf", args: [ctx.chain.addr("PayLater")] }) as Promise<bigint>;
 /** Credits (wei) as USDG base units, rounded up like the contract does. */
 const toUsdg = (credits: bigint) => (credits + CREDIT_PER_USDG_UNIT - 1n) / CREDIT_PER_USDG_UNIT;
 const DOMAIN = (ctx: Ctx) => ({ name: "Unitary PayLater", version: "2", chainId: ctx.chain.deployment.chainId, verifyingContract: ctx.chain.addr("PayLater") });
@@ -132,7 +135,14 @@ export type PayLaterState = Awaited<ReturnType<typeof payLaterState>>;
 
 /** Everything the app shows for one wallet: its deposit, its limit, what it owes, and the rules. */
 export async function payLaterState(ctx: Ctx, wallet: Address) {
-  const [a, l, outstanding, paused, now] = await Promise.all([account(ctx, wallet), limits(ctx), read<bigint>(ctx, "outstanding"), read<boolean>(ctx, "paused"), chainNow(ctx)]);
+  const [a, l, outstanding, paused, now, pool] = await Promise.all([
+    account(ctx, wallet),
+    limits(ctx),
+    read<bigint>(ctx, "outstanding"),
+    read<boolean>(ctx, "paused"),
+    chainNow(ctx),
+    cashbackPool(ctx),
+  ]);
   const { stakeValue, line, priceNote } = await lineOf(ctx, a, l);
   const used = toUsdg(a.debt + a.reserved);
   const room = l.maxOutstanding > toUsdg(outstanding) ? l.maxOutstanding - toUsdg(outstanding) : 0n;
@@ -157,6 +167,8 @@ export async function payLaterState(ctx: Ctx, wallet: Address) {
     overdue,
     blocked: a.blocked,
     priceNote,
+    /** USDG the contract holds to pay the cashback of payments made in UNTR. */
+    cashbackPoolUsd: usd(pool),
     rules: { ltvBps: ctx.cfg.PAYLATER_LTV_BPS, cashbackBps: l.cashbackBps, lateBps: ctx.cfg.PAYLATER_LATE_BPS, graceDays: GRACE_SEC / 86_400, termDays: Number(l.term) / 86_400, maxUsd: usd(l.maxLine) },
   };
 }
@@ -260,7 +272,7 @@ async function follow(ctx: Ctx) {
       touched.add(wallet);
       const note = (message: string) => ctx.db.query("INSERT INTO notifications (wallet, kind, message) VALUES ($1,'paylater',$2)", [wallet, message]);
       if (ev.eventName === "Repaid" && BigInt(String(a.cashback)) > 0n) {
-        await note(`Pay later: payment received. ${formatUnits(BigInt(String(a.cashback)), 18)} credits of cashback were added to your bonus credits.`);
+        await note(`Pay later: payment received. Your cashback was $${Number(usd(BigInt(String(a.cashback)))).toFixed(2)} in USDG.`);
       } else if (ev.eventName === "Seized") {
         await note(
           a.blocked
@@ -297,7 +309,7 @@ export async function payLaterOnce(ctx: Ctx, stopJob?: (wallet: string, jobId: s
     await ctx.db.query("UPDATE paylater_accounts SET reminded = true WHERE wallet = $1", [r.wallet]);
     await ctx.db.query("INSERT INTO notifications (wallet, kind, message) VALUES ($1,'paylater',$2)", [
       r.wallet,
-      "Your pay-later balance is due within a day. Pay it in USDG or UNTR to get your cashback and keep your deposit. After the due date there are 3 more days before UNTR is taken from your deposit.",
+      "Your pay-later balance is due within a day. Pay it in USDG or UNTR to get your USDG cashback and keep your deposit. After the due date there are 3 more days before UNTR is taken from your deposit.",
     ]);
   }
 
@@ -339,7 +351,13 @@ export async function payLaterOnce(ctx: Ctx, stopJob?: (wallet: string, jobId: s
 /** Operator view. */
 export async function payLaterOverview(ctx: Ctx) {
   if (!payLaterConfigured(ctx)) return null;
-  const [outstanding, totalStaked, l, paused] = await Promise.all([read<bigint>(ctx, "outstanding"), read<bigint>(ctx, "totalStaked"), limits(ctx), read<boolean>(ctx, "paused")]);
+  const [outstanding, totalStaked, l, paused, pool] = await Promise.all([
+    read<bigint>(ctx, "outstanding"),
+    read<bigint>(ctx, "totalStaked"),
+    limits(ctx),
+    read<boolean>(ctx, "paused"),
+    cashbackPool(ctx),
+  ]);
   const t = await ctx.db.one<{ owing: string; overdue: string; debt: string | null }>(
     "SELECT COUNT(*) FILTER (WHERE debt > 0)::text AS owing, COUNT(*) FILTER (WHERE debt > 0 AND due_at < now())::text AS overdue, SUM(debt)::text AS debt FROM paylater_accounts",
   );
@@ -349,6 +367,7 @@ export async function payLaterOverview(ctx: Ctx) {
     outstandingUsd: usd(toUsdg(outstanding)),
     maxOutstandingUsd: usd(l.maxOutstanding),
     totalStakedUntr: formatUnits(totalStaked, 18),
+    cashbackPoolUsd: usd(pool),
     walletsOwing: Number(t?.owing ?? 0),
     walletsOverdue: Number(t?.overdue ?? 0),
     owedUsd: usd(toUsdg(BigInt(String(t?.debt ?? "0").split(".")[0]))),

@@ -15,7 +15,7 @@ import {PricingConfig} from "./PricingConfig.sol";
 /// @title PayLater
 /// @notice Rent now, pay later. A wallet deposits UNTR as collateral and rents GPUs straight from here, with no
 ///         credits of its own. When a rental ends, only what it actually used becomes the wallet's debt. The wallet
-///         pays that back in USDG or in UNTR, and gets a cashback in compute credits when it pays on time.
+///         pays that back in USDG or in UNTR, and gets a cashback in USDG when it pays on time.
 ///
 ///         This contract opens the job in JobEscrow itself and pays for it with bonus credit it grants to itself
 ///         (it needs the granter role on BonusLedger). Bonus credit cannot be sent or sold, and what a job does not
@@ -43,13 +43,12 @@ contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
     bytes32 private constant SETTLE_TYPEHASH =
         keccak256("Settle(address user,uint256 nonce,uint256 usdgAmount,uint256 untrAmount,uint8 kind,uint256 deadline)");
     bytes32 private constant REASON_RENT = keccak256("pay_later");
-    bytes32 private constant REASON_CASHBACK = keccak256("pay_later_cashback");
 
     struct Limits {
         uint256 maxLine; // most one wallet may owe, in USDG units
         uint256 maxOutstanding; // most all wallets may owe at once, in USDG units
         uint64 term; // seconds from a wallet's first rental to its due date
-        uint16 cashbackBps; // share of an on-time payment given back as bonus credit
+        uint16 cashbackBps; // share of an on-time payment given back in USDG
         uint256 minUntrPerUsdg; // least UNTR (wei) deposited per whole USDG owed, whatever the signed terms say
     }
 
@@ -88,6 +87,7 @@ contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
     event LimitsSet(Limits limits);
     event TreasurySet(address treasury);
     event BlockCleared(address indexed user);
+    event CashbackPoolWithdrawn(address indexed to, uint256 amount);
 
     error ZeroAmount();
     error ZeroAddress();
@@ -145,6 +145,13 @@ contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
     function clearBlock(address user) external onlyRole(DEFAULT_ADMIN_ROLE) {
         accounts[user].blocked = false;
         emit BlockCleared(user);
+    }
+
+    /// @notice Take USDG out of the cashback pool. This contract holds no other USDG: payments go to the treasury.
+    function withdrawCashbackPool(address to, uint256 amount) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (to == address(0)) revert ZeroAddress();
+        usdg.safeTransfer(to, amount);
+        emit CashbackPoolWithdrawn(to, amount);
     }
 
     function pause() external onlyRole(PAUSER_ROLE) {
@@ -251,20 +258,23 @@ contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
     // ---------------------------------------------------------------- pay back
 
     /// @notice Pay `usdgAmount` of `user`'s debt in USDG (anyone may pay; more than is owed pays it all).
-    ///         Paid on time, the user gets the cashback as bonus credit. Works while paused.
+    ///         Paid on time, the cashback share of the payment goes to the user and the rest to the treasury, so a
+    ///         user paying their own debt simply pays that much less. Works while paused.
     function repay(address user, uint256 usdgAmount) external nonReentrant {
         Account storage a = accounts[user];
         uint256 due = _toUsdg(a.debt);
         if (due == 0) revert NothingOwed();
         if (usdgAmount == 0) revert ZeroAmount();
         if (usdgAmount > due) usdgAmount = due;
-        usdg.safeTransferFrom(msg.sender, treasury, usdgAmount);
-        (uint256 credits, uint256 cashback) = _clear(user, a, usdgAmount);
-        emit Repaid(user, msg.sender, credits, usdgAmount, 0, cashback);
+        (uint256 credits, uint256 cashback) = _clear(a, usdgAmount);
+        usdg.safeTransferFrom(msg.sender, treasury, usdgAmount - cashback);
+        if (cashback > 0 && user != msg.sender) usdg.safeTransferFrom(msg.sender, user, cashback);
+        emit Repaid(user, msg.sender, credits, usdgAmount - (user == msg.sender ? cashback : 0), 0, cashback);
     }
 
     /// @notice Pay `usdgAmount` of the caller's debt with `untrAmount` UNTR at a price signed by the backend, from the
-    ///         wallet or from the deposit. Works while paused.
+    ///         wallet or from the deposit. Paid on time, the cashback is sent in USDG from this contract's cashback
+    ///         pool, as far as the pool reaches. Works while paused.
     function repayWithUntr(uint256 usdgAmount, uint256 untrAmount, bool fromStake, uint256 deadline, bytes calldata signature)
         external
         nonReentrant
@@ -287,7 +297,10 @@ contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
         } else {
             untr.safeTransferFrom(msg.sender, treasury, untrAmount);
         }
-        (uint256 credits, uint256 cashback) = _clear(msg.sender, a, usdgAmount);
+        (uint256 credits, uint256 cashback) = _clear(a, usdgAmount);
+        uint256 pool = usdg.balanceOf(address(this));
+        if (cashback > pool) cashback = pool;
+        if (cashback > 0) usdg.safeTransfer(msg.sender, cashback);
         emit Repaid(msg.sender, msg.sender, credits, 0, untrAmount, cashback);
     }
 
@@ -365,21 +378,14 @@ contract PayLater is AccessControl, Pausable, ReentrancyGuard, EIP712 {
         emit Collected(jobId, user, used, locked > used ? locked - used : 0);
     }
 
-    /// Take `usdgAmount` off the debt and pay the cashback when it is on time.
-    function _clear(address user, Account storage a, uint256 usdgAmount) internal returns (uint256 credits, uint256 cashback) {
+    /// Take `usdgAmount` off the debt. Returns the credits cleared and the USDG cashback an on-time payment earns.
+    function _clear(Account storage a, uint256 usdgAmount) internal returns (uint256 credits, uint256 cashback) {
         credits = usdgAmount * CREDIT_PER_USDG_UNIT;
         if (credits > a.debt) credits = a.debt;
-        bool onTime = block.timestamp <= a.dueAt;
+        if (block.timestamp <= a.dueAt) cashback = (usdgAmount * limits.cashbackBps) / 10_000;
         a.debt -= credits;
         outstanding -= credits;
         if (a.debt == 0 && a.reserved == 0) a.dueAt = 0;
-        cashback = onTime ? (credits * limits.cashbackBps) / 10_000 : 0;
-        if (cashback > 0) {
-            // A full daily grant cap must not stop anyone from paying; the cashback is then skipped.
-            try bonus.grant(user, cashback, REASON_CASHBACK, bytes32(uint256(a.nonce))) {} catch {
-                cashback = 0;
-            }
-        }
     }
 
     function _toUsdg(uint256 credits) internal pure returns (uint256) {

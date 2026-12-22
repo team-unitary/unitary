@@ -992,11 +992,16 @@ try {
     assert.equal(Number(s2.owedUsd), (job.settledMinutes * 5) / 100, "only the minutes used are owed");
     assert.ok(s2.dueAt > 0);
 
-    // Pay part in USDG: 5% of what was paid comes back as bonus credit.
+    // Pay part in USDG: 5% of it is the cashback, so the wallet pays that much less.
+    const usdgOf = async () => (await pub.readContract({ address: C.USDG, abi: ABI.ERC20, functionName: "balanceOf", args: [me] })) as bigint;
     const owed = BigInt(s2.owedUsdgWei);
     const part = owed / 2n;
+    const u0 = await usdgOf();
     await send(user, PL, ABI.PayLater, "repay", [me, part]);
-    assert.equal((await bonusOf()) - b0, (part * 10n ** 14n * 500n) / 10_000n);
+    assert.equal(u0 - (await usdgOf()), part - (part * 500n) / 10_000n);
+    // A funded pool pays the cashback of a UNTR payment in USDG.
+    await send(user, C.USDG, mintAbi, "mint", [PL, parseUnits("5", 6)]);
+    const u1 = await usdgOf();
     // Pay the rest in UNTR from the deposit.
     const treasury = app.ctx.chain.deployment.roles!.treasury as Address;
     const t0 = await untrOf(treasury);
@@ -1007,7 +1012,8 @@ try {
     const s3 = await state();
     assert.equal(Number(s3.owedUsd), 0);
     assert.equal(s3.dueAt, 0);
-    assert.equal((await bonusOf()) - b0, (owed * 10n ** 14n * 500n) / 10_000n, "5% cashback on everything paid on time");
+    assert.equal((await usdgOf()) - u1, ((owed - part) * 500n) / 10_000n, "5% USDG cashback on the UNTR payment too");
+    assert.equal(await bonusOf(), b0);
 
     // A second rental that is never paid. Move the chain's clock, and the worker's view of the due date, past the grace period.
     await rentAndStop(100);

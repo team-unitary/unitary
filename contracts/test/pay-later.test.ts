@@ -109,13 +109,17 @@ describe("PayLater: rent against deposited UNTR and pay later", async () => {
     await finish(2n, 40);
     assert.equal(await pl.read.owed([me]), USD(3));
 
-    // Part now, the rest later; paying more than is owed only takes what is owed. 5% comes back as bonus credit.
+    // Part now, the rest later; paying more than is owed only takes what is owed. 5% is the user's cashback in USDG.
     const t0 = (await usdg.read.balanceOf([treasury.account.address])) as bigint;
+    const u0 = (await usdg.read.balanceOf([me])) as bigint;
+    const o0 = (await usdg.read.balanceOf([other.account.address])) as bigint;
     await tx(pl.write.repay([me, USD(1)], { account: user.account }));
-    assert.equal(await bonus.read.available([me]), CC(5));
-    await tx(pl.write.repay([me, USD(100)], { account: other.account })); // anyone may pay
-    assert.equal(((await usdg.read.balanceOf([treasury.account.address])) as bigint) - t0, USD(3));
-    assert.equal(await bonus.read.available([me]), CC(15));
+    assert.equal(u0 - ((await usdg.read.balanceOf([me])) as bigint), USD(0.95), "paying your own $1 costs $0.95");
+    await tx(pl.write.repay([me, USD(100)], { account: other.account })); // anyone may pay; the cashback still goes to the user
+    assert.equal(o0 - ((await usdg.read.balanceOf([other.account.address])) as bigint), USD(2));
+    assert.equal(((await usdg.read.balanceOf([me])) as bigint) - u0, USD(-0.95 + 0.1));
+    assert.equal(((await usdg.read.balanceOf([treasury.account.address])) as bigint) - t0, USD(2.85));
+    assert.equal(await bonus.read.available([me]), 0n);
     a = await acct(me);
     assert.equal(a.debt, 0n);
     assert.equal(a.dueAt, 0n);
@@ -152,7 +156,20 @@ describe("PayLater: rent against deposited UNTR and pay later", async () => {
     await assert.rejects(pl.write.repayWithUntr([USD(6), UNTR(6000), true, ...s], { account: user.account }), /NothingOwed/);
     assert.equal(((await untr.read.balanceOf([treasury.account.address])) as bigint) - t0, UNTR(10_000));
     assert.equal((await acct(me)).staked, UNTR(94_000));
-    assert.equal(await bonus.read.available([me]), CC(50), "5% cashback on the $10 paid on time");
+    assert.equal(await usdg.read.balanceOf([me]), USD(1000), "no cashback pool yet: UNTR payments went through without it");
+
+    // With a funded pool, paying in UNTR on time sends the cashback in USDG; the admin can take the pool back.
+    await tx(usdg.write.mint([pl.address, USD(0.3)]));
+    await rent(user, 200);
+    await finish(2n, 200); // $10
+    await tx(pl.write.repayWithUntr([USD(4), UNTR(4000), true, ...(await settle(me, USD(4), UNTR(4000), 0))], { account: user.account }));
+    assert.equal(await usdg.read.balanceOf([me]), USD(1000.2));
+    await tx(pl.write.repayWithUntr([USD(6), UNTR(6000), true, ...(await settle(me, USD(6), UNTR(6000), 0))], { account: user.account }));
+    assert.equal(await usdg.read.balanceOf([me]), USD(1000.3), "the pool pays as far as it reaches ($0.10 of $0.30)");
+    await tx(usdg.write.mint([pl.address, USD(5)]));
+    await assert.rejects(pl.write.withdrawCashbackPool([outsider.account.address, USD(5)], { account: outsider.account }), /AccessControl/);
+    await tx(pl.write.withdrawCashbackPool([admin.account.address, USD(5)], { account: admin.account }));
+    assert.equal(await usdg.read.balanceOf([pl.address]), 0n);
   });
 
   it("the limits hold: signed line, cap per wallet, cap over all wallets, UNTR floor, signer and deadline", async () => {
@@ -183,8 +200,9 @@ describe("PayLater: rent against deposited UNTR and pay later", async () => {
     await finish(1n, 100); // $5
     await networkHelpers.time.increase(15 * DAY);
     await assert.rejects(pl.write.rent([LISTING, 10n, zeroHash, ...(await line(me, USD(25)))], { account: user.account }), /Overdue/);
+    const u0 = (await usdg.read.balanceOf([me])) as bigint;
     await tx(pl.write.repay([me, USD(5)], { account: user.account }));
-    assert.equal(await bonus.read.available([me]), 0n);
+    assert.equal(u0 - ((await usdg.read.balanceOf([me])) as bigint), USD(5), "late: the full amount, no cashback");
     await rent(user, 10); // a clean slate rents again
   });
 
@@ -239,16 +257,8 @@ describe("PayLater: rent against deposited UNTR and pay later", async () => {
     await tx(pl.write.unstake([UNTR(100_000)], { account: user.account }));
   });
 
-  it("without the granter role nothing can be rented; a full grant cap never stops a payment", async () => {
+  it("without the granter role nothing can be rented", async () => {
     await tx(pl.write.stake([UNTR(100_000)], { account: user.account }));
-    await rent(user, 100);
-    await finish(1n, 100);
-    await tx(bonus.write.setDailyGrantCap([0n], { account: admin.account }));
-    await networkHelpers.time.increase(DAY);
-    await tx(pl.write.repay([me, USD(5)], { account: user.account })); // cashback skipped, payment goes through
-    assert.equal(await bonus.read.available([me]), 0n);
-    assert.equal(await pl.read.owed([me]), 0n);
-    await tx(bonus.write.setDailyGrantCap([CC(100_000)], { account: admin.account }));
     await tx(bonus.write.revokeRole([keccak256(toHex("GRANTER_ROLE")), pl.address], { account: admin.account }));
     await assert.rejects(pl.write.rent([LISTING, 200n, zeroHash, ...(await line(me, USD(25)))], { account: user.account }), /AccessControl/);
   });

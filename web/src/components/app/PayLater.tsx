@@ -33,6 +33,7 @@ type State = {
   overdue: boolean;
   blocked: boolean;
   priceNote?: string;
+  cashbackPoolUsd: string;
   rules: { ltvBps: number; cashbackBps: number; lateBps: number; graceDays: number; termDays: number; maxUsd: string };
 };
 type RepayTerms = { owedUsd: string; untr: string; untrWei: string; args: [string, string, boolean, string, `0x${string}`] };
@@ -82,7 +83,7 @@ export function PayLaterTab({ s, onChange, onRent }: { s: Session; onChange: () 
   const ltvPct = rules.ltvBps / 100;
   const cashPct = rules.cashbackBps / 100;
   const onTime = owed > 0 && !data.overdue;
-  const cashback = onTime ? owed * 100 * (rules.cashbackBps / 10_000) : 0;
+  const cashback = onTime ? owed * (rules.cashbackBps / 10_000) : 0;
   const due = data.dueAt ? new Date(data.dueAt * 1000) : undefined;
 
   const stake = () =>
@@ -108,7 +109,7 @@ export function PayLaterTab({ s, onChange, onRent }: { s: Session; onChange: () 
       await ensureAllowance(s, s.cfg.contracts.USDG, data.contract, amount);
       await send(s, data.contract, PAY_LATER_ABI, "repay", [s.address, amount]);
       await done();
-      return onTime ? t(`Paid. ${whole(cashback)} ${BRAND.credit} of cashback were added to your bonus credits.`, `已还款。${whole(cashback)} ${BRAND.credit} 返现已计入奖励积分。`) : t("Paid.", "已还款。");
+      return onTime ? t(`Paid. Your ${money(cashback)} cashback was taken off the payment.`, `已还款。${money(cashback)} 返现已直接从付款中扣减。`) : t("Paid.", "已还款。");
     });
   const repayUntr = (fromStake: boolean) =>
     a.run(fromStake ? "repay-stake" : "repay-untr", async () => {
@@ -119,7 +120,9 @@ export function PayLaterTab({ s, onChange, onRent }: { s: Session; onChange: () 
       }
       await send(s, data.contract, PAY_LATER_ABI, "repayWithUntr", [BigInt(q.args[0]), BigInt(q.args[1]), q.args[2], BigInt(q.args[3]), q.args[4]]);
       await done();
-      return t(`Paid with ${whole(q.untr)} ${sym}.`, `已用 ${whole(q.untr)} ${sym} 还款。`);
+      return onTime && Number(data.cashbackPoolUsd) > 0
+        ? t(`Paid with ${whole(q.untr)} ${sym}. Your USDG cashback was sent to your wallet.`, `已用 ${whole(q.untr)} ${sym} 还款。USDG 返现已发送到你的钱包。`)
+        : t(`Paid with ${whole(q.untr)} ${sym}.`, `已用 ${whole(q.untr)} ${sym} 还款。`);
     });
 
   return (
@@ -128,8 +131,8 @@ export function PayLaterTab({ s, onChange, onRent }: { s: Session; onChange: () 
         className="lg:col-span-2"
         title={t("Rent now, pay later", "先用后付")}
         sub={t(
-          `Deposit ${sym}, rent any GPU with no credits, and pay only for the minutes you used, in USDG or ${sym}. Pay on time and ${cashPct}% comes back as credits.`,
-          `存入 ${sym}，无需积分即可租用任意 GPU，只为实际使用的分钟付费，可用 USDG 或 ${sym} 支付。按时付款可获 ${cashPct}% 积分返现。`,
+          `Deposit ${sym}, rent any GPU with no credits, and pay only for the minutes you used, in USDG or ${sym}. Pay on time and get ${cashPct}% back in USDG.`,
+          `存入 ${sym}，无需积分即可租用任意 GPU，只为实际使用的分钟付费，可用 USDG 或 ${sym} 支付。按时付款可获 ${cashPct}% USDG 返现。`,
         )}
       >
         <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -156,7 +159,8 @@ export function PayLaterTab({ s, onChange, onRent }: { s: Session; onChange: () 
           <div className="space-y-1.5 rounded-[14px] bg-white/[0.03] px-4 py-3 text-[14px]">
             <Row k={t("Used on GPUs", "GPU 使用费")} v={money(owed)} strong />
             {due && <Row k={t("Due", "到期日")} v={due.toLocaleString()} />}
-            <Row k={t("Cashback if you pay on time", "按时付款返现")} v={onTime ? `${whole(cashback)} ${BRAND.credit} (${cashPct}%)` : t("none: past the due date", "无：已过到期日")} />
+            <Row k={t("Cashback if you pay on time", "按时付款返现")} v={onTime ? `${money(cashback)} USDG (${cashPct}%)` : t("none: past the due date", "无：已过到期日")} />
+            {onTime && <Row k={t("You pay in USDG", "USDG 实付")} v={money(owed - cashback)} strong />}
           </div>
           {data.overdue && (
             <div className="mt-3">
@@ -169,7 +173,7 @@ export function PayLaterTab({ s, onChange, onRent }: { s: Session; onChange: () 
             </div>
           )}
           <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
-            <Btn onClick={repayUsdg} busy={a.busy === "repay-usdg"} disabled={!!a.busy}>{t(`Pay ${money(owed)} in USDG`, `用 USDG 支付 ${money(owed)}`)}</Btn>
+            <Btn onClick={repayUsdg} busy={a.busy === "repay-usdg"} disabled={!!a.busy}>{t(`Pay ${money(owed - cashback)} in USDG`, `用 USDG 支付 ${money(owed - cashback)}`)}</Btn>
             <Btn variant="glass" onClick={() => repayUntr(false)} busy={a.busy === "repay-untr"} disabled={!!a.busy}>{t(`Pay with ${sym} from wallet`, `用钱包中的 ${sym} 支付`)}</Btn>
             <Btn variant="glass" onClick={() => repayUntr(true)} busy={a.busy === "repay-stake"} disabled={!!a.busy}>{t(`Pay with ${sym} from deposit`, `用抵押的 ${sym} 支付`)}</Btn>
           </div>
@@ -198,7 +202,7 @@ export function PayLaterTab({ s, onChange, onRent }: { s: Session; onChange: () 
         <ul className="space-y-2 text-[13.5px] leading-relaxed text-muted">
           <li>{t(`Your limit is ${ltvPct}% of what your deposited ${sym} is worth, up to ${money(rules.maxUsd)}.`, `额度为抵押 ${sym} 价值的 ${ltvPct}%，最高 ${money(rules.maxUsd)}。`)}</li>
           <li>{t(`In Rent, choose "Pay later". Nothing is paid up front; when you stop the GPU, only the minutes it ran are added here.`, `在「租用」页选择「先用后付」。无需预付；停止 GPU 后，仅实际运行的分钟计入此处。`)}</li>
-          <li>{t(`Pay within ${rules.termDays} days of your first rental, in USDG or ${sym}, and get ${cashPct}% back as bonus credits.`, `首次租用后 ${rules.termDays} 天内用 USDG 或 ${sym} 付款，可获 ${cashPct}% 奖励积分返现。`)}</li>
+          <li>{t(`Pay within ${rules.termDays} days of your first rental, in USDG or ${sym}, and get ${cashPct}% back in USDG.`, `首次租用后 ${rules.termDays} 天内用 USDG 或 ${sym} 付款，可获 ${cashPct}% USDG 返现。`)}</li>
           <li>{t(`After the due date pay-later GPUs stop and you have ${rules.graceDays} more days. Then ${sym} worth what you owe plus ${rules.lateBps / 100}% is taken from your deposit; the rest stays yours.`, `到期后先用后付的 GPU 会停止，另有 ${rules.graceDays} 天宽限期。之后将从抵押中扣除价值相当于欠款加 ${rules.lateBps / 100}% 的 ${sym}，其余仍归你所有。`)}</li>
         </ul>
       </Panel>

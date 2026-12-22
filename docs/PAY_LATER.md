@@ -9,7 +9,7 @@ A wallet deposits UNTR as collateral and rents GPUs straight against it, with no
 3. **Rent**: in the Rent tab choose "Pay later". Nothing is paid up front. The minutes chosen are reserved against the limit.
 4. **Stop**: only the minutes the machine actually ran become the amount to pay. Unused minutes cost nothing.
 5. **Pay** in USDG, in UNTR from the wallet, or in UNTR from the deposit. Part payments in USDG are allowed.
-6. **Cashback**: paid before the due date, 5% of what was paid comes back as bonus credits (compute only).
+6. **Cashback in USDG**: paid before the due date, 5% comes back in USDG. A USDG payment is simply 5% smaller. A UNTR payment gets its 5% sent in USDG from the contract's cashback pool, so the pool must hold USDG (send USDG to the PayLater address; the admin can take it back with `withdrawCashbackPool`).
 7. **Due date**: 14 days after the first unpaid rental. After it, pay-later machines are stopped and no new one starts.
 8. **Not paid**: 3 days after the due date, UNTR worth what is owed plus 10% (`PAYLATER_LATE_BPS`) is taken from the deposit; the rest stays with the user. If the deposit does not cover it, all of it is taken and the wallet is blocked until the admin clears it.
 9. **Take the deposit back** any time nothing is owed and no pay-later machine is running.
@@ -34,7 +34,7 @@ UNTR's price moves, so the limit and the UNTR price of a payment are signed by t
 | `cashbackBps` | At most 20% |
 | 15-minute terms | Signed terms expire; payment terms work once |
 
-Rentals and cashback count against `BonusLedger.dailyGrantCap`. A full cap never blocks a payment; the cashback is skipped.
+Rentals count against `BonusLedger.dailyGrantCap`. An empty cashback pool never blocks a payment; the cashback is skipped.
 
 **Open risks**
 - There is no margin call. If UNTR falls more than 75% before a debt is due, the deposit is worth less than the debt and the platform loses the difference. Keep `maxOutstanding` small at launch.
