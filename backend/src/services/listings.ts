@@ -90,6 +90,15 @@ export function pickOffers(offers: Offer[], max: number): Offer[] {
   return [...best.values()].sort((a, b) => a.costUsdPerHour - b.costUsdPerHour || a.providerRef.localeCompare(b.providerRef)).slice(0, Math.max(0, max));
 }
 
+/**
+ * Keep the cloud providers to small machines: an offer with more GPU memory than `maxVramGb` is not listed.
+ * 0 means no limit. The test provider ("mock") is left alone; community GPUs never pass through here.
+ */
+export function withinSizeLimit(provider: string, offers: Offer[], maxVramGb: number): Offer[] {
+  if (!(maxVramGb > 0) || provider === "mock") return offers;
+  return offers.filter((o) => o.vramGb <= maxVramGb);
+}
+
 /** Pull offers from every provider, store them, and push changed prices onchain. */
 export async function syncListings(ctx: Ctx): Promise<{ updated: number; seen: number }> {
   const usdgPerCredit = await ctx.chain.read<bigint>("PricingConfig", "usdgPerCredit");
@@ -100,7 +109,7 @@ export async function syncListings(ctx: Ctx): Promise<{ updated: number; seen: n
     let offers;
     try {
       const all = await adapter.listOffers();
-      offers = pickOffers(all, ctx.cfg.MAX_LISTINGS_PER_PROVIDER);
+      offers = pickOffers(withinSizeLimit(pid, all, ctx.cfg.PROVIDER_MAX_VRAM_GB), ctx.cfg.MAX_LISTINGS_PER_PROVIDER);
       if (offers.length < all.length) ctx.log("listings", "offers filtered", { provider: pid, offered: all.length, listed: offers.length });
     } catch (e) {
       ctx.log("listings", "offer fetch failed", { provider: pid, error: (e as Error).message });
@@ -130,7 +139,8 @@ export async function syncListings(ctx: Ctx): Promise<{ updated: number; seen: n
         updated++;
       }
     }
-    // Offers that disappeared: hide them (no onchain change; openJob on them gets cancelled + refunded).
+    // Offers that disappeared, or are now over the size limit: hide them (no onchain change; openJob on them gets
+    // cancelled + refunded).
     if (seenIds.length) {
       await ctx.db.query(
         `UPDATE listings SET available = false WHERE provider = $1 AND NOT (listing_id = ANY($2::text[]))`,

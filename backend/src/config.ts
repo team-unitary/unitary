@@ -143,6 +143,8 @@ const Env = z.object({
   ORCHESTRATOR_INTERVAL_MS: z.coerce.number().default(3_000),
   INDEXER_INTERVAL_MS: z.coerce.number().default(2_000),
   MAX_LISTINGS_PER_PROVIDER: z.coerce.number().int().min(1).default(40), // one per GPU model (cheapest available), capped
+  /** Largest GPU memory (GB) listed from RunPod and Shadeform: small machines only. 0 = no limit. */
+  PROVIDER_MAX_VRAM_GB: z.coerce.number().int().min(0).default(24),
   LISTING_SYNC_INTERVAL_MS: z.coerce.number().default(3_600_000),
   NODE_OFFLINE_AFTER_MS: z.coerce.number().default(180_000),
   LOW_BALANCE_AGENT_MINUTES: z.coerce.number().default(120),

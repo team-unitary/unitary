@@ -124,6 +124,9 @@ Every provider implements the same interface (`backend/src/providers/types.ts`):
 
 **From provider price to a listing users can rent:**
 1. Every hour (`LISTING_SYNC_INTERVAL_MS`), `services/listings.ts` asks each enabled provider for offers.
+   - Since 2026-12-22 RunPod and Shadeform list small machines only: offers with more GPU memory than
+     `PROVIDER_MAX_VRAM_GB` (default 24, so no 48 GB or larger) are dropped, and ones listed earlier become
+     unavailable at the next sync. 0 lifts the limit. Community GPUs are not affected.
 2. The price is provider USD/hour × (1 + 20% margin), converted to **CC per minute**. Example: H100 at $2.50/h becomes $3.00/h = 300 CC/h = 5 CC/min.
 3. The rate-setter wallet writes it onchain in `PricingConfig.setListing`, only when the price moved more than 3%. Open jobs keep the price they started with.
 4. Community GPUs use a fixed table in `listings.ts`, also + margin:
