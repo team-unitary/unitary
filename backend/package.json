@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "e2e": "node --env-file-if-exists=.env.e2e scripts/e2e.ts",
+    "automation:live": "node --env-file-if-exists=.env.e2e --env-file-if-exists=.env.ai scripts/automation-live-test.ts",
     "testnet:fund": "node --env-file=../contracts/.env.testnet scripts/testnet-fund.ts",
     "testnet": "node --env-file=.env.testnet --watch src/index.ts"
   },
