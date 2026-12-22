@@ -22,7 +22,9 @@ export const CONTRACTS: Array<{ name: string; address: string; role: Loc }> = [
   { name: "BonusLedger", address: "0x3b33550f000a9c09a3db60886e31191dc4dbfd57", role: L("Tracks non-transferable bonus credits.", "记录不可转让的奖励积分。") },
   { name: "SupplierRegistry", address: "0x94cc6e8ba48f8f4d97b051ca76b5232c357c7ade", role: L("Community GPU nodes, their status and reputation.", "社区 GPU 节点及其状态和信誉。") },
   { name: "PayoutVault", address: "0x23ba1389c03037cef7895438f1fcc06b032d4728", role: L("Supplier earnings and payouts in CC or USDG.", "供应方收益，以及以 CC 或 USDG 发放的结算。") },
-  { name: "TaskRewards", address: "0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089", role: L("Pays the USDG rewards for finished tasks from its own balance.", "用自身余额发放完成任务后的 USDG 奖励。") },
+  { name: "UntrVault", address: "0x77c07b2e1d34ff6a2c1ff0d1e46b4a2989ece70c", role: L("Burns UNTR from the user's wallet and mints CC at the reviewed value plus a bonus, within onchain caps.", "从用户钱包销毁 UNTR，并按确认的价值加奖励铸造 CC，受链上限额约束。") },
+  { name: "UntrPayout", address: "0x0496c5f6eeae21a87f49d68678b27f18a71daf55", role: L("Lets a supplier swap claimed USDG for UNTR at a signed quote, within an onchain price floor and caps.", "供应方可按签名报价把已领取的 USDG 兑换成 UNTR，受链上最低价格和限额约束。") },
+  { name: "TaskRewards",address: "0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089", role: L("Pays the USDG rewards for finished tasks from its own balance.", "用自身余额发放完成任务后的 USDG 奖励。") },
 ];
 
 export const PAYMENT_TOKENS: Array<{ symbol: string; name: string; nameZh?: string; address?: string }> = [
