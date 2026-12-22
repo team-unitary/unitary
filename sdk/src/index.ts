@@ -139,6 +139,8 @@ export type AutomationRun = {
   cost: string;
 };
 export type Automation = {
+  /** May use the spending limit without a signature: your request asked to rent or keep a machine running. */
+  canSpend?: boolean;
   id: string;
   name: string;
   summary: string;

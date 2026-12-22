@@ -69,7 +69,7 @@ const gateway = createServer((req, res) => {
         const ask = String(msgs[1]?.content);
         if (/email/i.test(ask)) return answer({ content: JSON.stringify({ ok: false, reason: "The agent cannot send email." }) });
         const schedule = /FASTCASE/.test(ask) ? { kind: "interval", everyMinutes: 1 } : /QUIETCASE|RENTCASE|EXTENDCASE|BUYCASE|AGENTCASE|AGENTMORE/.test(ask) ? { kind: "now" } : /every morning/i.test(ask) ? { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] } : { kind: "interval", everyMinutes: 60 };
-        return answer({ content: "```json\n" + JSON.stringify({ ok: true, name: "GPU watch", summary: "Checks GPU prices on a schedule.", task: `Do this: ${ask}`, schedule, stopMachines: /stop/i.test(ask), webhook: null }) + "\n```" });
+        return answer({ content: "```json\n" + JSON.stringify({ ok: true, name: "GPU watch", summary: "Checks GPU prices on a schedule.", task: `Do this: ${ask}`, schedule, stopMachines: /stop/i.test(ask), rentMachines: /AGENTCASE|AGENTMORE/.test(ask), webhook: null }) + "\n```" });
       }
       if (sys.startsWith("You are an automation agent")) {
         const results = msgs.filter((m) => m.role === "tool").map((m) => String(m.content));
@@ -731,6 +731,16 @@ try {
     assert.equal((await u.automations.list()).agentLimit?.balance, "0");
     await u.automations.addLimit(CC(300));
     assert.equal(await u.automations.limit(), CC(300));
+    // An automation whose request did not ask to rent may not touch the limit: it still only prepares.
+    const noSpend = await u.automations.create("RENTCASE prices only please");
+    const [held] = await until("prepared, not rented", async () => {
+      const l = await u.automations.proposals();
+      return l.length === 1 && l;
+    });
+    assert.equal(held.kind, "rent");
+    assert.equal(await u.automations.limit(), CC(300), "the limit was not used");
+    await u.automations.dismiss(held.id);
+    await u.automations.delete(noSpend.id);
     const walletCc = await ccOf(user.account.address);
     const solo = await u.automations.create("AGENTCASE rent me a 4090 for 40 minutes and keep it going");
     const soloRun = await until("agent rented by itself", async () => {

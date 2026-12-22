@@ -342,6 +342,7 @@ CREATE INDEX IF NOT EXISTS automation_runs_automation ON automation_runs (automa
 -- machine. Nothing here spends credits; the owner signs the transaction in the app (or dismisses it).
 -- Jobs the owner's agent rented from the owner's spending limit (AgentVault). Onchain the vault is the job's user;
 -- wallet is the owner it was rented for. agent_collected: the unused credits are back on the owner's limit.
+ALTER TABLE automations ADD COLUMN IF NOT EXISTS can_spend BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS via_agent BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS agent_collected BOOLEAN NOT NULL DEFAULT false;
 

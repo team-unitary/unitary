@@ -73,8 +73,10 @@ What the agent key can and cannot do is fixed in the contract:
 Onchain the vault is the job's `user`; the indexer records the owner from the spec the backend registered
 (`jobs.via_agent`). Auto-renew of such a job also draws on the limit. It needs no role on any other contract, so it
 is added to a live deployment with `npm run deploy:agent-vault:testnet` / `:mainnet` (`CONFIRM_MAINNET=yes`), which
-writes `AgentVault` into the deployment file; the feature is hidden on a network without it. The contract is new and
-not audited: 5 tests in `contracts/test/agent-vault.test.ts`.
+writes `AgentVault` into the deployment file; the feature is hidden on a network without it. An automation may use
+the limit only when the owner's own request asked to rent or keep a machine running (`can_spend`); the others only
+prepare. The contract is new and not externally audited: 5 tests in `contracts/test/agent-vault.test.ts`, internal
+review and open findings in `docs/AGENT_VAULT_REVIEW.md`.
 
 Giving the platform a user's private key was considered and rejected: the backend would hold the whole wallet
 (credits, ETH, stock tokens) of every user.
