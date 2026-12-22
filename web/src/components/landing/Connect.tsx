@@ -13,6 +13,7 @@ import { BRAND } from "@/lib/site";
 import { API_URL } from "@/lib/unitary";
 import { Footer } from "./Bottom";
 import { Arrow, Btn, Icon, Reveal, Section, Title, ease, soft, type IconName } from "./kit";
+import { EDITOR_MARKS } from "./editorMarks";
 
 const SITE = NETWORK.appUrl.replace(/\/app$/, "");
 const MCP_URL = `${SITE}/mcp`;
@@ -287,6 +288,21 @@ function Caret() {
 
 // ---------------------------------------------------------------- sections
 
+/** Line drawings for the editors whose own mark is not in the open icon set. */
+const PLAIN_MARKS: Record<string, string> = {
+  vscode: "M9 8l-4 4 4 4M15 8l4 4-4 4",
+  codex: "M4 5h16v14H4zM8 10l3 2-3 2M13 14h3",
+};
+
+function Mark({ id }: { id: string }) {
+  const d = EDITOR_MARKS[id];
+  return (
+    <svg viewBox="0 0 24 24" className="size-4 shrink-0" aria-hidden {...(d ? { fill: "currentColor" } : { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" })}>
+      <path d={d ?? PLAIN_MARKS[id] ?? PLAIN_MARKS.vscode} />
+    </svg>
+  );
+}
+
 function Pick({ list, id, onPick }: { list: Client[]; id: string; onPick: (id: string) => void }) {
   return (
     <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist">
@@ -303,7 +319,10 @@ function Pick({ list, id, onPick }: { list: Client[]; id: string; onPick: (id: s
           className={clsx("relative h-10 shrink-0 rounded-[10px] px-4 text-[14px] tracking-[-0.02em] whitespace-nowrap transition-colors", c.id === id ? "text-lp-bg" : "text-lp-muted hover:text-lp-fg")}
         >
           {c.id === id && <motion.span layoutId="connect-pick" transition={soft} className="absolute inset-0 rounded-[10px] bg-lp-fg" />}
-          <span className="relative">{c.name}</span>
+          <span className="relative flex items-center gap-2">
+            <Mark id={c.id} />
+            {c.name}
+          </span>
         </button>
       ))}
     </div>

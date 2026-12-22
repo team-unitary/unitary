@@ -79,19 +79,32 @@ export function Nav() {
                 </a>
               </li>
             ))}
+            {/* Docs and MCP sit in the same centred row, so the whole menu is balanced around the middle. */}
+            {[
+              { id: "docs", href: lp("/docs"), label: t("Docs", "文档") },
+              { id: "mcp", href: lp("/connect"), label: "MCP" },
+            ].map((n) => (
+              <li key={n.id} className="hidden lg:block">
+                <Link
+                  href={n.href}
+                  onMouseEnter={() => setHovered(n.id)}
+                  className={clsx(
+                    "relative block px-3.5 py-2 text-[14px] tracking-[-0.03em] transition-colors duration-300",
+                    hovered === n.id ? "text-lp-fg" : "text-lp-muted",
+                  )}
+                >
+                  {hovered === n.id && <motion.span layoutId="lp-nav" transition={soft} className="absolute inset-0 rounded-lg bg-white/[0.06]" />}
+                  <span className="relative">{n.label}</span>
+                </Link>
+              </li>
+            ))}
           </ul>
           <div className="flex items-center gap-2">
-            <Link href={lp("/docs")} className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg lg:block">
-              {t("Docs", "文档")}
-            </Link>
-            <Link href={lp("/connect")} className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-muted transition-colors hover:text-lp-fg min-[1120px]:block">
-              MCP
-            </Link>
             <a
               href={TOKEN.buyUrl}
               target="_blank"
               rel="noreferrer"
-              className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-sky transition-colors hover:text-lp-fg lg:block"
+              className="hidden px-3 text-[14px] tracking-[-0.03em] text-lp-sky transition-colors hover:text-lp-fg min-[1120px]:block"
             >
               {t(`Buy ${TOKEN.symbol}`, `购买 ${TOKEN.symbol}`)}
             </a>
