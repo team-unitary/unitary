@@ -68,10 +68,10 @@ credits, open **Tasks** and claim.
 | Task | Done when | Default reward |
 |---|---|---|
 | Buy your first credits | The wallet bought at least `TASK_MIN_PURCHASE_USD` of CC (USDG, ETH or stock token) | 1 USDG |
-| Rent a GPU | A GPU or agent rental ran at least `TASK_RENTAL_MIN_MINUTES` billed minutes and closed | 1 USDG |
-| Connect an LLM key | The wallet has a valid LLM key connected | 0.5 USDG |
+| Rent a GPU | A GPU or agent rental ran at least `TASK_RENTAL_MIN_MINUTES` billed minutes and closed. Renting your own GPU does not count | 1 USDG |
+| Connect an LLM key | The wallet has a valid LLM key connected, and no other wallet claimed this reward with the same key | 0.5 USDG |
 | Use an AI model | The wallet used an AI model at least once (only where AI models are on) | 0.5 USDG |
-| Earn with your own GPU | A GPU the wallet listed earned from a rental (only where community GPUs are on) | 2 USDG |
+| Earn with your own GPU | A GPU the wallet listed earned from a rental by another wallet (only where community GPUs are on) | 2 USDG |
 
 Each card shows the reward, the progress and a button: go do it, or **Claim**. Claiming is one transaction from the
 user's wallet (they pay the gas); the USDG arrives in that same transaction.
@@ -86,6 +86,12 @@ user's wallet (they pay the gas); the USDG arrives in that same transaction.
    balance.
 
 The backend moves no money and pays no gas. The task signer key holds no funds.
+
+## Review
+
+An internal security review was done on 2026-12-22: `docs/SECURITY_AUDIT.md`, second part. No way was found to take
+USDG, claim twice or block a withdrawal. One decision is open there (T3): all five rewards together (5 USDG) are as
+large as the fee a farming group pays, so the own-GPU reward should be cut or the purchase gate raised.
 
 ## What limits the cost
 

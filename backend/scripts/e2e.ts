@@ -573,6 +573,11 @@ try {
     const locked = await api<{ error: string }>("/v1/tasks/connect-key/claim", { method: "POST", body: {}, token: v.body.token });
     assert.equal(locked.status, 400);
     assert.match(locked.body.error, /Buy at least \$10/);
+    // The key the user already claimed with earns nothing on a second wallet; a different key does.
+    assert.equal((await connectKey(app.ctx, F, "openai", "sk-test-e2e-0000000000000000abcd", async () => "valid" as const)).status, "valid");
+    await app.ctx.db.query("DELETE FROM api_keys WHERE wallet = $1 AND last4 = 'efgh'", [F]);
+    // (The rule reads the user's claim from the indexed chain, so give the indexer a moment.)
+    await until("reused key no longer counts", async () => statusOf((await api<Tasks>("/v1/tasks", { token: v.body.token })).body, "connect-key") === "todo");
     const notDone = await api<{ error: string }>("/v1/tasks/first-rental/claim", { method: "POST", body: {}, token: v.body.token });
     assert.match(notDone.body.error, /not done yet/);
     assert.equal((await api("/v1/tasks/no-such-task/claim", { method: "POST", body: {}, token })).status, 400);

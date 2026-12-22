@@ -70,10 +70,12 @@ async function check(ctx: Ctx, id: TaskId, wallet: string, bought: bigint): Prom
       return { done: bought >= parseUnits(String(target), 6), progress: { current, target } };
     }
     case "first-rental": {
-      // A machine that really ran: a closed GPU or agent rental, billed for long enough.
+      // A machine that really ran: a closed GPU or agent rental, billed for long enough. Renting your own GPU does not
+      // count: its payout would hand most of the cost straight back.
       const r = await db.one<{ m: number | null }>(
         `SELECT MAX(j.settled_minutes)::int AS m FROM jobs j JOIN job_specs s ON s.spec_ref = j.spec_ref
-          WHERE j.wallet = $1 AND j.status = 'closed' AND s.kind IN ('gpu', 'agent')`,
+          WHERE j.wallet = $1 AND j.status = 'closed' AND s.kind IN ('gpu', 'agent')
+            AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.node_id = j.node_id AND n.owner = j.wallet)`,
         [wallet],
       );
       const target = cfg.TASK_RENTAL_MIN_MINUTES;
@@ -81,12 +83,27 @@ async function check(ctx: Ctx, id: TaskId, wallet: string, bought: bigint): Prom
       return { done: best >= target, progress: { current: Math.min(best, target), target } };
     }
     case "connect-key":
-      return { done: !!(await db.one("SELECT 1 AS ok FROM api_keys WHERE wallet = $1 AND status = 'valid' LIMIT 1", [wallet])) };
+      // One key earns this once: a key whose reward another wallet already claimed does not count again.
+      return {
+        done: !!(await db.one(
+          `SELECT 1 AS ok FROM api_keys k WHERE k.wallet = $1 AND k.status = 'valid'
+              AND NOT EXISTS (SELECT 1 FROM api_keys o JOIN task_claims c ON c.wallet = o.wallet AND c.task_id = 'connect-key'
+                               WHERE o.key_hash = k.key_hash AND o.wallet <> k.wallet)
+            LIMIT 1`,
+          [wallet],
+        )),
+      };
     case "use-ai":
       return { done: !!(await db.one("SELECT 1 AS ok FROM ai_usage WHERE wallet = $1 LIMIT 1", [wallet])) };
     case "earn-gpu":
-      // The wallet's own GPU was rented and earned something.
-      return { done: !!(await db.one("SELECT 1 AS ok FROM supplier_earnings WHERE supplier = $1 AND kind = 'accrued' AND amount > 0 LIMIT 1", [wallet])) };
+      // The wallet's own GPU was rented by someone else and earned something. Renting it yourself does not count.
+      return {
+        done: !!(await db.one(
+          `SELECT 1 AS ok FROM supplier_earnings e JOIN jobs j ON j.job_id = e.job_id
+            WHERE e.supplier = $1 AND e.kind = 'accrued' AND e.amount > 0 AND j.wallet <> e.supplier LIMIT 1`,
+          [wallet],
+        )),
+      };
   }
 }
 
