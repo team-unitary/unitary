@@ -16,7 +16,8 @@
     "UNTR": "0x638d22df6f049a1c56abe9ab0e72a561a14a8680",
     "UntrVault": "0x77c07b2e1d34ff6a2c1ff0d1e46b4a2989ece70c",
     "UntrPayout": "0x0496c5f6eeae21a87f49d68678b27f18a71daf55",
-    "TaskRewards": "0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089"
+    "TaskRewards": "0x3e7a8e330db43c1fbef9774b7e3df0ca02b58089",
+    "AgentVault": "0x31e6a7a5e96b3d73039cb2a30c6bc53be0ace5fb"
   },
   "payments": {
     "swapRouter": "0xcaf681a66d020601342297493863e78c959e5cb2",
@@ -125,5 +126,9 @@
       "dailyCap": "50000000",
       "totalCap": "300000000"
     }
+  },
+  "agentVault": {
+    "deployedAt": "2026-12-22T04:20:37.423Z",
+    "agent": "0x594559334eD301B226D2782f668Cc7F8bedEB35B"
   }
 }
