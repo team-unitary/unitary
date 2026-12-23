@@ -3,6 +3,7 @@ import { ABI, type ContractName } from "../chain.ts";
 import { kvGet, kvSet } from "../db.ts";
 import type { Ctx } from "../context.ts";
 import { onPurchase } from "./bonus.ts";
+import { onReferralPurchase } from "./referrals.ts";
 import { taskIdOf } from "./tasks.ts";
 
 const INDEXED: ContractName[] = ["CreditVault", "JobEscrow", "BonusLedger", "SupplierRegistry", "PayoutVault", "PricingConfig"];
@@ -73,6 +74,7 @@ async function handle(ctx: Ctx, contract: ContractName, ev: Decoded) {
         [ev.transactionHash, ev.logIndex, lc(a.payer), lc(a.recipient), s(a.usdgIn), s(a.ccOut), lc(a.paymentAsset), s(ev.blockNumber)],
       );
       await onPurchase(ctx, lc(a.recipient));
+      await onReferralPurchase(ctx, lc(a.recipient));
       break;
     }
     case "UntrVault.UntrDeposited":
@@ -82,6 +84,7 @@ async function handle(ctx: Ctx, contract: ContractName, ev: Decoded) {
         [ev.transactionHash, ev.logIndex, lc(a.user), s(a.untrAmount), s(a.credits), s(a.bonusCredits), s(ev.blockNumber)],
       );
       ctx.log("indexer", "UNTR burned for credits", { user: lc(a.user), untr: s(a.untrAmount), credits: s(a.credits) });
+      await onReferralPurchase(ctx, lc(a.user));
       break;
     case "JobEscrow.JobOpened": {
       // A job the agent rented from an owner's spending limit is opened by AgentVault. Only the backend's agent key

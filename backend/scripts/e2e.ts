@@ -929,6 +929,65 @@ try {
     });
   });
 
+  await step("referrals: a new wallet comes through a link, buys, and the referrer gets 100 bonus credits once", async () => {
+    type Ref = { enabled: boolean; code: string; bonusCC: number; minPurchaseUsd: number; total: number; rewarded: number; earnedCC: number; referrals: Array<{ status: string }> };
+    const bonusOf = async (a: Address) => (await pub.readContract({ address: C.BonusLedger, abi: ABI.BonusLedger, functionName: "available", args: [a] })) as bigint;
+    const signIn = async (w: ReturnType<typeof wallet>) => {
+      const n = await api<{ nonce: string; message: string }>("/v1/auth/nonce", { body: { address: w.account.address } });
+      const v = await api<{ token: string }>("/v1/auth/verify", { body: { nonce: n.body.nonce, signature: await w.signMessage({ account: w.account, message: n.body.message }) } });
+      return v.body.token;
+    };
+    assert.equal((await api<{ referrals: boolean }>("/v1/config")).body.referrals, true);
+    assert.equal((await api("/v1/referrals")).status, 401);
+    const mine = await api<Ref>("/v1/referrals", { token });
+    assert.equal(mine.body.code, U);
+    assert.equal(mine.body.bonusCC, 100);
+    assert.equal(mine.body.total, 0);
+
+    // Not yourself, and not a wallet that already bought something.
+    const self = await api<{ accepted: boolean }>("/v1/referrals/accept", { body: { ref: user.account.address }, token });
+    assert.equal(self.body.accepted, false);
+    const friend = wallet(generatePrivateKey());
+    const F = friend.account.address;
+    await rpc("hardhat_setBalance", [F, "0xde0b6b3a7640000"]);
+    const friendToken = await signIn(friend);
+    const old = await api<{ accepted: boolean }>("/v1/referrals/accept", { body: { ref: F }, token });
+    assert.equal(old.body.accepted, false, "a wallet that already bought cannot be referred");
+
+    // The new wallet accepts the link once; a second referrer is ignored.
+    const ok = await api<{ accepted: boolean }>("/v1/referrals/accept", { body: { ref: user.account.address }, token: friendToken });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.accepted, true);
+    const twice = await api<{ accepted: boolean }>("/v1/referrals/accept", { body: { ref: supplier.account.address }, token: friendToken });
+    assert.equal(twice.body.accepted, false);
+    const waiting = await api<Ref>("/v1/referrals", { token });
+    assert.equal(waiting.body.total, 1);
+    assert.equal(waiting.body.referrals[0].status, "waiting");
+
+    // Under the minimum ($5) nothing is paid; once the wallet has bought enough, the referrer gets 100 bonus credits.
+    const before = await bonusOf(user.account.address);
+    await send(friend, C.USDG, ABI.ERC20, "mint", [F, parseUnits("20", 6)]);
+    await send(friend, C.USDG, ABI.ERC20, "approve", [C.CreditVault, parseUnits("20", 6)]);
+    await send(friend, C.CreditVault, ABI.CreditVault, "buyWithUSDG", [parseUnits("2", 6)]);
+    await until("the small purchase is indexed", async () => (await app.ctx.db.one("SELECT 1 FROM purchases WHERE recipient = $1", [F.toLowerCase()])) ?? false);
+    assert.equal(await bonusOf(user.account.address), before);
+    await send(friend, C.CreditVault, ABI.CreditVault, "buyWithUSDG", [parseUnits("4", 6)]);
+    const paid = await until("the referrer is rewarded", async () => {
+      const r = await api<Ref>("/v1/referrals", { token });
+      return r.body.rewarded === 1 && r.body;
+    });
+    assert.equal(paid.earnedCC, 100);
+    assert.equal(paid.referrals[0].status, "rewarded");
+    assert.equal((await bonusOf(user.account.address)) - before, CC(100));
+    // More purchases by the same wallet pay nothing more.
+    await send(friend, C.CreditVault, ABI.CreditVault, "buyWithUSDG", [parseUnits("10", 6)]);
+    await until("the third purchase is indexed", async () => {
+      const r = await app.ctx.db.one<{ n: string }>("SELECT COUNT(*)::text AS n FROM purchases WHERE recipient = $1", [F.toLowerCase()]);
+      return Number(r?.n) === 3;
+    });
+    assert.equal((await bonusOf(user.account.address)) - before, CC(100));
+  });
+
   await step("pay later: deposit UNTR -> rent with no credits -> pay only what was used -> cashback -> unpaid balance closed from the deposit", async () => {
     type State = { enabled: boolean; stakedUntr: string; limitUsd: string; availableCredits: string; owedUsd: string; owedUsdgWei: string; runningUsd: string; dueAt: number; blocked: boolean };
     type Line = { args: [string, string, `0x${string}`] };

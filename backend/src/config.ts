@@ -145,6 +145,9 @@ const Env = z.object({
   MARGIN_BPS: z.coerce.number().default(2000), // 20% on provider cost
   RATE_CHANGE_THRESHOLD_BPS: z.coerce.number().default(300), // only push onchain if price moved > 3%
   API_KEY_BONUS_CC: z.coerce.number().default(500),
+  // Referrals: bonus credits for the referrer once a wallet it referred has bought this much. 0 turns referrals off.
+  REFERRAL_BONUS_CC: z.coerce.number().min(0).default(100),
+  REFERRAL_MIN_PURCHASE_USD: z.coerce.number().min(0).default(5),
   BONUS_REQUIRES_PURCHASE_USD: z.coerce.number().default(0),
 
   // Timing. MINUTE_MS lets tests run a "billing minute" in one second.

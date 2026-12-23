@@ -192,6 +192,18 @@ CREATE TABLE IF NOT EXISTS bonus_claims (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Referrals: who brought which wallet, and whether the referrer's bonus was paid. One referrer per wallet.
+CREATE TABLE IF NOT EXISTS referrals (
+  referee TEXT PRIMARY KEY,
+  referrer TEXT NOT NULL,
+  amount_cc NUMERIC NOT NULL,
+  status TEXT NOT NULL,                 -- pending | granting | granted | failed
+  tx_hash TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  rewarded_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS referrals_referrer ON referrals (referrer);
+
 CREATE TABLE IF NOT EXISTS bonus_grants (
   tx_hash TEXT NOT NULL,
   log_index INTEGER NOT NULL,

@@ -73,6 +73,8 @@ export type AppConfig = {
   tasks?: boolean;
   /** Pay later (borrow credits against staked UNTR) is on for this deployment. */
   payLater?: boolean;
+  /** Referral rewards are on for this deployment. */
+  referrals?: boolean;
 };
 export type Listing = {
   listingId: Hex;

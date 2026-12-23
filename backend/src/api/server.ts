@@ -16,6 +16,7 @@ import { AI_LISTING_ID, AiError, aiAccount, aiChat, aiEnabled, aiSyncState, apiK
 import { AutomationError, automationRuns, closeProposal, proposalPurchaseQuote, automationsEnabled, automationsOverview, createAutomation, deleteAutomation, listAutomations, runAutomationNow, setAutomationStatus } from "../services/automations.ts";
 import { UntrError, untrOverview, untrStats } from "../services/untr.ts";
 import { creditHistory } from "../services/ledger.ts";
+import { ReferralError, acceptReferral, referralState, referralsEnabled } from "../services/referrals.ts";
 import { PayLaterError, payLaterConfigured, payLaterEnabled, payLaterOverview, payLaterState, quoteLine, quoteRepayUntr } from "../services/paylater.ts";
 import { quoteUntrPayout, untrPayoutConfigured, untrPayoutOverview, untrPayoutStatus } from "../services/untr-payout.ts";
 import { TaskError, claimTask, listTasks, tasksEnabled, tasksOverview } from "../services/tasks.ts";
@@ -137,6 +138,7 @@ export async function buildServer(ctx: Ctx) {
     untrPayout: untrPayoutConfigured(ctx),
     // Pay later: borrow compute credits against staked UNTR.
     payLater: payLaterEnabled(ctx),
+    referrals: referralsEnabled(ctx),
     tasks: tasksEnabled(ctx),
     llmProviders: Object.entries(LLM_PROVIDERS).map(([id, p]) => ({ id, label: p.label })),
     };
@@ -713,6 +715,18 @@ export async function buildServer(ctx: Ctx) {
 
   // Credit history of the signed-in wallet: every credit added, locked, refunded, sent or received.
   app.get("/v1/credits/history", { preHandler: requireUser }, async (req) => creditHistory(ctx, req.wallet!));
+
+  // Referrals: a wallet's link and who came through it; a new wallet records its referrer once.
+  app.get("/v1/referrals", { preHandler: requireUser }, async (req) => referralState(ctx, req.wallet!));
+  app.post("/v1/referrals/accept", { preHandler: requireUser }, async (req) => {
+    const b = parse(z.object({ ref: z.string().regex(/^0x[0-9a-fA-F]{40}$/) }), req.body);
+    try {
+      return await acceptReferral(ctx, req.wallet!, b.ref);
+    } catch (e) {
+      if (e instanceof ReferralError) throw new HttpError(400, e.message);
+      throw e;
+    }
+  });
 
   // Pay later: deposit UNTR, rent against it, pay what was used in USDG or UNTR.
   const payLater = async <T>(run: () => Promise<T>): Promise<T> => {
